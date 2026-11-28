@@ -38,8 +38,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Assemble Release APK
-        run: |
-          ./gradlew assembleRelease --stacktrace > build_log.txt 2>&1 || { tail -n 80 build_log.txt; exit 1; }
+        run: ./gradlew assembleRelease --stacktrace
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
