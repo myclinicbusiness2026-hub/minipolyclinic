@@ -1,4 +1,4 @@
-﻿package com.example.viewmodel
+ackage com.example.viewmodel
 
 import android.app.Application
 import android.content.Context
@@ -2222,13 +2222,13 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         actionType = AuditActionType.INVOICE_EDIT.displayName,
         targetName = "${inv.invoiceNumber} (${inv.patientName})",
         costAmount = inv.totalAmount,
-        details = "ငွေရှင်းပြီးစီးမှု (${pm.displayName}, Paid: ${paid.toInt()} Ks, Discount: ${discount.toInt()} Ks)",
+        details = "ငွေရှင်းပြီးစီးမှု (${inv.paymentMethod.label}, Paid: ${inv.paidAmount.toInt()} Ks, Discount: ${inv.discount.toInt()} Ks)",
         reason = "Cashier ငွေကောက်ခံပြီးစီးခြင်း"
       )
       com.example.service.notification.ClinicNotificationHelper.showInvoiceNotification(
         context = getApplication(),
         title = "ငွေရှင်းပြီးစီးပါပြီ: ${inv.invoiceNumber}",
-        message = "${inv.patientName} • ${inv.totalAmount.toInt()} Ks (${pm.displayName})"
+        message = "${inv.patientName} • ${inv.totalAmount.toInt()} Ks (${inv.paymentMethod.label})"
       )
     }
   }
@@ -2510,13 +2510,13 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         actionType = AuditActionType.INVOICE_EDIT.displayName,
         targetName = "${inv.invoiceNumber} (${inv.patientName})",
         costAmount = inv.totalAmount,
-        details = "ငွေရှင်းပြီးစီးမှု (${pm.displayName}, Paid: ${paid.toInt()} Ks, Discount: ${discount.toInt()} Ks)",
+        details = "ငွေရှင်းပြီးစီးမှု (${inv.paymentMethod.label}, Paid: ${inv.paidAmount.toInt()} Ks, Discount: ${inv.discount.toInt()} Ks)",
         reason = "Cashier ငွေကောက်ခံပြီးစီးခြင်း"
       )
       com.example.service.notification.ClinicNotificationHelper.showInvoiceNotification(
         context = getApplication(),
         title = "ငွေရှင်းပြီးစီးပါပြီ: ${inv.invoiceNumber}",
-        message = "${inv.patientName} • ${inv.totalAmount.toInt()} Ks (${pm.displayName})"
+        message = "${inv.patientName} • ${inv.totalAmount.toInt()} Ks (${inv.paymentMethod.label})"
       )
     }
     viewModelScope.launch(Dispatchers.IO) {
