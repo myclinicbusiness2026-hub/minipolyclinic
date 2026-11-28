@@ -1,4 +1,4 @@
-ackage com.example.viewmodel
+package com.example.viewmodel
 
 import android.app.Application
 import android.content.Context
