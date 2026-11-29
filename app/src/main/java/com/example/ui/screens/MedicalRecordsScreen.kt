@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.model.*
+import com.example.ui.screens.treatment.TreatmentCard
+import com.example.ui.screens.treatment.TreatmentStatus
 import com.example.util.LabPrintHelper
 import com.example.ui.components.ChronicDiseaseTrendsDialog
 import com.example.ui.components.EditPatientDialog
@@ -65,6 +67,7 @@ fun MedicalRecordsScreen(
   val invoices by viewModel.invoices.collectAsState()
   val vaccineRecords by viewModel.vaccineRecords.collectAsState()
   val labOrders by viewModel.labOrders.collectAsState()
+  val treatmentCards by viewModel.treatmentCards.collectAsState()
   val clinicSettings by viewModel.clinicSettings.collectAsState()
 
   var searchQuery by remember { mutableStateOf("") }
@@ -154,9 +157,23 @@ fun MedicalRecordsScreen(
     }
   }
 
-  val patientInvoices = remember(activePatientId, invoices) {
+  val patientInvoices = remember(activePatientId, patientConsultations, invoices) {
     if (activePatient != null) {
-      invoices.filter { it.patientId == activePatient.id }.sortedByDescending { it.createdAt }
+      val consultIds = patientConsultations.map { it.id }.toSet()
+      invoices.filter { it.patientId == activePatient.id || it.consultationId in consultIds }
+        .sortedByDescending { it.createdAt }
+    } else {
+      emptyList()
+    }
+  }
+
+  val patientTreatmentCards = remember(activePatientId, activePatient, treatmentCards) {
+    if (activePatient != null) {
+      treatmentCards.filter { tc ->
+        val idMatches = activePatient.id.isNotBlank() && tc.patientId == activePatient.id
+        val hnMatches = activePatient.hn.isNotBlank() && !activePatient.hn.equals("WALK-IN", true) && tc.patientHn.equals(activePatient.hn, true)
+        idMatches || hnMatches
+      }.sortedByDescending { it.prescribedDate }
     } else {
       emptyList()
     }
@@ -420,6 +437,7 @@ fun MedicalRecordsScreen(
                 consultations = patientConsultations,
                 invoices = patientInvoices,
                 labOrders = labOrders,
+                treatmentCards = patientTreatmentCards,
                 clinicSettings = clinicSettings,
                 isReadOnly = isReadOnly,
                 onPrintA4 = { consult -> viewModel.showA4DocPreview(consult) },
@@ -478,6 +496,7 @@ fun MedicalRecordsScreen(
                 consultations = patientConsultations,
                 invoices = patientInvoices,
                 labOrders = labOrders,
+                treatmentCards = patientTreatmentCards,
                 clinicSettings = clinicSettings,
                 isReadOnly = isReadOnly,
                 onPrintA4 = { consult -> viewModel.showA4DocPreview(consult) },
@@ -891,6 +910,7 @@ private fun PatientDetailedEmrPane(
   consultations: List<ConsultationRecord>,
   invoices: List<Invoice>,
   labOrders: List<LabOrder> = emptyList(),
+  treatmentCards: List<TreatmentCard> = emptyList(),
   clinicSettings: ClinicSettings = ClinicSettings(),
   isReadOnly: Boolean = false,
   onPrintA4: (ConsultationRecord) -> Unit,
@@ -1333,6 +1353,347 @@ private fun PatientDetailedEmrPane(
             if (order.notes.isNotBlank()) {
               Spacer(modifier = Modifier.height(4.dp))
               Text("Note: ${order.notes}", fontSize = 9.5.sp, color = SlateDark)
+            }
+          }
+        }
+      }
+    }
+
+    // Itemized Medicines & Consumables Usage (အသုံးစာရင်း)
+    PatientMedConsumableUsageCard(
+      consultations = consultations,
+      invoices = invoices,
+      treatmentCards = treatmentCards
+    )
+  }
+}
+
+private data class PatientUsageEntry(
+  val date: String,
+  val name: String,
+  val categoryLabel: String, // "Rx", "Injection", "Consumable", "Add-on"
+  val isConsumable: Boolean,
+  val detailText: String,
+  val qty: Int,
+  val totalCost: Double,
+  val isExternal: Boolean = false
+)
+
+@Composable
+private fun PatientMedConsumableUsageCard(
+  consultations: List<ConsultationRecord>,
+  invoices: List<Invoice>,
+  treatmentCards: List<TreatmentCard>
+) {
+  val currencyFmt = remember { java.text.NumberFormat.getNumberInstance(Locale.US) }
+  var isExpanded by remember { mutableStateOf(true) }
+  var selectedTab by remember { mutableStateOf("ALL") } // ALL, RX, TREATMENT
+
+  val entries = remember(consultations, invoices, treatmentCards) {
+    val list = mutableListOf<PatientUsageEntry>()
+
+    // 1. Oral / Topical / Consultation Rx items
+    val rxNamesByConsultDate = mutableSetOf<String>()
+    consultations.forEach { consult ->
+      val dateStr = consult.timestamp.take(10)
+      consult.prescriptions.forEach { drug ->
+        val displayName = drug.name.ifBlank { drug.medicineName }
+        if (displayName.isNotBlank()) {
+          rxNamesByConsultDate.add("${dateStr}_${displayName.lowercase(Locale.US)}")
+          val metaParts = listOfNotNull(
+            drug.dosage.takeIf { it.isNotBlank() },
+            drug.frequency.takeIf { it.isNotBlank() },
+            drug.duration.takeIf { it.isNotBlank() }
+          ).joinToString(" • ")
+          list.add(
+            PatientUsageEntry(
+              date = dateStr,
+              name = displayName,
+              categoryLabel = if (drug.isExternal) "External Rx" else "Rx ဆေး",
+              isConsumable = false,
+              detailText = metaParts,
+              qty = drug.quantity,
+              totalCost = if (drug.isExternal || drug.isCst) 0.0 else drug.unitPrice * drug.quantity,
+              isExternal = drug.isExternal || drug.isCst
+            )
+          )
+        }
+      }
+    }
+
+    // 2. Direct / Add-On Pharmacy or Consumable items from Invoices (not already listed from consultation Rx)
+    invoices.forEach { inv ->
+      val invDate = inv.createdAt.take(10)
+      inv.items.forEach { item ->
+        val isDocFee = item.name.contains("Documentation Fee", ignoreCase = true) ||
+          item.name.contains("Document Fee", ignoreCase = true)
+        if (!isDocFee && !item.isProcedure) {
+          val key = "${invDate}_${item.name.lowercase(Locale.US)}"
+          if (!rxNamesByConsultDate.contains(key)) {
+            val looksConsumable = item.category.contains("Consumable", ignoreCase = true) ||
+              item.name.contains("Syringe", ignoreCase = true) ||
+              item.name.contains("Cannula", ignoreCase = true) ||
+              item.name.contains("Needle", ignoreCase = true) ||
+              item.name.contains("Glove", ignoreCase = true) ||
+              item.name.contains("Gauze", ignoreCase = true) ||
+              item.name.contains("Set", ignoreCase = true) ||
+              item.name.contains("WFI", ignoreCase = true)
+            list.add(
+              PatientUsageEntry(
+                date = invDate,
+                name = item.name,
+                categoryLabel = if (looksConsumable) "Consumable (Inv)" else "Pharmacy (Inv)",
+                isConsumable = looksConsumable,
+                detailText = "Invoice ${inv.invoiceNumber}",
+                qty = item.quantity,
+                totalCost = item.totalPrice
+              )
+            )
+          }
+        }
+      }
+    }
+
+    // 3. Treatment Cards -> Administered Medications, Cocktails & Consumables
+    treatmentCards.forEach { tc ->
+      val completedSessions = tc.sessions.filter { it.status == TreatmentStatus.COMPLETED }
+      if (completedSessions.isNotEmpty()) {
+        completedSessions.forEach { sess ->
+          val sessDate = (sess.administeredAt?.take(10) ?: sess.scheduledDate).ifBlank { tc.prescribedDate }
+          if (tc.isCocktail && tc.cocktailItems.isNotEmpty()) {
+            tc.cocktailItems.forEach { cItem ->
+              list.add(
+                PatientUsageEntry(
+                  date = sessDate,
+                  name = cItem.name,
+                  categoryLabel = "${tc.routeDisplay} #${sess.sessionNumber}",
+                  isConsumable = false,
+                  detailText = listOfNotNull(cItem.dosage.takeIf { it.isNotBlank() }, "Cocktail").joinToString(" • "),
+                  qty = cItem.quantity,
+                  totalCost = if (tc.isPatientSupplied || !sess.isClinicMed || sess.isPrepaid) 0.0 else cItem.totalPrice,
+                  isExternal = tc.isPatientSupplied || !sess.isClinicMed
+                )
+              )
+            }
+          } else {
+            list.add(
+              PatientUsageEntry(
+                date = sessDate,
+                name = tc.medicationName,
+                categoryLabel = "${tc.routeDisplay} #${sess.sessionNumber}",
+                isConsumable = false,
+                detailText = listOfNotNull(tc.dosage.takeIf { it.isNotBlank() }, sess.administeredBy.takeIf { it.isNotBlank() }?.let { "By $it" }).joinToString(" • "),
+                qty = 1,
+                totalCost = if (tc.isPatientSupplied || !sess.isClinicMed || sess.isPrepaid) 0.0 else sess.medicationFee,
+                isExternal = tc.isPatientSupplied || !sess.isClinicMed
+              )
+            )
+          }
+          sess.consumables.forEach { cons ->
+            list.add(
+              PatientUsageEntry(
+                date = sessDate,
+                name = cons.name,
+                categoryLabel = "Consumable",
+                isConsumable = true,
+                detailText = "${tc.routeDisplay} #${sess.sessionNumber} (${tc.medicationName})",
+                qty = cons.quantity,
+                totalCost = cons.totalPrice
+              )
+            )
+          }
+        }
+      } else {
+        // Card exists with planned consumables / medication before session sign-off
+        tc.consumables.forEach { cons ->
+          list.add(
+            PatientUsageEntry(
+              date = tc.prescribedDate,
+              name = cons.name,
+              categoryLabel = "Consumable (Ordered)",
+              isConsumable = true,
+              detailText = "${tc.routeDisplay} • ${tc.medicationName}",
+              qty = cons.quantity,
+              totalCost = cons.totalPrice
+            )
+          )
+        }
+      }
+    }
+
+    list.sortedByDescending { it.date }
+  }
+
+  val filteredEntries = remember(entries, selectedTab) {
+    when (selectedTab) {
+      "RX" -> entries.filter { !it.isConsumable && (it.categoryLabel.contains("Rx") || it.categoryLabel.contains("Pharmacy")) }
+      "TREATMENT" -> entries.filter { it.isConsumable || (!it.categoryLabel.contains("Rx") && !it.categoryLabel.contains("Pharmacy")) }
+      else -> entries
+    }
+  }
+
+  val totalMedCost = entries.filter { !it.isConsumable }.sumOf { it.totalCost }
+  val totalConsCost = entries.filter { it.isConsumable }.sumOf { it.totalCost }
+
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(8.dp),
+    color = PureWhite,
+    border = BorderStroke(1.dp, BorderGrey)
+  ) {
+    Column(modifier = Modifier.padding(10.dp)) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(6.dp))
+          .clickable { isExpanded = !isExpanded },
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+          Icon(Icons.Default.Medication, contentDescription = null, tint = MedicalGreenDark, modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Column {
+            Text(
+              "ဆေးဝါးနှင့် အသုံးအဆောင် စာရင်း (${entries.size})",
+              fontWeight = FontWeight.Bold,
+              fontSize = 12.sp,
+              color = DarkGrayText
+            )
+            Text(
+              "Patient Medicines & Consumables Usage",
+              fontSize = 9.sp,
+              color = SlateMuted
+            )
+          }
+        }
+        Icon(
+          if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+          contentDescription = null,
+          tint = SlateMedium,
+          modifier = Modifier.size(18.dp)
+        )
+      }
+
+      if (isExpanded) {
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Summary Totals Row
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          Surface(
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(6.dp),
+            color = SoftGreenContainer
+          ) {
+            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+              Text("ဆေးဝါး (Medicines)", fontSize = 8.5.sp, color = MedicalGreenDark)
+              Text("${currencyFmt.format(totalMedCost.toInt())} Ks", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
+            }
+          }
+          Surface(
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(6.dp),
+            color = Color(0xFFEFF6FF)
+          ) {
+            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+              Text("Consumables", fontSize = 8.5.sp, color = Color(0xFF1D4ED8))
+              Text("${currencyFmt.format(totalConsCost.toInt())} Ks", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Filter Chips
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          listOf(
+            "ALL" to "အားလုံး (${entries.size})",
+            "RX" to "ဆေးညွှန်း",
+            "TREATMENT" to "ထိုးဆေး/Consumables"
+          ).forEach { (key, label) ->
+            val sel = selectedTab == key
+            Surface(
+              shape = RoundedCornerShape(14.dp),
+              color = if (sel) MedicalGreen else Color(0xFFF1F5F9),
+              modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .clickable { selectedTab = key }
+            ) {
+              Text(
+                label,
+                fontSize = 9.5.sp,
+                fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                color = if (sel) PureWhite else DarkGrayText,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+              )
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        if (filteredEntries.isEmpty()) {
+          Text(
+            "ဤလူနာအတွက် ဆေးဝါး/Consumables အသုံးစာရင်း မရှိသေးပါ",
+            fontSize = 10.5.sp,
+            color = SlateMuted,
+            modifier = Modifier.padding(vertical = 8.dp)
+          )
+        } else {
+          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            filteredEntries.forEach { entry ->
+              Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(6.dp),
+                color = if (entry.isConsumable) Color(0xFFF8FAFF) else Color(0xFFFAFAFA),
+                border = BorderStroke(0.6.dp, BorderGray.copy(alpha = 0.6f))
+              ) {
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                      Surface(
+                        shape = RoundedCornerShape(3.dp),
+                        color = if (entry.isConsumable) Color(0xFFDBEAFE) else if (entry.isExternal) Color(0xFFFEF3C7) else SoftGreenContainer
+                      ) {
+                        Text(
+                          entry.categoryLabel,
+                          fontSize = 8.sp,
+                          fontWeight = FontWeight.Bold,
+                          color = if (entry.isConsumable) Color(0xFF1E40AF) else if (entry.isExternal) Color(0xFF92400E) else MedicalGreenDark,
+                          modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                        )
+                      }
+                      Text(entry.name, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+                    }
+                    val subInfo = listOfNotNull(
+                      entry.date.takeIf { it.isNotBlank() },
+                      entry.detailText.takeIf { it.isNotBlank() }
+                    ).joinToString(" • ")
+                    if (subInfo.isNotBlank()) {
+                      Text(subInfo, fontSize = 9.sp, color = SlateMedium)
+                    }
+                  }
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Column(horizontalAlignment = Alignment.End) {
+                    Text("x${entry.qty}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+                    Text(
+                      if (entry.isExternal) "External / FOC" else "${currencyFmt.format(entry.totalCost.toInt())} Ks",
+                      fontSize = 9.5.sp,
+                      fontWeight = FontWeight.SemiBold,
+                      color = if (entry.isExternal) SlateMuted else MedicalGreenDark
+                    )
+                  }
+                }
+              }
             }
           }
         }

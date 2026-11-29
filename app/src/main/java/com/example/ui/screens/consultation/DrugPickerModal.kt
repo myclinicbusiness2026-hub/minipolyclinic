@@ -90,6 +90,19 @@ fun DrugPickerModal(
            ut.contains("vial") || ut.contains("can") || ut.contains("puff")
   }
 
+  // Helper to detect Topical / External-application formulations (Cream, Ointment, Gel, Lotion, Drops, Spray, Inhaler)
+  fun isTopicalMedicine(med: Medicine?, drugName: String = ""): Boolean {
+    if (med?.effectiveMedicineType.equals("Topical", ignoreCase = true)) return true
+    val name = (med?.name ?: drugName).lowercase()
+    val df = (med?.dosageForm ?: "").lowercase()
+    val ut = (med?.unitType ?: "").lowercase()
+    val keywords = listOf(
+      "cream", "ointment", "oint", "gel", "lotion", "drop", "spray", "inhaler",
+      "paste", "balm", "topical", "shampoo", "liniment", "gargle", "mouthwash", "puff", "tube"
+    )
+    return keywords.any { kw -> name.contains(kw) || df.contains(kw) || ut.contains(kw) }
+  }
+
   // Calculation helper to auto-estimate recommended quantity based on frequency and duration
   fun calculateAutoQty(freq: String, durNum: Int, unit: String, isLiquid: Boolean = false): Int {
     if (isLiquid) return 1 // Syrups, creams, inhalers default to 1 bottle/tube!
@@ -130,7 +143,8 @@ fun DrugPickerModal(
   fun applyDoseToFreq(dose: String, basePattern: String): String {
     if (dose.contains("ml", ignoreCase = true) || dose.contains("drop", ignoreCase = true) ||
         dose.contains("puff", ignoreCase = true) || dose.contains("tsp", ignoreCase = true) ||
-        dose.contains("ဇွန်း") || dose.contains("sachet", ignoreCase = true)) {
+        dose.contains("ဇွန်း") || dose.contains("sachet", ignoreCase = true) ||
+        dose.contains("လိမ်း") || dose.contains("gargle", ignoreCase = true)) {
       return if (basePattern == "လိုအပ်ပါက") "$dose လိုအပ်ပါက" else "$dose ($basePattern)"
     }
     val prefix = when (dose) {
@@ -179,6 +193,22 @@ fun DrugPickerModal(
     Pair("15 ml", "15 ml (၁ စားပွဲဇွန်း)")
   )
 
+  val topicalDosePresets = listOf(
+    Pair("ပါးပါးလိမ်း", "Apply thinly (ပါးပါးလိမ်း)"),
+    Pair("1-2 Drops", "1-2 Drops (၁-၂ စက်)"),
+    Pair("1-2 Puffs", "1-2 Puffs (ရှူရန်)"),
+    Pair("Gargle", "ပလုတ်ကျင်း (Gargle)")
+  )
+
+  val topicalFreqPresets = listOf(
+    "OD (တစ်နေ့ ၁ ကြိမ်)",
+    "BD (မနက်/ည)",
+    "TDS (တစ်နေ့ ၃ ကြိမ်)",
+    "QID (တစ်နေ့ ၄ ကြိမ်)",
+    "HS (ညအိပ်ရာဝင်)",
+    "PRN (ယား/နာပါက)"
+  )
+
   val durationQuickNums = listOf(3, 5, 7, 10, 14, 30)
   val durationUnits = listOf(
     Pair("Days", "ရက် (Days)"),
@@ -187,6 +217,7 @@ fun DrugPickerModal(
     Pair("ပုံမှန်သောက်ရန်", "ပုံမှန်သောက်ရန် (Regular)")
   )
   val quantityQuickNums = listOf(5, 10, 14, 20, 30, 60)
+  val topicalQuantityQuickNums = listOf(1, 2, 3, 4, 5)
 
   val instructionPresetPairs = listOf(
     Pair("စားပြီး", "စားပြီး"),
@@ -194,6 +225,15 @@ fun DrugPickerModal(
     Pair("အစာနှင့်တွဲ၍", "အစာနှင့်တွဲ၍"),
     Pair("အိပ်ရာဝင်", "အိပ်ရာဝင်"),
     Pair("ကိုက်ခဲ/ဖျားပါက", "ကိုက်ခဲ/ဖျားပါက"),
+    Pair("CST", "သောက်လက်စသောက်ဆေးများ ပုံမှန်အတိုင်းဆက်သောက်ရန်")
+  )
+
+  val topicalInstructionPresetPairs = listOf(
+    Pair("ဖြစ်သောနေရာလိမ်း", "ရောဂါဖြစ်သောနေရာတွင် ပါးပါးလိမ်းရန်"),
+    Pair("ပြင်ပလိမ်းသာ", "ပြင်ပလိမ်းရန်သာ (External use only)"),
+    Pair("မျက်စိခတ်", "မျက်စိထဲ ခတ်ရန် (Eye drops)"),
+    Pair("နားခတ်", "နားထဲ ခတ်ရန် (Ear drops)"),
+    Pair("နှာခေါင်းဖျန်း", "နှာခေါင်းဖျန်းရန် (Nasal spray)"),
     Pair("CST", "သောက်လက်စသောက်ဆေးများ ပုံမှန်အတိုင်းဆက်သောက်ရန်")
   )
 
@@ -345,6 +385,7 @@ fun DrugPickerModal(
                                   med.name.startsWith("Inj", ignoreCase = true) ||
                                   med.name.contains("IV", ignoreCase = true) ||
                                   med.name.contains("IM", ignoreCase = true)
+                      val isTopical = isTopicalMedicine(med)
                       val isLiquid = isLiquidOrNonUnit(med)
                       if (isInj) {
                         frequency = "Stat"
@@ -352,6 +393,26 @@ fun DrugPickerModal(
                         durationUnit = "Days"
                         duration = "1 Day"
                         quantityText = "1"
+                      } else if (isTopical) {
+                        val lower = "${med.name} ${med.dosageForm}".lowercase()
+                        dosePerTime = when {
+                          lower.contains("drop") -> "1-2 Drops"
+                          lower.contains("inhaler") || lower.contains("puff") || lower.contains("spray") -> "1-2 Puffs"
+                          lower.contains("gargle") || lower.contains("mouth") -> "Gargle"
+                          else -> "ပါးပါးလိမ်း"
+                        }
+                        frequency = "BD (မနက်/ည)"
+                        durationNum = 7
+                        durationUnit = "Days"
+                        duration = "7 Days"
+                        quantityText = "1"
+                        instructions = when {
+                          lower.contains("eye") -> "မျက်စိထဲ ခတ်ရန် (Eye drops)"
+                          lower.contains("ear") -> "နားထဲ ခတ်ရန် (Ear drops)"
+                          lower.contains("nasal") || lower.contains("spray") -> "နှာခေါင်းဖျန်းရန် (Nasal spray)"
+                          lower.contains("inhaler") -> "အသက်ရှူလမ်းကြောင်း ရှူရန်"
+                          else -> "ရောဂါဖြစ်သောနေရာတွင် ပါးပါးလိမ်းရန်"
+                        }
                       } else if (isLiquid) {
                         dosePerTime = "5 ml"
                         frequency = "5 ml (1-1-1)"
@@ -484,13 +545,23 @@ fun DrugPickerModal(
               }
             }
 
+            val isTopical = isTopicalMedicine(med)
             val isLiquid = isLiquidOrNonUnit(med)
-            val currentDosePresets = if (isLiquid) liquidDosePresets else tabletDosePresets
+            val currentDosePresets = when {
+              isTopical -> topicalDosePresets
+              isLiquid -> liquidDosePresets
+              else -> tabletDosePresets
+            }
 
             // Dose per time
             Column(modifier = Modifier.fillMaxWidth()) {
               Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("တစ်ကြိမ်သောက် (Dose):", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+                Text(
+                  if (isTopical) "အသုံးပြုပုံ (Topical):" else "တစ်ကြိမ်သောက် (Dose):",
+                  fontSize = 10.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = DarkGrayText
+                )
                 Spacer(modifier = Modifier.width(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                   currentDosePresets.forEach { (dVal, dLabel) ->
@@ -564,23 +635,45 @@ fun DrugPickerModal(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Text("Frequency (ကြိမ်ရေ):", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+            Text(
+              if (isTopical) "Frequency (လိမ်း/ခတ်/ရှူ အကြိမ်ရေ):" else "Frequency (ကြိမ်ရေ):",
+              fontSize = 10.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = DarkGrayText
+            )
             Spacer(modifier = Modifier.height(4.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-              baseFreqPatterns.forEach { basePattern ->
-                val calculatedFreq = if (basePattern == "လိုအပ်ပါက") "လိုအပ်ပါက" else applyDoseToFreq(dosePerTime, basePattern)
-                val isSel = !isCustomFreq && frequency == calculatedFreq
-                FilterChip(
-                  selected = isSel,
-                  onClick = {
-                    isCustomFreq = false
-                    frequency = calculatedFreq
-                    quantityText = calculateAutoQty(frequency, durationNum, durationUnit, isLiquid = isLiquid).toString()
-                  },
-                  label = { Text(calculatedFreq, fontSize = 9.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) },
-                  shape = RoundedCornerShape(4.dp),
-                  modifier = Modifier.height(26.dp)
-                )
+              if (isTopical) {
+                topicalFreqPresets.forEach { tFreq ->
+                  val isSel = !isCustomFreq && frequency == tFreq
+                  FilterChip(
+                    selected = isSel,
+                    onClick = {
+                      isCustomFreq = false
+                      frequency = tFreq
+                      quantityText = "1"
+                    },
+                    label = { Text(tFreq, fontSize = 9.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) },
+                    shape = RoundedCornerShape(4.dp),
+                    modifier = Modifier.height(26.dp)
+                  )
+                }
+              } else {
+                baseFreqPatterns.forEach { basePattern ->
+                  val calculatedFreq = if (basePattern == "လိုအပ်ပါက") "လိုအပ်ပါက" else applyDoseToFreq(dosePerTime, basePattern)
+                  val isSel = !isCustomFreq && frequency == calculatedFreq
+                  FilterChip(
+                    selected = isSel,
+                    onClick = {
+                      isCustomFreq = false
+                      frequency = calculatedFreq
+                      quantityText = calculateAutoQty(frequency, durationNum, durationUnit, isLiquid = isLiquid).toString()
+                    },
+                    label = { Text(calculatedFreq, fontSize = 9.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) },
+                    shape = RoundedCornerShape(4.dp),
+                    modifier = Modifier.height(26.dp)
+                  )
+                }
               }
 
               // Custom Frequency Chip
@@ -617,10 +710,16 @@ fun DrugPickerModal(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Text("Meal Direction (သောက်သုံးရန်):", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+            val activeInstPairs = if (isTopical) topicalInstructionPresetPairs else instructionPresetPairs
+            Text(
+              if (isTopical) "Topical Direction (လိမ်း/အသုံးပြုရန်):" else "Meal Direction (သောက်သုံးရန်):",
+              fontSize = 10.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = DarkGrayText
+            )
             Spacer(modifier = Modifier.height(4.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-              instructionPresetPairs.forEach { (chipLabel, instText) ->
+              activeInstPairs.forEach { (chipLabel, instText) ->
                 val isSelected = if (chipLabel == "CST") {
                   instructions.contains("သောက်လက်စသောက်ဆေးများ") || instructions.contains("CST", ignoreCase = true)
                 } else {
@@ -748,9 +847,15 @@ fun DrugPickerModal(
 
             // Quantity Quick Picker Section (Chips for Qty)
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-              Text("ထုတ်ပေးမည့် အရေအတွက် (Qty):", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+              Text(
+                if (isTopical) "ထုတ်ပေးမည့် ဘူး/ဗူးအရေအတွက် (Qty):" else "ထုတ်ပေးမည့် အရေအတွက် (Qty):",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = DarkGrayText
+              )
               Spacer(modifier = Modifier.width(6.dp))
-              quantityQuickNums.forEach { q ->
+              val activeQtyNums = if (isTopical || isLiquid) topicalQuantityQuickNums else quantityQuickNums
+              activeQtyNums.forEach { q ->
                 val isSel = quantityText == q.toString()
                 Surface(
                   modifier = Modifier
@@ -986,19 +1091,46 @@ fun DrugPickerModal(
 
           Spacer(modifier = Modifier.height(6.dp))
 
-          // Dose per time for External Rx
-          val isExtLiquid = isLiquidOrNonUnit(null, extDrugName)
-          val activeExtDosePresets = if (isExtLiquid) liquidDosePresets else tabletDosePresets
+          // Dose per time for External Rx (Auto-detects Liquid / Topical, plus manual Topical toggle)
+          var manualExtTopical by remember { mutableStateOf(false) }
+          val isExtTopical = manualExtTopical || isTopicalMedicine(null, extDrugName)
+          val isExtLiquid = !isExtTopical && isLiquidOrNonUnit(null, extDrugName)
+          val activeExtDosePresets = when {
+            isExtTopical -> topicalDosePresets
+            isExtLiquid -> liquidDosePresets
+            else -> tabletDosePresets
+          }
 
           Column(modifier = Modifier.fillMaxWidth()) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
               Text(
-                if (isExtLiquid) "တစ်ကြိမ်သောက် (Liquid Dose):" else "တစ်ကြိမ်သောက် (Dose):",
+                when {
+                  isExtTopical -> "အသုံးပြုပုံ (Topical):"
+                  isExtLiquid -> "တစ်ကြိမ်သောက် (Liquid Dose):"
+                  else -> "တစ်ကြိမ်သောက် (Dose):"
+                },
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 color = DarkGrayText
               )
-              Spacer(modifier = Modifier.width(6.dp))
+              FilterChip(
+                selected = isExtTopical,
+                onClick = {
+                  manualExtTopical = !isExtTopical
+                  if (!isExtTopical) {
+                    extDosePerTime = "ပါးပါးလိမ်း"
+                    extFrequency = "BD (မနက်/ည)"
+                    extQuantityText = "1"
+                    if (extInstructions.isBlank()) extInstructions = "ရောဂါဖြစ်သောနေရာတွင် ပါးပါးလိမ်းရန်"
+                  }
+                },
+                label = { Text("Topical / လိမ်းဆေး Mode", fontSize = 8.5.sp, fontWeight = FontWeight.Bold) },
+                shape = RoundedCornerShape(4.dp),
+                modifier = Modifier.height(22.dp)
+              )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
               activeExtDosePresets.forEach { (dVal, dLabel) ->
                 val isSel = !isExtCustomDose && extDosePerTime == dVal
                 FilterChip(
@@ -1006,20 +1138,27 @@ fun DrugPickerModal(
                   onClick = {
                     isExtCustomDose = false
                     extDosePerTime = dVal
-                    isExtCustomFreq = false
-                    val base = when {
-                      extFrequency.contains("-0-") && extFrequency.endsWith("-0") -> "1-0-0"
-                      extFrequency.startsWith("0-0-") -> "0-0-1"
-                      extFrequency.split("-").size == 4 -> "1-1-1-1"
-                      extFrequency.split("-").size == 3 && !extFrequency.contains("0") -> "1-1-1"
-                      else -> "1-0-1"
+                    if (isExtTopical) {
+                      if (!extFrequency.contains("(") || extFrequency.contains("-")) {
+                        extFrequency = "BD (မနက်/ည)"
+                      }
+                      extQuantityText = "1"
+                    } else {
+                      isExtCustomFreq = false
+                      val base = when {
+                        extFrequency.contains("-0-") && extFrequency.endsWith("-0") -> "1-0-0"
+                        extFrequency.startsWith("0-0-") -> "0-0-1"
+                        extFrequency.split("-").size == 4 -> "1-1-1-1"
+                        extFrequency.split("-").size == 3 && !extFrequency.contains("0") -> "1-1-1"
+                        else -> "1-0-1"
+                      }
+                      extFrequency = applyDoseToFreq(dVal, base)
+                      extQuantityText = calculateAutoQty(extFrequency, extDurationNum, extDurationUnit, isLiquid = isExtLiquid).toString()
                     }
-                    extFrequency = applyDoseToFreq(dVal, base)
-                    extQuantityText = calculateAutoQty(extFrequency, extDurationNum, extDurationUnit, isLiquid = isExtLiquid).toString()
                   },
                   label = { Text(dLabel, fontSize = 9.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) },
                   shape = RoundedCornerShape(4.dp),
-                  modifier = Modifier.height(24.dp).padding(end = 4.dp),
+                  modifier = Modifier.height(24.dp),
                   colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = if (dVal == "½") Color(0xFFFEF3C7) else SoftGreenContainer,
                     selectedLabelColor = if (dVal == "½") Color(0xFFB45309) else MedicalGreenDark
@@ -1042,7 +1181,7 @@ fun DrugPickerModal(
                       else -> "1-0-1"
                     }
                     extFrequency = applyDoseToFreq(extCustomDoseText, base)
-                    extQuantityText = calculateAutoQty(extFrequency, extDurationNum, extDurationUnit, isLiquid = isExtLiquid).toString()
+                    extQuantityText = calculateAutoQty(extFrequency, extDurationNum, extDurationUnit, isLiquid = isExtLiquid || isExtTopical).toString()
                   }
                 },
                 label = { Text("+ စိတ်ကြိုက်", fontSize = 9.sp, fontWeight = if (isExtCustomDose) FontWeight.Bold else FontWeight.Normal) },
@@ -1061,7 +1200,7 @@ fun DrugPickerModal(
                   if (it.isNotBlank()) {
                     val base = if (extFrequency.contains("-")) extFrequency.replace(Regex("""^[^\(]*\("""), "").replace(")", "").trim() else "1-0-1"
                     extFrequency = applyDoseToFreq(it, if (base.isNotBlank()) base else "1-0-1")
-                    extQuantityText = calculateAutoQty(extFrequency, extDurationNum, extDurationUnit, isLiquid = isExtLiquid).toString()
+                    extQuantityText = calculateAutoQty(extFrequency, extDurationNum, extDurationUnit, isLiquid = isExtLiquid || isExtTopical).toString()
                   }
                 },
                 label = { Text("စိတ်ကြိုက် Dose ရိုက်ထည့်ပါ (e.g. 1/4 tab, 1½ tab, 7.5 ml, 1 drop, 1 puff)", fontSize = 9.5.sp) },
@@ -1076,23 +1215,45 @@ fun DrugPickerModal(
 
           Spacer(modifier = Modifier.height(6.dp))
 
-          Text("Frequency (ကြိမ်ရေ):", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+          Text(
+            if (isExtTopical) "Frequency (လိမ်း/ခတ်/ရှူ အကြိမ်ရေ):" else "Frequency (ကြိမ်ရေ):",
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = DarkGrayText
+          )
           Spacer(modifier = Modifier.height(4.dp))
           FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            baseFreqPatterns.forEach { basePattern ->
-              val calculatedFreq = if (basePattern == "လိုအပ်ပါက") "လိုအပ်ပါက" else applyDoseToFreq(extDosePerTime, basePattern)
-              val isSel = !isExtCustomFreq && extFrequency == calculatedFreq
-              FilterChip(
-                selected = isSel,
-                onClick = {
-                  isExtCustomFreq = false
-                  extFrequency = calculatedFreq
-                  extQuantityText = calculateAutoQty(extFrequency, extDurationNum, extDurationUnit, isLiquid = isExtLiquid).toString()
-                },
-                label = { Text(calculatedFreq, fontSize = 9.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) },
-                shape = RoundedCornerShape(4.dp),
-                modifier = Modifier.height(26.dp)
-              )
+            if (isExtTopical) {
+              topicalFreqPresets.forEach { tFreq ->
+                val isSel = !isExtCustomFreq && extFrequency == tFreq
+                FilterChip(
+                  selected = isSel,
+                  onClick = {
+                    isExtCustomFreq = false
+                    extFrequency = tFreq
+                    extQuantityText = "1"
+                  },
+                  label = { Text(tFreq, fontSize = 9.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) },
+                  shape = RoundedCornerShape(4.dp),
+                  modifier = Modifier.height(26.dp)
+                )
+              }
+            } else {
+              baseFreqPatterns.forEach { basePattern ->
+                val calculatedFreq = if (basePattern == "လိုအပ်ပါက") "လိုအပ်ပါက" else applyDoseToFreq(extDosePerTime, basePattern)
+                val isSel = !isExtCustomFreq && extFrequency == calculatedFreq
+                FilterChip(
+                  selected = isSel,
+                  onClick = {
+                    isExtCustomFreq = false
+                    extFrequency = calculatedFreq
+                    extQuantityText = calculateAutoQty(extFrequency, extDurationNum, extDurationUnit, isLiquid = isExtLiquid).toString()
+                  },
+                  label = { Text(calculatedFreq, fontSize = 9.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) },
+                  shape = RoundedCornerShape(4.dp),
+                  modifier = Modifier.height(26.dp)
+                )
+              }
             }
 
             // Custom Frequency Chip
@@ -1129,10 +1290,16 @@ fun DrugPickerModal(
 
           Spacer(modifier = Modifier.height(6.dp))
 
-          Text("Meal Direction (သောက်သုံးရန်):", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+          val activeExtInstPairs = if (isExtTopical) topicalInstructionPresetPairs else instructionPresetPairs
+          Text(
+            if (isExtTopical) "Topical Direction (လိမ်း/အသုံးပြုရန်):" else "Meal Direction (သောက်သုံးရန်):",
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = DarkGrayText
+          )
           Spacer(modifier = Modifier.height(4.dp))
           FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            instructionPresetPairs.forEach { (chipLabel, instText) ->
+            activeExtInstPairs.forEach { (chipLabel, instText) ->
               val isSelected = if (chipLabel == "CST") {
                 extInstructions.contains("သောက်လက်စသောက်ဆေးများ") || extInstructions.contains("CST", ignoreCase = true)
               } else {

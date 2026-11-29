@@ -1,8 +1,19 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -10,18 +21,24 @@ import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
 
 /**
  * Myanmar Unicode-safe OutlinedTextField wrapper.
  *
- * Preserves TextFieldValue selection and IME composition across recompositions,
- * and avoids resetting cursor position when parent StateFlow/state updates lag
- * by a frame behind fast typing or backspace in multi-codepoint Myanmar text.
+ * Uses Compose Foundation's BasicTextField(TextFieldState) (BTF2) for standard text
+ * so Android IME edits/deletions mid-string with multi-codepoint Myanmar clusters never
+ * desync UTF-16 cursor offsets or jump across lines. Falls back to Material3
+ * OutlinedTextField only when a custom VisualTransformation (e.g. password masking) is used.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClinicOutlinedTextField(
   value: String,
@@ -48,54 +65,170 @@ fun ClinicOutlinedTextField(
   shape: Shape = OutlinedTextFieldDefaults.shape,
   colors: TextFieldColors = OutlinedTextFieldDefaults.colors()
 ) {
-  var textFieldValueState by remember {
-    mutableStateOf(TextFieldValue(text = value, selection = TextRange(value.length)))
-  }
-  var lastEmittedText by remember { mutableStateOf(value) }
-
-  // Only sync external programmatic changes (e.g., preset chip, clear button, initial load),
-  // NEVER overwrite local IME state with a stale parent value while typing.
-  if (value != lastEmittedText && value != textFieldValueState.text) {
-    val clampedStart = textFieldValueState.selection.start.coerceIn(0, value.length)
-    val clampedEnd = textFieldValueState.selection.end.coerceIn(0, value.length)
-    textFieldValueState = TextFieldValue(
-      text = value,
-      selection = if (value.isEmpty()) TextRange.Zero else TextRange(clampedStart, clampedEnd),
-      composition = null
+  if (visualTransformation != VisualTransformation.None) {
+    var textFieldValueState by remember {
+      mutableStateOf(TextFieldValue(text = value, selection = TextRange(value.length)))
+    }
+    var lastEmittedText by remember { mutableStateOf(value) }
+    if (value != lastEmittedText && value != textFieldValueState.text) {
+      val clampedStart = textFieldValueState.selection.start.coerceIn(0, value.length)
+      val clampedEnd = textFieldValueState.selection.end.coerceIn(0, value.length)
+      textFieldValueState = TextFieldValue(
+        text = value,
+        selection = if (value.isEmpty()) TextRange.Zero else TextRange(clampedStart, clampedEnd),
+        composition = null
+      )
+      lastEmittedText = value
+    }
+    OutlinedTextField(
+      value = textFieldValueState,
+      onValueChange = { newTfv ->
+        val textChanged = newTfv.text != textFieldValueState.text
+        textFieldValueState = newTfv
+        if (textChanged) {
+          lastEmittedText = newTfv.text
+          onValueChange(newTfv.text)
+        }
+      },
+      modifier = modifier,
+      enabled = enabled,
+      readOnly = readOnly,
+      textStyle = textStyle,
+      label = label,
+      placeholder = placeholder,
+      leadingIcon = leadingIcon,
+      trailingIcon = trailingIcon,
+      prefix = prefix,
+      suffix = suffix,
+      supportingText = supportingText,
+      isError = isError,
+      visualTransformation = visualTransformation,
+      keyboardOptions = keyboardOptions,
+      keyboardActions = keyboardActions,
+      singleLine = singleLine,
+      maxLines = maxLines,
+      minLines = minLines,
+      interactionSource = interactionSource,
+      shape = shape,
+      colors = colors
     )
-    lastEmittedText = value
+    return
   }
 
-  OutlinedTextField(
-    value = textFieldValueState,
-    onValueChange = { newTfv ->
-      val textChanged = newTfv.text != textFieldValueState.text
-      textFieldValueState = newTfv
-      if (textChanged) {
-        lastEmittedText = newTfv.text
-        onValueChange(newTfv.text)
+  val actualInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+  val isFocused by actualInteractionSource.collectIsFocusedAsState()
+  val textFieldState = rememberTextFieldState(initialText = value)
+  val latestOnValueChange by rememberUpdatedState(onValueChange)
+  var lastSyncedText by remember { mutableStateOf(value) }
+
+  LaunchedEffect(textFieldState) {
+    snapshotFlow { textFieldState.text.toString() }
+      .collect { currentText ->
+        if (currentText != lastSyncedText) {
+          lastSyncedText = currentText
+          latestOnValueChange(currentText)
+        }
       }
-    },
-    modifier = modifier,
+  }
+
+  LaunchedEffect(value) {
+    if (value != lastSyncedText && value != textFieldState.text.toString()) {
+      lastSyncedText = value
+      textFieldState.setTextAndPlaceCursorAtEnd(value)
+    }
+  }
+
+  val resolvedTextColor = textStyle.color.takeOrElse {
+    when {
+      !enabled -> colors.disabledTextColor
+      isError -> colors.errorTextColor
+      isFocused -> colors.focusedTextColor
+      else -> colors.unfocusedTextColor
+    }
+  }
+  val mergedTextStyle = textStyle.merge(TextStyle(color = resolvedTextColor))
+  val cursorColor = if (isError) colors.errorCursorColor else colors.cursorColor
+
+  val lineLimits = if (singleLine) {
+    TextFieldLineLimits.SingleLine
+  } else {
+    val safeMin = minLines.coerceAtLeast(1)
+    val safeMax = maxLines.coerceAtLeast(safeMin)
+    TextFieldLineLimits.MultiLine(minHeightInLines = safeMin, maxHeightInLines = safeMax)
+  }
+
+  val latestKeyboardActions by rememberUpdatedState(keyboardActions)
+  val latestImeAction by rememberUpdatedState(keyboardOptions.imeAction)
+  val actionHandler = remember {
+    KeyboardActionHandler { performDefaultAction ->
+      val scope = object : KeyboardActionScope {
+        override fun defaultKeyboardAction(imeAction: ImeAction) {
+          performDefaultAction()
+        }
+      }
+      val actions = latestKeyboardActions
+      val handler = when (latestImeAction) {
+        ImeAction.Done -> actions.onDone
+        ImeAction.Go -> actions.onGo
+        ImeAction.Next -> actions.onNext
+        ImeAction.Previous -> actions.onPrevious
+        ImeAction.Search -> actions.onSearch
+        ImeAction.Send -> actions.onSend
+        else -> actions.onDone ?: actions.onSearch ?: actions.onSend ?: actions.onGo
+      }
+      if (handler != null) {
+        handler.invoke(scope)
+      } else {
+        performDefaultAction()
+      }
+    }
+  }
+
+  val fieldModifier = modifier
+    .let { if (label != null) it.padding(top = 8.dp) else it }
+    .defaultMinSize(
+      minWidth = OutlinedTextFieldDefaults.MinWidth,
+      minHeight = OutlinedTextFieldDefaults.MinHeight
+    )
+
+  BasicTextField(
+    state = textFieldState,
+    modifier = fieldModifier,
     enabled = enabled,
     readOnly = readOnly,
-    textStyle = textStyle,
-    label = label,
-    placeholder = placeholder,
-    leadingIcon = leadingIcon,
-    trailingIcon = trailingIcon,
-    prefix = prefix,
-    suffix = suffix,
-    supportingText = supportingText,
-    isError = isError,
-    visualTransformation = visualTransformation,
+    textStyle = mergedTextStyle,
     keyboardOptions = keyboardOptions,
-    keyboardActions = keyboardActions,
-    singleLine = singleLine,
-    maxLines = maxLines,
-    minLines = minLines,
-    interactionSource = interactionSource,
-    shape = shape,
-    colors = colors
+    onKeyboardAction = actionHandler,
+    lineLimits = lineLimits,
+    interactionSource = actualInteractionSource,
+    cursorBrush = SolidColor(cursorColor),
+    decorator = TextFieldDecorator { innerTextField ->
+      OutlinedTextFieldDefaults.DecorationBox(
+        value = textFieldState.text.toString(),
+        innerTextField = innerTextField,
+        enabled = enabled,
+        singleLine = singleLine,
+        visualTransformation = VisualTransformation.None,
+        interactionSource = actualInteractionSource,
+        isError = isError,
+        label = label,
+        placeholder = placeholder,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        prefix = prefix,
+        suffix = suffix,
+        supportingText = supportingText,
+        colors = colors,
+        container = {
+          OutlinedTextFieldDefaults.Container(
+            enabled = enabled,
+            isError = isError,
+            interactionSource = actualInteractionSource,
+            colors = colors,
+            shape = shape
+          )
+        }
+      )
+    }
   )
 }

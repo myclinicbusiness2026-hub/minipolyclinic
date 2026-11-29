@@ -1683,9 +1683,19 @@ private fun ComplaintDetailCard(
   var localAggravating by remember(complaint.id) { mutableStateOf(complaint.customAggravating) }
   var localAssociated by remember(complaint.id) { mutableStateOf(complaint.customAssociated) }
   var localNotes by remember(complaint.id) { mutableStateOf(complaint.notes) }
+  var isCardExpanded by remember(complaint.id) { mutableStateOf(false) }
   var isFactorsExpanded by remember(complaint.id) { mutableStateOf(false) }
   var showNotesPopup by remember { mutableStateOf(false) }
   var tempNotesPopupText by remember { mutableStateOf("") }
+
+  val summaryParts = remember(selectedDuration, localDuration, selectedSeverity, selectedOnset, localNotes) {
+    listOfNotNull(
+      localDuration.ifBlank { selectedDuration }.takeIf { it.isNotBlank() },
+      selectedSeverity.takeIf { it.isNotBlank() },
+      selectedOnset.takeIf { it.isNotBlank() },
+      if (localNotes.isNotBlank()) "Notes ✓" else null
+    ).joinToString(" • ")
+  }
 
   Card(
     modifier = Modifier.fillMaxWidth(),
@@ -1693,14 +1703,20 @@ private fun ComplaintDetailCard(
     colors = CardDefaults.cardColors(containerColor = Color(0xFFFBFDFB)),
     border = BorderStroke(1.dp, Color(0xFFC8E6C9))
   ) {
-    Column(modifier = Modifier.padding(10.dp)) {
-      // Header for Complaint #N
+    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+      // Header for Complaint #N (Tap row to expand/collapse HPI drill-down)
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(6.dp))
+          .clickable { isCardExpanded = !isCardExpanded },
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+          modifier = Modifier.weight(1f),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
           Surface(
             shape = RoundedCornerShape(4.dp),
             color = MedicalGreen
@@ -1714,27 +1730,71 @@ private fun ComplaintDetailCard(
             )
           }
           Spacer(modifier = Modifier.width(6.dp))
-          Text(
-            complaint.name,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
-            color = DarkGrayText
-          )
-          if (complaint.isCustom) {
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("[Custom]", fontSize = 9.sp, color = Color(0xFFE65100), fontWeight = FontWeight.Bold)
+          Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text(
+                complaint.name,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.5.sp,
+                color = DarkGrayText,
+                maxLines = 1
+              )
+              if (complaint.isCustom) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("[Custom]", fontSize = 8.5.sp, color = Color(0xFFE65100), fontWeight = FontWeight.Bold)
+              }
+            }
+            if (!isCardExpanded && summaryParts.isNotBlank()) {
+              Text(
+                summaryParts,
+                fontSize = 9.sp,
+                color = SlateMedium,
+                maxLines = 1
+              )
+            }
           }
         }
 
-        IconButton(
-          onClick = onRemove,
-          modifier = Modifier.size(22.dp)
-        ) {
-          Icon(Icons.Default.Close, contentDescription = "Remove", tint = SlateMedium, modifier = Modifier.size(15.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+          Surface(
+            shape = RoundedCornerShape(4.dp),
+            color = if (isCardExpanded) SoftGreenContainer else Color(0xFFF1F5F9)
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(
+                if (isCardExpanded) "Hide" else "Details",
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isCardExpanded) MedicalGreenDark else SlateMedium
+              )
+              Icon(
+                if (isCardExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = null,
+                tint = if (isCardExpanded) MedicalGreenDark else SlateMedium,
+                modifier = Modifier.size(14.dp)
+              )
+            }
+          }
+          IconButton(
+            onClick = onRemove,
+            modifier = Modifier.size(22.dp)
+          ) {
+            Icon(Icons.Default.Close, contentDescription = "Remove", tint = SlateMedium, modifier = Modifier.size(15.dp))
+          }
         }
       }
 
-      Spacer(modifier = Modifier.height(6.dp))
+      if (isCardExpanded) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 320.dp)
+            .verticalScroll(rememberScrollState())
+        ) {
+          Spacer(modifier = Modifier.height(6.dp))
 
       // 1. Duration
       Row(
@@ -2174,6 +2234,8 @@ private fun ComplaintDetailCard(
           singleLine = false, minLines = 1, maxLines = 3,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Default)
         )
+        }
+      }
       }
     }
   }

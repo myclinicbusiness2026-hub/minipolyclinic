@@ -324,6 +324,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       ClinicDataPersistence.saveTreatmentCards(ctx, cleanedCards)
     }
     backfillHistoricalAuditLogs()
+    backfillVaccineFollowUps()
     draftConsultations.value = ClinicDataPersistence.loadDraftConsultations(ctx)
     clinicSettings.value = ClinicDataPersistence.loadClinicSettings(ctx)
 
@@ -1479,9 +1480,59 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     return _vaccines.value.filter { it.patientId in matchingIds }
   }
 
+  private fun extractVaccineDueIsoDate(rawNextDue: String?): String? {
+    val trimmed = rawNextDue?.trim().orEmpty()
+    if (trimmed.isBlank()) return null
+    if (trimmed.contains("Completed", ignoreCase = true) || trimmed.contains("အကြိမ်ပြည့်ပြီး")) return null
+    return Regex("""\b(\d{4}-\d{2}-\d{2})\b""").find(trimmed)?.groupValues?.getOrNull(1)
+  }
+
+  private fun backfillVaccineFollowUps() {
+    val ctx = getApplication<Application>()
+    val vaccinesByPatient = _vaccines.value.groupBy { it.patientId }
+    var modified = false
+
+    val updatedPatients = _patients.value.map { p ->
+      val currentDue = p.followUpDueDate?.trim().orEmpty()
+      val isDirtyVaccineString = currentDue.isNotBlank() && !currentDue.matches(Regex("""^\d{4}-\d{2}-\d{2}$"""))
+
+      if (isDirtyVaccineString) {
+        val cleaned = extractVaccineDueIsoDate(currentDue)
+        modified = true
+        if (cleaned != null) {
+          p.copy(followUpDueDate = cleaned)
+        } else {
+          val isVacReason = p.followUpReason.contains("ကာကွယ်ဆေး") || p.followUpReason.contains("Vaccine", ignoreCase = true)
+          p.copy(
+            followUpDueDate = if (isVacReason) null else null,
+            isReminderSent = true
+          )
+        }
+      } else if (p.followUpDueDate.isNullOrBlank()) {
+        val latestPendingVac = vaccinesByPatient[p.id]
+          ?.mapNotNull { vac -> extractVaccineDueIsoDate(vac.nextDueDate)?.let { iso -> vac to iso } }
+          ?.maxByOrNull { it.second }
+        if (latestPendingVac != null) {
+          val (vac, iso) = latestPendingVac
+          modified = true
+          p.copy(
+            followUpDueDate = iso,
+            followUpReason = "ကာကွယ်ဆေး (${vac.vaccineName} - ${vac.doseNumber} အပြီး နောက်အကြိမ်)",
+            isReminderSent = false
+          )
+        } else p
+      } else p
+    }
+
+    if (modified) {
+      _patients.value = updatedPatients
+      ClinicDataPersistence.savePatients(ctx, updatedPatients)
+    }
+  }
+
   private fun syncPatientFollowUpForVaccine(record: VaccineRecord) {
     val ctx = getApplication<Application>()
-    val nextDue = record.nextDueDate?.trim()?.takeIf { it.isNotBlank() }
+    val nextDue = extractVaccineDueIsoDate(record.nextDueDate)
     val updatedPatients = _patients.value.map { p ->
       if (p.id == record.patientId) {
         if (nextDue != null) {
@@ -2476,26 +2527,35 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     docDiscount: Double,
     pharmacyDiscount: Double,
     procedureDiscount: Double,
-    overallPercent: Double
+    overallPercent: Double,
+    overallFixedDiscount: Double = 0.0,
+    actualPaidAmount: Double? = null
   ) {
     val updated = _invoices.value.map { inv ->
       if (inv.id == invoiceId) {
         val totalGranular = docDiscount + pharmacyDiscount + procedureDiscount
-        val pctDiscount = (inv.subTotal - totalGranular).coerceAtLeast(0.0) * (overallPercent / 100.0)
-        val finalDiscount = totalGranular + pctDiscount
+        val remainingForOverall = (inv.subTotal - totalGranular).coerceAtLeast(0.0)
+        val extraDiscount = if (overallFixedDiscount > 0.0) {
+          overallFixedDiscount.coerceAtMost(remainingForOverall)
+        } else {
+          remainingForOverall * (overallPercent / 100.0)
+        }
+        val finalDiscount = (totalGranular + extraDiscount).coerceAtMost(inv.subTotal)
         val finalTotal = (inv.subTotal - finalDiscount).coerceAtLeast(0.0)
+        val effectivePaid = (actualPaidAmount ?: finalTotal).coerceAtLeast(0.0)
+        val changeAmt = (effectivePaid - finalTotal).coerceAtLeast(0.0)
         inv.copy(
           isPaid = true,
           doctorFeeDiscount = docDiscount,
           pharmacyDiscount = pharmacyDiscount,
           procedureDiscount = procedureDiscount,
-          discountPercent = overallPercent,
+          discountPercent = if (overallFixedDiscount > 0.0) 0.0 else overallPercent,
           discount = finalDiscount,
           totalAmount = finalTotal,
           paymentMethod = method,
           paymentStatus = "Paid",
-          paidAmount = finalTotal,
-          changeAmount = 0.0,
+          paidAmount = effectivePaid,
+          changeAmount = changeAmt,
           cashierName = _currentUser.value?.fullName ?: "Cashier Staff",
           timestamp = BurmeseDateUtils.getNowFormatted()
         )
@@ -3918,6 +3978,78 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
               targetName = "${card.patientName} - ${card.medicationName}",
               details = "ကုသမှုကတ် ရပ်ဆိုင်းခြင်း (မှတ်တမ်းဟောင်း)",
               reason = card.discontinueReason.ifBlank { "ကုသမှုရပ်ဆိုင်းခြင်း" }
+            )
+          )
+        }
+      }
+    }
+
+    // 3. Reconstruct historical Stock-In / Medicine Purchase records from Expense Ledger
+    _expenses.value.forEach { exp ->
+      val isWastage = exp.title.contains("လေလွင့်") ||
+        exp.payee.contains("လေလွင့်") ||
+        exp.title.contains("Wastage", ignoreCase = true)
+      val isStockPurchase = !isWastage && (
+        exp.category.contains("Pharmacy", ignoreCase = true) ||
+        exp.category.contains("Stock", ignoreCase = true) ||
+        exp.category.contains("Medicine", ignoreCase = true) ||
+        exp.title.contains("Stock", ignoreCase = true) ||
+        exp.title.contains("ဝယ်ယူ", ignoreCase = true) ||
+        exp.title.contains("Batch", ignoreCase = true) ||
+        exp.notes.contains("Batch", ignoreCase = true)
+      )
+      val bfStockId = "BACKFILL-STOCKIN-${exp.id}"
+      if (isStockPurchase && !existingIds.contains(bfStockId)) {
+        val ts = try {
+          sdfDate.parse(exp.date)?.time ?: System.currentTimeMillis()
+        } catch (_: Exception) {
+          System.currentTimeMillis()
+        }
+        backfilled.add(
+          AuditLogEntry(
+            id = bfStockId,
+            timestamp = ts,
+            operatorName = exp.recordedBy.ifBlank { "Staff" },
+            operatorRole = "Pharmacy / Staff",
+            module = AuditModule.INVENTORY.displayName,
+            actionType = AuditActionType.STOCK_IN.displayName,
+            targetName = exp.title.ifBlank { "ဆေးဝါးစတော့ ဝယ်ယူမှု" },
+            costAmount = exp.amount,
+            details = "ယခင် စတော့ဝယ်ယူ/ဖြည့်တင်းမှု (Expense Ledger မှ ပြန်လည်ဖော်ထုတ်မှု)",
+            reason = exp.notes.ifBlank { if (exp.payee.isNotBlank()) "Supplier: ${exp.payee}" else "စတော့မှတ်တမ်းဟောင်း" }
+          )
+        )
+      }
+    }
+
+    // 4. Snapshot historical non-seed batches that have no INVENTORY audit log yet
+    val loggedInvTargets = _auditLogs.value
+      .filter { it.module == AuditModule.INVENTORY.displayName }
+      .map { it.targetName.lowercase(Locale.US) }
+      .toSet()
+    _medicines.value.forEach { med ->
+      val isCustomOrEdited = !med.id.startsWith("med-", ignoreCase = true) && !med.id.startsWith("seed-", ignoreCase = true)
+      val medLogged = loggedInvTargets.any { it.contains(med.name.lowercase(Locale.US)) }
+      if (isCustomOrEdited && !medLogged && med.batches.isNotEmpty()) {
+        val bfMedId = "BACKFILL-MED-${med.id}"
+        if (!existingIds.contains(bfMedId)) {
+          val latestTs = med.batches.maxOfOrNull { it.lastUpdated }?.takeIf { it > 0L } ?: System.currentTimeMillis()
+          val totalQty = med.totalStock.toDouble()
+          val totalCost = med.batches.sumOf { it.quantity * it.costPricePerUnit }
+          backfilled.add(
+            AuditLogEntry(
+              id = bfMedId,
+              timestamp = latestTs,
+              operatorName = "Staff",
+              operatorRole = "Pharmacy / Inventory",
+              module = AuditModule.INVENTORY.displayName,
+              actionType = AuditActionType.STOCK_IN.displayName,
+              targetName = "${med.name} (${med.genericName})",
+              quantityChange = totalQty,
+              unitType = med.unitType,
+              costAmount = totalCost,
+              details = "ယခင် စတော့လက်ကျန်မှတ်တမ်း (${med.batches.size} batches, လက်ရှိ Stock: ${med.totalStock} ${med.unitType})",
+              reason = if (med.primarySupplier.isNotBlank()) "Supplier: ${med.primarySupplier}" else "Inventory မှတ်တမ်းဟောင်း"
             )
           )
         }

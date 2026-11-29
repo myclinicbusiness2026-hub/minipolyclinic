@@ -417,21 +417,25 @@ fun CashierBillingScreen(
                 val updatedInvoice = inv.copy(isPaid = true, paymentMethod = method, discountPercent = pct)
                 viewModel.showThermalPreview(updatedInvoice)
               },
-              onConfirmPaymentWithGranular = { inv, method, docD, pharmD, procD, pct ->
-                viewModel.processPaymentWithGranularDiscount(inv.id, method, docD, pharmD, procD, pct)
+              onConfirmPaymentWithGranular = { inv, method, docD, pharmD, procD, pct, fixedOverall, paidAmt ->
+                viewModel.processPaymentWithGranularDiscount(inv.id, method, docD, pharmD, procD, pct, fixedOverall, paidAmt)
                 val totalGranular = docD + pharmD + procD
-                val pctDisc = (inv.subTotal - totalGranular).coerceAtLeast(0.0) * (pct / 100.0)
-                val finalDisc = totalGranular + pctDisc
+                val remForOverall = (inv.subTotal - totalGranular).coerceAtLeast(0.0)
+                val extraDisc = if (fixedOverall > 0.0) fixedOverall.coerceAtMost(remForOverall) else remForOverall * (pct / 100.0)
+                val finalDisc = (totalGranular + extraDisc).coerceAtMost(inv.subTotal)
                 val finalTot = (inv.subTotal - finalDisc).coerceAtLeast(0.0)
+                val effPaid = (paidAmt ?: finalTot).coerceAtLeast(0.0)
                 val updatedInvoice = inv.copy(
                   isPaid = true,
                   paymentMethod = method,
                   doctorFeeDiscount = docD,
                   pharmacyDiscount = pharmD,
                   procedureDiscount = procD,
-                  discountPercent = pct,
+                  discountPercent = if (fixedOverall > 0.0) 0.0 else pct,
                   discount = finalDisc,
-                  totalAmount = finalTot
+                  totalAmount = finalTot,
+                  paidAmount = effPaid,
+                  changeAmount = (effPaid - finalTot).coerceAtLeast(0.0)
                 )
                 viewModel.showThermalPreview(updatedInvoice)
               },
@@ -578,21 +582,25 @@ fun CashierBillingScreen(
                 val updatedInvoice = inv.copy(isPaid = true, paymentMethod = method, discountPercent = pct)
                 viewModel.showThermalPreview(updatedInvoice)
               },
-              onConfirmPaymentWithGranular = { inv, method, docD, pharmD, procD, pct ->
-                viewModel.processPaymentWithGranularDiscount(inv.id, method, docD, pharmD, procD, pct)
+              onConfirmPaymentWithGranular = { inv, method, docD, pharmD, procD, pct, fixedOverall, paidAmt ->
+                viewModel.processPaymentWithGranularDiscount(inv.id, method, docD, pharmD, procD, pct, fixedOverall, paidAmt)
                 val totalGranular = docD + pharmD + procD
-                val pctDisc = (inv.subTotal - totalGranular).coerceAtLeast(0.0) * (pct / 100.0)
-                val finalDisc = totalGranular + pctDisc
+                val remForOverall = (inv.subTotal - totalGranular).coerceAtLeast(0.0)
+                val extraDisc = if (fixedOverall > 0.0) fixedOverall.coerceAtMost(remForOverall) else remForOverall * (pct / 100.0)
+                val finalDisc = (totalGranular + extraDisc).coerceAtMost(inv.subTotal)
                 val finalTot = (inv.subTotal - finalDisc).coerceAtLeast(0.0)
+                val effPaid = (paidAmt ?: finalTot).coerceAtLeast(0.0)
                 val updatedInvoice = inv.copy(
                   isPaid = true,
                   paymentMethod = method,
                   doctorFeeDiscount = docD,
                   pharmacyDiscount = pharmD,
                   procedureDiscount = procD,
-                  discountPercent = pct,
+                  discountPercent = if (fixedOverall > 0.0) 0.0 else pct,
                   discount = finalDisc,
-                  totalAmount = finalTot
+                  totalAmount = finalTot,
+                  paidAmount = effPaid,
+                  changeAmount = (effPaid - finalTot).coerceAtLeast(0.0)
                 )
                 viewModel.showThermalPreview(updatedInvoice)
               },
@@ -880,13 +888,17 @@ private fun DiscountPercentInputField(
   value: String,
   onValueChange: (String) -> Unit,
   enabled: Boolean,
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  maxValue: Double? = 100.0,
+  suffixText: String = "%",
+  placeholderText: String = "0"
 ) {
   BasicTextField(
     value = value,
     onValueChange = { newVal ->
       val digits = newVal.filter { it.isDigit() }
-      if (digits.isEmpty() || (digits.toDoubleOrNull() ?: 0.0) <= 100.0) {
+      val num = digits.toDoubleOrNull() ?: 0.0
+      if (digits.isEmpty() || maxValue == null || num <= maxValue) {
         onValueChange(digits)
       }
     },
@@ -914,12 +926,12 @@ private fun DiscountPercentInputField(
       ) {
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
           if (value.isEmpty()) {
-            Text("0", fontSize = 11.sp, color = SlateMuted, textAlign = TextAlign.End)
+            Text(placeholderText, fontSize = 11.sp, color = SlateMuted, textAlign = TextAlign.End)
           }
           innerTextField()
         }
         Spacer(modifier = Modifier.width(3.dp))
-        Text("%", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SlateMedium)
+        Text(suffixText, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SlateMedium)
       }
     }
   )
@@ -950,7 +962,7 @@ private fun BillingCheckoutPane(
   onApplyDoctorFeeFoc: (Invoice) -> Unit = {},
   onApplyAllFoc: (Invoice) -> Unit = {},
   onResetDiscounts: (Invoice) -> Unit = {},
-  onConfirmPaymentWithGranular: ((Invoice, PaymentMethod, Double, Double, Double, Double) -> Unit)? = null,
+  onConfirmPaymentWithGranular: ((Invoice, PaymentMethod, Double, Double, Double, Double, Double, Double?) -> Unit)? = null,
   onToggleInvoicePaid: ((String, Boolean) -> Unit)? = null,
   isReadOnly: Boolean = false
 ) {
@@ -1037,6 +1049,25 @@ private fun BillingCheckoutPane(
     )
   }
 
+  var isOverallFixedKs by remember(activeInvoice.id) {
+    mutableStateOf(
+      activeInvoice.isPaid && activeInvoice.discountPercent == 0.0 &&
+        (activeInvoice.discount - (activeInvoice.doctorFeeDiscount + activeInvoice.pharmacyDiscount + activeInvoice.procedureDiscount)) > 0.5
+    )
+  }
+  var overallFixedKsText by remember(activeInvoice.id) {
+    mutableStateOf(
+      if (activeInvoice.isPaid && activeInvoice.discountPercent == 0.0) {
+        val extra = (activeInvoice.discount - (activeInvoice.doctorFeeDiscount + activeInvoice.pharmacyDiscount + activeInvoice.procedureDiscount)).coerceAtLeast(0.0)
+        if (extra > 0.5) extra.toInt().toString() else ""
+      } else ""
+    )
+  }
+  var actualPaidText by remember(activeInvoice.id) {
+    mutableStateOf(if (activeInvoice.isPaid && activeInvoice.paidAmount > 0.0) activeInvoice.paidAmount.toInt().toString() else "")
+  }
+  var waiveShortfallAsDiscount by remember(activeInvoice.id) { mutableStateOf(true) }
+
   val docDiscountPct = (docDiscountPctText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)
   val pharmacyDiscountPct = (pharmacyDiscountPctText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)
   val procedureDiscountPct = (procedureDiscountPctText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)
@@ -1048,9 +1079,25 @@ private fun BillingCheckoutPane(
   val totalGranularDiscount = docDiscountAmount + pharmacyDiscountAmount + procedureDiscountAmount
 
   val remainingForOverall = (activeInvoice.subTotal - totalGranularDiscount).coerceAtLeast(0.0)
-  val overallDiscountAmount = remainingForOverall * (overallDiscountPct / 100.0)
-  val calculatedDiscountAmount = totalGranularDiscount + overallDiscountAmount
+  val overallDiscountAmount = if (isOverallFixedKs) {
+    (overallFixedKsText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, remainingForOverall)
+  } else {
+    remainingForOverall * (overallDiscountPct / 100.0)
+  }
+  val calculatedDiscountAmount = (totalGranularDiscount + overallDiscountAmount).coerceAtMost(activeInvoice.subTotal)
   val finalGrandTotal = (activeInvoice.subTotal - calculatedDiscountAmount).coerceAtLeast(0.0)
+
+  val enteredPaidAmount = actualPaidText.toDoubleOrNull()
+  val shortfallAmount = if (enteredPaidAmount != null && enteredPaidAmount < finalGrandTotal) {
+    (finalGrandTotal - enteredPaidAmount).coerceAtLeast(0.0)
+  } else 0.0
+  val effectiveOverallFixedForPay = if (shortfallAmount > 0.0 && waiveShortfallAsDiscount) {
+    (overallDiscountAmount + shortfallAmount).coerceAtMost(remainingForOverall)
+  } else if (isOverallFixedKs) {
+    overallDiscountAmount
+  } else 0.0
+  val effectiveOverallPctForPay = if (effectiveOverallFixedForPay > 0.0) 0.0 else overallDiscountPct
+  val effectivePaidForPay = enteredPaidAmount?.coerceAtLeast(0.0) ?: finalGrandTotal
 
   Column(
     modifier = Modifier
@@ -1106,6 +1153,13 @@ private fun BillingCheckoutPane(
       onProcedureDiscountPctChange = { procedureDiscountPctText = it },
       discountPercentText = discountPercentText,
       onDiscountChange = onDiscountChange,
+      isOverallFixedKs = isOverallFixedKs,
+      onToggleOverallFixedKs = { fixed ->
+        isOverallFixedKs = fixed
+        if (fixed) onDiscountChange("0") else overallFixedKsText = ""
+      },
+      overallFixedKsText = overallFixedKsText,
+      onOverallFixedKsChange = { overallFixedKsText = it },
       docDiscountAmount = docDiscountAmount,
       pharmacyDiscountAmount = pharmacyDiscountAmount,
       procedureDiscountAmount = procedureDiscountAmount,
@@ -1116,16 +1170,25 @@ private fun BillingCheckoutPane(
       overallDiscountPct = overallDiscountPct,
       onApplyDoctorFeeFoc = onApplyDoctorFeeFoc,
       onApplyAllFoc = onApplyAllFoc,
-      onResetDiscounts = onResetDiscounts
+      onResetDiscounts = { inv ->
+        overallFixedKsText = ""
+        isOverallFixedKs = false
+        actualPaidText = ""
+        onResetDiscounts(inv)
+      }
     )
 
     Spacer(modifier = Modifier.height(8.dp))
 
-    // 4. Final Grand Total Banner
+    // 4. Final Grand Total Banner + Actual Cash Received
     BillingNetTotalBanner(
       activeInvoice = activeInvoice,
       finalGrandTotal = finalGrandTotal,
-      currencyFmt = currencyFmt
+      currencyFmt = currencyFmt,
+      actualPaidText = actualPaidText,
+      onActualPaidTextChange = { actualPaidText = it },
+      waiveShortfallAsDiscount = waiveShortfallAsDiscount,
+      onToggleWaiveShortfall = { waiveShortfallAsDiscount = it }
     )
 
     Spacer(modifier = Modifier.height(8.dp))
@@ -1143,7 +1206,9 @@ private fun BillingCheckoutPane(
       activeInvoice = activeInvoice,
       activeConsultation = activeConsultation,
       selectedPaymentMethod = selectedPaymentMethod,
-      overallDiscountPct = overallDiscountPct,
+      overallDiscountPct = effectiveOverallPctForPay,
+      overallFixedDiscount = effectiveOverallFixedForPay,
+      actualPaidAmount = effectivePaidForPay,
       docDiscountAmount = docDiscountAmount,
       pharmacyDiscountAmount = pharmacyDiscountAmount,
       procedureDiscountAmount = procedureDiscountAmount,
@@ -1648,6 +1713,10 @@ private fun BillingCostsAndDiscountsCard(
   onProcedureDiscountPctChange: (String) -> Unit,
   discountPercentText: String,
   onDiscountChange: (String) -> Unit,
+  isOverallFixedKs: Boolean,
+  onToggleOverallFixedKs: (Boolean) -> Unit,
+  overallFixedKsText: String,
+  onOverallFixedKsChange: (String) -> Unit,
   docDiscountAmount: Double,
   pharmacyDiscountAmount: Double,
   procedureDiscountAmount: Double,
@@ -1852,7 +1921,7 @@ private fun BillingCostsAndDiscountsCard(
         }
       }
 
-      // Overall Discount Row
+      // Overall Discount Row (% or Fixed Ks toggle)
       Row(
         modifier = Modifier
           .fillMaxWidth()
@@ -1861,16 +1930,57 @@ private fun BillingCostsAndDiscountsCard(
         verticalAlignment = Alignment.CenterVertically
       ) {
         Column(modifier = Modifier.weight(1f)) {
-          Text("ဘေလ်တစ်ခုလုံး အထူးလျှော့စျေး (Overall Disc):", fontSize = 10.sp, color = DarkGrayText)
-          Text("On Remaining: ${currencyFmt.format(remainingForOverall.toInt())} Ks", fontSize = 8.5.sp, color = SlateMedium)
+          Text("ဘေလ်တစ်ခုလုံး လျှော့စျေး (Overall):", fontSize = 10.sp, color = DarkGrayText)
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Max: ${currencyFmt.format(remainingForOverall.toInt())} Ks", fontSize = 8.5.sp, color = SlateMedium)
+            if (!activeInvoice.isPaid) {
+              Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = Color(0xFFE2E8F0)
+              ) {
+                Row(modifier = Modifier.padding(2.dp)) {
+                  Box(
+                    modifier = Modifier
+                      .clip(RoundedCornerShape(3.dp))
+                      .background(if (!isOverallFixedKs) MedicalGreen else Color.Transparent)
+                      .clickable { onToggleOverallFixedKs(false) }
+                      .padding(horizontal = 6.dp, vertical = 1.dp)
+                  ) {
+                    Text("%", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = if (!isOverallFixedKs) PureWhite else DarkGrayText)
+                  }
+                  Box(
+                    modifier = Modifier
+                      .clip(RoundedCornerShape(3.dp))
+                      .background(if (isOverallFixedKs) MedicalGreen else Color.Transparent)
+                      .clickable { onToggleOverallFixedKs(true) }
+                      .padding(horizontal = 6.dp, vertical = 1.dp)
+                  ) {
+                    Text("Ks", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = if (isOverallFixedKs) PureWhite else DarkGrayText)
+                  }
+                }
+              }
+            }
+          }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-          DiscountPercentInputField(
-            value = discountPercentText,
-            onValueChange = onDiscountChange,
-            enabled = !activeInvoice.isPaid,
-            modifier = Modifier.width(72.dp)
-          )
+          if (isOverallFixedKs) {
+            DiscountPercentInputField(
+              value = overallFixedKsText,
+              onValueChange = onOverallFixedKsChange,
+              enabled = !activeInvoice.isPaid,
+              modifier = Modifier.width(86.dp),
+              maxValue = remainingForOverall,
+              suffixText = "Ks",
+              placeholderText = "0"
+            )
+          } else {
+            DiscountPercentInputField(
+              value = discountPercentText,
+              onValueChange = onDiscountChange,
+              enabled = !activeInvoice.isPaid,
+              modifier = Modifier.width(86.dp)
+            )
+          }
           Spacer(modifier = Modifier.width(8.dp))
           Text(
             if (overallDiscountAmount > 0) "-${currencyFmt.format(overallDiscountAmount.toInt())} Ks" else "0 Ks",
@@ -1880,6 +1990,44 @@ private fun BillingCostsAndDiscountsCard(
             modifier = Modifier.width(78.dp),
             textAlign = TextAlign.End
           )
+        }
+      }
+
+      if (isOverallFixedKs && !activeInvoice.isPaid && remainingForOverall > 0) {
+        val tailHundreds = (remainingForOverall.toInt() % 500).takeIf { it in 50 until 500 }
+        val quickKs = buildList {
+          if (tailHundreds != null) add(tailHundreds)
+          listOf(100, 200, 300, 500, 1000).forEach { amt ->
+            if (amt <= remainingForOverall.toInt() && !contains(amt)) add(amt)
+          }
+        }
+        if (quickKs.isNotEmpty()) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(top = 3.dp, bottom = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text("အကြွေညှိ:", fontSize = 8.5.sp, color = SlateMedium)
+            quickKs.take(5).forEach { amt ->
+              val sel = overallFixedKsText == amt.toString()
+              Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = if (sel) SoftGreenContainer else PureWhite,
+                border = BorderStroke(0.8.dp, if (sel) MedicalGreen else BorderGray),
+                modifier = Modifier.clickable { onOverallFixedKsChange(amt.toString()) }
+              ) {
+                Text(
+                  "$amt",
+                  fontSize = 8.5.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = if (sel) MedicalGreenDark else DarkGrayText,
+                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+              }
+            }
+          }
         }
       }
 
@@ -1911,6 +2059,7 @@ private fun BillingCostsAndDiscountsCard(
 
         OutlinedButton(
           onClick = {
+            onToggleOverallFixedKs(false)
             onDiscountChange("100")
             onApplyAllFoc(activeInvoice)
           },
@@ -1964,9 +2113,21 @@ private fun BillingCostsAndDiscountsCard(
 private fun BillingNetTotalBanner(
   activeInvoice: Invoice,
   finalGrandTotal: Double,
-  currencyFmt: NumberFormat
+  currencyFmt: NumberFormat,
+  actualPaidText: String = "",
+  onActualPaidTextChange: (String) -> Unit = {},
+  waiveShortfallAsDiscount: Boolean = true,
+  onToggleWaiveShortfall: (Boolean) -> Unit = {}
 ) {
   val hasBalanceDue = activeInvoice.isPaid && activeInvoice.balanceDue > 0
+  val enteredPaid = actualPaidText.toDoubleOrNull()
+  val shortfallAmt = if (enteredPaid != null && enteredPaid < finalGrandTotal) (finalGrandTotal - enteredPaid).coerceAtLeast(0.0) else 0.0
+  val changeAmt = if (enteredPaid != null && enteredPaid > finalGrandTotal) (enteredPaid - finalGrandTotal).coerceAtLeast(0.0) else 0.0
+  val effectiveDisplayedNet = if (!activeInvoice.isPaid && shortfallAmt > 0.0 && waiveShortfallAsDiscount) {
+    (finalGrandTotal - shortfallAmt).coerceAtLeast(0.0)
+  } else {
+    finalGrandTotal
+  }
 
   Surface(
     modifier = Modifier.fillMaxWidth(),
@@ -1989,11 +2150,92 @@ private fun BillingNetTotalBanner(
           Text("NET TOTAL PAYABLE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
         }
         Text(
-          "${currencyFmt.format(finalGrandTotal.toInt())} Ks",
+          "${currencyFmt.format(effectiveDisplayedNet.toInt())} Ks",
           fontWeight = FontWeight.ExtraBold,
           fontSize = 17.sp,
           color = if (hasBalanceDue) Color(0xFFB45309) else MedicalGreenDark
         )
+      }
+
+      if (!activeInvoice.isPaid) {
+        HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = MedicalGreen.copy(alpha = 0.25f), thickness = 0.8.dp)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text("လူနာမှ ပေးငွေ (Cash Received):", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = DarkGrayText)
+            Text("မဖြည့်ပါက Net Total အတိအကျ တွက်ပါမည်", fontSize = 8.sp, color = SlateMedium)
+          }
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            DiscountPercentInputField(
+              value = actualPaidText,
+              onValueChange = onActualPaidTextChange,
+              enabled = true,
+              modifier = Modifier.width(105.dp),
+              maxValue = null,
+              suffixText = "Ks",
+              placeholderText = finalGrandTotal.toInt().toString()
+            )
+            if (actualPaidText.isNotEmpty()) {
+              Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = PureWhite,
+                border = BorderStroke(0.8.dp, BorderGray),
+                modifier = Modifier.clickable { onActualPaidTextChange("") }
+              ) {
+                Text("Exact", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = SlateDark, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+              }
+            }
+          }
+        }
+
+        if (changeAmt > 0.0) {
+          Spacer(modifier = Modifier.height(4.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text("ပြန်အမ်းငွေ (Change):", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
+            Text("${currencyFmt.format(changeAmt.toInt())} Ks", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = MedicalGreenDark)
+          }
+        } else if (shortfallAmt > 0.0) {
+          Spacer(modifier = Modifier.height(4.dp))
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(4.dp))
+              .background(if (waiveShortfallAsDiscount) Color(0xFFFEF3C7) else Color(0xFFFEE2E2))
+              .clickable { onToggleWaiveShortfall(!waiveShortfallAsDiscount) }
+              .padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              if (waiveShortfallAsDiscount)
+                "✓ လျော့ပေး/အကြွေညှိ ${currencyFmt.format(shortfallAmt.toInt())} Ks ကို Discount အဖြစ် စာရင်းပိတ်မည်"
+              else
+                "ကျန်ငွေ (Balance Due): ${currencyFmt.format(shortfallAmt.toInt())} Ks (Tap ၍ Discount ပိတ်ရန်)",
+              fontSize = 9.sp,
+              fontWeight = FontWeight.Bold,
+              color = if (waiveShortfallAsDiscount) Color(0xFF92400E) else Color(0xFFB91C1C),
+              modifier = Modifier.weight(1f)
+            )
+          }
+        }
+      } else if (activeInvoice.paidAmount > 0.0 || activeInvoice.changeAmount > 0.0) {
+        HorizontalDivider(modifier = Modifier.padding(vertical = 5.dp), color = MedicalGreen.copy(alpha = 0.25f), thickness = 0.8.dp)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+          Text("ပေးချေပြီး (Paid): ${currencyFmt.format(activeInvoice.paidAmount.toInt())} Ks", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = MedicalGreenDark)
+          if (activeInvoice.changeAmount > 0.0) {
+            Text("ပြန်အမ်း (Change): ${currencyFmt.format(activeInvoice.changeAmount.toInt())} Ks", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = SlateDark)
+          }
+        }
       }
 
       if (hasBalanceDue) {
@@ -2088,13 +2330,15 @@ private fun BillingActionButtonsRow(
   activeConsultation: com.example.model.ConsultationRecord?,
   selectedPaymentMethod: PaymentMethod,
   overallDiscountPct: Double,
+  overallFixedDiscount: Double = 0.0,
+  actualPaidAmount: Double? = null,
   docDiscountAmount: Double,
   pharmacyDiscountAmount: Double,
   procedureDiscountAmount: Double,
   onPrintThermal: (Invoice) -> Unit,
   onPrintA4: (com.example.model.ConsultationRecord) -> Unit,
   onConfirmPayment: (Invoice, PaymentMethod, Double) -> Unit,
-  onConfirmPaymentWithGranular: ((Invoice, PaymentMethod, Double, Double, Double, Double) -> Unit)?,
+  onConfirmPaymentWithGranular: ((Invoice, PaymentMethod, Double, Double, Double, Double, Double, Double?) -> Unit)?,
   onSettleAmendedBalance: ((Invoice, PaymentMethod) -> Unit)? = null,
   onRequestDelete: () -> Unit,
   canDelete: Boolean,
@@ -2172,7 +2416,9 @@ private fun BillingActionButtonsRow(
               docDiscountAmount,
               pharmacyDiscountAmount,
               procedureDiscountAmount,
-              overallDiscountPct
+              overallDiscountPct,
+              overallFixedDiscount,
+              actualPaidAmount
             )
           } else {
             onConfirmPayment(activeInvoice, selectedPaymentMethod, overallDiscountPct)

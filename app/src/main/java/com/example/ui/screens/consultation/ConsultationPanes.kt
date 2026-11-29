@@ -346,7 +346,66 @@ fun ConsultationPrescriptionAndBillingPane(
       )
     }
 
-    // 3. Consultation Fee & Complete Action Card
+    // 3.5. Pre-Invoice Estimated Total Cost Preview (visible right under Rx before Send to Invoice)
+    val consultFeePreview = consultationFeeText.toDoubleOrNull() ?: 0.0
+    val serviceFeePreview = serviceFeeText.toDoubleOrNull() ?: 0.0
+    val rxSubtotalPreview = prescribedDrugs.filter { !it.isExternal && !it.isCst }.sumOf { it.unitPrice * it.quantity }
+    val procSubtotalPreview = selectedProcedures.sumOf { it.standardFee }
+    val treatmentSubtotalPreview = orderedTreatmentCards.filter { !it.isPatientSupplied }.sumOf { tc ->
+      val medCost = if (tc.isCocktail) tc.cocktailItems.sumOf { it.totalPrice } else tc.medicationFee
+      val consCost = tc.consumables.sumOf { it.totalPrice }
+      val unitVisitCost = medCost + tc.sessionFee + consCost
+      if (tc.isPrepaidFullCourse) unitVisitCost * tc.totalSessions.coerceAtLeast(1) else unitVisitCost
+    }
+    val estimatedGrandTotal = consultFeePreview + serviceFeePreview + rxSubtotalPreview + procSubtotalPreview + treatmentSubtotalPreview
+
+    Surface(
+      modifier = Modifier.fillMaxWidth(),
+      shape = RoundedCornerShape(8.dp),
+      color = Color(0xFFF0FDF4),
+      border = BorderStroke(1.dp, MedicalGreen.copy(alpha = 0.55f))
+    ) {
+      Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Calculate, contentDescription = null, tint = MedicalGreenDark, modifier = Modifier.size(15.dp))
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+              "ခန့်မှန်း ကျသင့်ငွေ စုစုပေါင်း (Est. Total Cost)",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Bold,
+              color = MedicalGreenDark
+            )
+          }
+          Text(
+            "${currencyFmt.format(estimatedGrandTotal.toInt())} Ks",
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = MedicalGreenDark
+          )
+        }
+        Spacer(modifier = Modifier.height(3.dp))
+        val breakdownParts = buildList {
+          if (consultFeePreview > 0) add("Dr Fee: ${currencyFmt.format(consultFeePreview.toInt())}")
+          if (serviceFeePreview > 0) add("Service: ${currencyFmt.format(serviceFeePreview.toInt())}")
+          if (rxSubtotalPreview > 0) add("Rx: ${currencyFmt.format(rxSubtotalPreview.toInt())}")
+          if (procSubtotalPreview > 0) add("Proc: ${currencyFmt.format(procSubtotalPreview.toInt())}")
+          if (treatmentSubtotalPreview > 0) add("Treatment: ${currencyFmt.format(treatmentSubtotalPreview.toInt())}")
+        }
+        Text(
+          if (breakdownParts.isNotEmpty()) breakdownParts.joinToString(" + ") + " (Before Doc/Discount)"
+          else "ဆေး/ကုသခများ ထည့်သွင်းပါက ခန့်မှန်းစုစုပေါင်း ဤနေရာတွင် ပေါ်ပါမည်",
+          fontSize = 9.sp,
+          color = SlateDark
+        )
+      }
+    }
+
+    // 4. Consultation Fee & Complete Action Card
     ConsultationBillingActionCard(
       consultationFeeText = consultationFeeText,
       onConsultationFeeChange = onConsultationFeeChange,
