@@ -125,7 +125,7 @@ object A4PdfNativeCanvasRenderer {
     val dummyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 8.5f }
     val p1Top = 138f
     val colW = (PAGE_WIDTH - 44f) / 2f
-    val subLines = consultation.subjective.split("\n").filter { it.isNotBlank() }
+    val subLines = consultation.subjective.replace("[BR]", "\n").split("\n").filter { it.isNotBlank() }
     val objText = if (consultation.objective.isNotBlank()) consultation.objective else consultation.canvasNotes
     val objLines = objText.split("\n").filter { it.isNotBlank() }
     val subWrapped = subLines.sumOf { wrapTextIntoLines(it, colW, dummyPaint).size.coerceAtLeast(1) }
@@ -887,7 +887,7 @@ object A4PdfNativeCanvasRenderer {
       buildString {
         if (consultation.subjective.isNotBlank()) {
           append("History & Presentation:\n")
-          append(consultation.subjective)
+          append(consultation.subjective.replace("[BR]", "\n"))
           append("\n\n")
         }
         if (consultation.objective.isNotBlank()) {
@@ -1308,7 +1308,7 @@ object A4PdfNativeCanvasRenderer {
   // =========================================================================
   private fun getSubjectiveLines(consultation: ConsultationRecord, patient: Patient?): List<String> {
     val lines = mutableListOf<String>()
-    val subText = consultation.subjective.trim()
+    val subText = consultation.subjective.replace("[BR]", "\n").trim()
     val ccText = patient?.chiefComplaint?.trim().orEmpty()
 
     if (subText.isNotBlank()) {

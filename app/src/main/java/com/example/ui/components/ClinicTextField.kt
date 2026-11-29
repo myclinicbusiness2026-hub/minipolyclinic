@@ -18,10 +18,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 /**
  * Myanmar Unicode-safe OutlinedTextField wrapper.
  *
- * Plain String-backed Compose OutlinedTextField can lose cursor selection and
- * IME composition across multi-codepoint Myanmar grapheme clusters when editing
- * in the middle of existing text. Holding TextFieldValue internally preserves
- * the exact selection and composition range across recompositions.
+ * Preserves TextFieldValue selection and IME composition across recompositions,
+ * and avoids resetting cursor position when parent StateFlow/state updates lag
+ * by a frame behind fast typing or backspace in multi-codepoint Myanmar text.
  */
 @Composable
 fun ClinicOutlinedTextField(
@@ -52,32 +51,28 @@ fun ClinicOutlinedTextField(
   var textFieldValueState by remember {
     mutableStateOf(TextFieldValue(text = value, selection = TextRange(value.length)))
   }
+  var lastEmittedText by remember { mutableStateOf(value) }
 
-  val currentTfv = if (textFieldValueState.text == value) {
-    textFieldValueState
-  } else {
-    // External programmatic change (e.g. preset chip or reset): clamp selection safely
+  // Only sync external programmatic changes (e.g., preset chip, clear button, initial load),
+  // NEVER overwrite local IME state with a stale parent value while typing.
+  if (value != lastEmittedText && value != textFieldValueState.text) {
     val clampedStart = textFieldValueState.selection.start.coerceIn(0, value.length)
     val clampedEnd = textFieldValueState.selection.end.coerceIn(0, value.length)
-    TextFieldValue(
+    textFieldValueState = TextFieldValue(
       text = value,
       selection = if (value.isEmpty()) TextRange.Zero else TextRange(clampedStart, clampedEnd),
       composition = null
     )
-  }
-
-  SideEffect {
-    if (textFieldValueState != currentTfv) {
-      textFieldValueState = currentTfv
-    }
+    lastEmittedText = value
   }
 
   OutlinedTextField(
-    value = currentTfv,
+    value = textFieldValueState,
     onValueChange = { newTfv ->
       val textChanged = newTfv.text != textFieldValueState.text
       textFieldValueState = newTfv
       if (textChanged) {
+        lastEmittedText = newTfv.text
         onValueChange(newTfv.text)
       }
     },

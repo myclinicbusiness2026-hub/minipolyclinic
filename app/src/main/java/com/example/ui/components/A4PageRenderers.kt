@@ -1136,7 +1136,7 @@ fun ColumnScope.A4UnifiedSinglePageContent(
   if (consultation.subjective.isNotBlank() || patient?.chiefComplaint?.isNotBlank() == true) {
     val fullSubjective = buildString {
       if (consultation.subjective.isNotBlank()) {
-        append(consultation.subjective)
+        append(consultation.subjective.replace("[BR]", "\n"))
       } else if (patient?.chiefComplaint?.isNotBlank() == true) {
         append("[CHIEF COMPLAINTS]\n${patient.chiefComplaint}")
       }

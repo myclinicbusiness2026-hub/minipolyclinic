@@ -181,7 +181,9 @@ fun AnatomicalPinFindingDialog(
           modifier = Modifier.fillMaxWidth(),
           textStyle = TextStyle(fontSize = 11.5.sp, color = DarkGrayText),
           shape = RoundedCornerShape(8.dp),
-          singleLine = true
+          singleLine = false,
+          minLines = 2,
+          maxLines = 5
         )
       }
     },

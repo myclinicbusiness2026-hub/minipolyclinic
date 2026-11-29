@@ -105,18 +105,30 @@ fun DashboardScreen(
       // Count actual patient encounters on this date across categories:
       val dayCons = consultations.filter { it.timestamp.startsWith(dateKey) }
       val consCount = dayCons.size
+      val dayConsIds = dayCons.map { it.patientId }.filter { it.isNotBlank() }.toSet()
+      val dayConsHns = (dayCons.map { it.patientHn } + dayCons.mapNotNull { c -> patients.find { it.id == c.patientId }?.hn })
+        .map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
+      val dayConsNames = dayCons.map { it.patientName.substringBefore("(").trim().lowercase() }.filter { it.isNotBlank() }.toSet()
+      fun isDayConsPatient(pid: String, phn: String, pname: String): Boolean {
+        if (pid.isNotBlank() && pid in dayConsIds) return true
+        val resolvedHn = phn.ifBlank { patients.find { it.id == pid }?.hn ?: "" }.trim().lowercase()
+        if (resolvedHn.isNotBlank() && resolvedHn in dayConsHns) return true
+        val cleanName = pname.substringBefore("(").trim().lowercase()
+        return cleanName.isNotBlank() && cleanName in dayConsNames
+      }
       val treatmentOnlyCount = treatmentCards
         .filter { card ->
           card.sessions.any { it.administeredAt?.startsWith(dateKey) == true } &&
-          dayCons.none { it.patientId == card.patientId }
+          !isDayConsPatient(card.patientId, "", card.patientName)
         }
-        .map { it.patientId }
+        .map { it.patientId.ifBlank { it.patientName } }
         .distinct()
         .size
       val pharmacyWalkInCount = invoices.count {
-        it.dateString == dateKey && it.consultationId.isNullOrBlank() && !it.invoiceNumber.startsWith("LAB-") && !it.id.startsWith("INV-TC-")
+        it.dateString == dateKey && it.consultationId.isNullOrBlank() && !it.invoiceNumber.startsWith("LAB-") && !it.id.startsWith("INV-TC-") &&
+          !isDayConsPatient(it.patientId, "", it.patientName)
       }
-      val labOnlyCount = labOrders.count { it.orderDate == dateKey && !dayCons.any { c -> c.patientId == it.patientId || c.patientName.equals(it.patientName, ignoreCase = true) } }
+      val labOnlyCount = labOrders.count { it.orderDate == dateKey && !isDayConsPatient(it.patientId, it.patientHn, it.patientName) }
 
       // Distinct total encounters: Consultation + Treatment Only + Pharmacy OTC + Direct Lab
       val totalCount = consCount + treatmentOnlyCount + pharmacyWalkInCount + labOnlyCount
@@ -394,21 +406,39 @@ fun DashboardScreen(
         }
       }
       val todayNewConsCount = (todayConsList.size - todayFollowUpConsCount).coerceAtLeast(0)
-      val todayTreatmentOnlyCount = remember(treatmentCards, todayConsList, todayKey) {
+      val todayConsIds = remember(todayConsList) { todayConsList.map { it.patientId }.filter { it.isNotBlank() }.toSet() }
+      val todayConsHns = remember(todayConsList, patients) {
+        (todayConsList.map { it.patientHn } + todayConsList.mapNotNull { c -> patients.find { it.id == c.patientId }?.hn })
+          .map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
+      }
+      val todayConsNames = remember(todayConsList) {
+        todayConsList.map { it.patientName.substringBefore("(").trim().lowercase() }.filter { it.isNotBlank() }.toSet()
+      }
+      fun isTodayConsPatient(pid: String, phn: String, pname: String): Boolean {
+        if (pid.isNotBlank() && pid in todayConsIds) return true
+        val resolvedHn = phn.ifBlank { patients.find { it.id == pid }?.hn ?: "" }.trim().lowercase()
+        if (resolvedHn.isNotBlank() && resolvedHn in todayConsHns) return true
+        val cleanName = pname.substringBefore("(").trim().lowercase()
+        return cleanName.isNotBlank() && cleanName in todayConsNames
+      }
+      val todayTreatmentOnlyCount = remember(treatmentCards, todayConsList, patients, todayKey) {
         treatmentCards
           .filter { card ->
             card.sessions.any { it.administeredAt?.startsWith(todayKey) == true } &&
-              todayConsList.none { it.patientId == card.patientId }
+              !isTodayConsPatient(card.patientId, "", card.patientName)
           }
-          .map { it.patientId }
+          .map { it.patientId.ifBlank { it.patientName } }
           .distinct()
           .size
       }
-      val todayOtcCount = remember(invoices, todayKey) {
-        invoices.count { it.dateString == todayKey && it.consultationId.isNullOrBlank() && !it.invoiceNumber.startsWith("LAB-") && !it.id.startsWith("INV-TC-") }
+      val todayOtcCount = remember(invoices, todayConsList, patients, todayKey) {
+        invoices.count {
+          it.dateString == todayKey && it.consultationId.isNullOrBlank() && !it.invoiceNumber.startsWith("LAB-") && !it.id.startsWith("INV-TC-") &&
+            !isTodayConsPatient(it.patientId, "", it.patientName)
+        }
       }
-      val todayLabCount = remember(labOrders, todayConsList, todayKey) {
-        labOrders.count { it.orderDate == todayKey && !todayConsList.any { c -> c.patientId == it.patientId || c.patientName.equals(it.patientName, ignoreCase = true) } }
+      val todayLabCount = remember(labOrders, todayConsList, patients, todayKey) {
+        labOrders.count { it.orderDate == todayKey && !isTodayConsPatient(it.patientId, it.patientHn, it.patientName) }
       }
       val todayTotalEncounters = todayNewConsCount + todayFollowUpConsCount + todayTreatmentOnlyCount + todayOtcCount + todayLabCount
 

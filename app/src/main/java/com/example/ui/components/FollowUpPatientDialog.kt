@@ -290,7 +290,9 @@ fun FollowUpPatientDialog(
           placeholder = { Text("ယနေ့ ပြန်ပြရသည့် အကြောင်းရင်း/ရောဂါလက္ခဏာ...") },
           isError = followUpReason.isBlank(),
           modifier = Modifier.fillMaxWidth(),
-          singleLine = true,
+          singleLine = false,
+          minLines = 2,
+          maxLines = 5,
           shape = RoundedCornerShape(6.dp),
           colors = clinicTextFieldColors()
         )

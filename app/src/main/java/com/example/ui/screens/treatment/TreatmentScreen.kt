@@ -1846,7 +1846,7 @@ fun CreateTreatmentCardModal(
                     selectedRoute = TreatmentRoute.DRESSING
                     sessionFeeText = "5000"
                     if (medicationName.isBlank() || medicationName == "IV Cocktail Mix" || medicationName.contains("Nebulization", ignoreCase = true)) {
-                      medicationName = "Regular Clean Dressing (ဒဏ်ရာဆေးထည့်)"
+                      medicationName = "Regular Clean Dressing"
                       dosage = "Aseptic Clean Dressing"
                       instructions = "Clean with Normal Saline & Povidone Iodine. Apply sterile gauze & micropore."
                     }
@@ -2890,7 +2890,7 @@ fun CreateTreatmentCardModal(
                 if (itemsSummary.isNotBlank()) itemsSummary
                 else "IV Cocktail Mix"
               }
-              TreatmentOrderMode.WOUND_DRESSING -> medicationName.ifBlank { "Regular Clean Dressing (ဒဏ်ရာဆေးထည့်)" }
+              TreatmentOrderMode.WOUND_DRESSING -> medicationName.ifBlank { "Regular Clean Dressing" }
               TreatmentOrderMode.NEBULIZATION -> medicationName.ifBlank { "Ventolin (Salbutamol) Nebulization" }
               TreatmentOrderMode.SINGLE_DRUG -> medicationName
             }

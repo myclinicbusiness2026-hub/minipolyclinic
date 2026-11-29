@@ -637,7 +637,7 @@ fun ColumnScope.A4ReferralLetterPageContent(
   // Clinical Summary & Examination Findings
   val clinicalSumm = ref?.clinicalSummary?.ifBlank {
     listOfNotNull(
-      if (consultation.subjective.isNotBlank()) "History & Presentation: ${consultation.subjective}" else null,
+      if (consultation.subjective.isNotBlank()) "History & Presentation: ${consultation.subjective.replace("[BR]", "\n")}" else null,
       if (consultation.objective.isNotBlank()) "Physical Examination Findings: ${consultation.objective}" else null,
       if (consultation.plan.isNotBlank()) "Management Plan: ${consultation.plan}" else null
     ).joinToString("\n")

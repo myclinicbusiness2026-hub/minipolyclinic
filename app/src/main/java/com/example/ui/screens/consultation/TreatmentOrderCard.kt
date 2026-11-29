@@ -273,7 +273,7 @@ fun AddTreatmentOrderModal(
   var medicationName by remember(initialCard) {
     mutableStateOf(
       if (initialCard?.route == TreatmentRoute.DRESSING && (initialCard.medicationName.isBlank() || initialCard.medicationName == "Injection / Treatment"))
-        "Regular Clean Dressing (ဒဏ်ရာဆေးထည့်)"
+        "Regular Clean Dressing"
       else initialCard?.medicationName ?: ""
     )
   }
@@ -309,13 +309,11 @@ fun AddTreatmentOrderModal(
   var customRouteText by remember(initialCard) { mutableStateOf(initialCard?.customRoute ?: "") }
   var frequency by remember(initialCard) {
     mutableStateOf(
-      if (initialCard?.route == TreatmentRoute.DRESSING && (initialCard.frequency.isBlank() || initialCard.frequency == "Stat"))
-        "Daily"
-      else initialCard?.frequency ?: "Stat"
+      initialCard?.frequency?.ifBlank { "Stat" } ?: "Stat"
     )
   }
   var totalDaysText by remember(initialCard) {
-    mutableStateOf((if (initialCard?.route == TreatmentRoute.DRESSING && (initialCard.totalDays <= 1)) 3 else (initialCard?.totalDays ?: 1)).toString())
+    mutableStateOf((initialCard?.totalDays ?: 1).coerceAtLeast(1).toString())
   }
   var medFeeText by remember(initialCard) { mutableStateOf((initialCard?.medicationFee?.toInt() ?: 0).toString()) }
   var sessionFeeText by remember(initialCard, selectedRoute) {
@@ -541,12 +539,10 @@ fun AddTreatmentOrderModal(
                     selectedRoute = TreatmentRoute.DRESSING
                     sessionFeeText = "5000"
                     if (medicationName.isBlank() || medicationName == "IV Cocktail Mix" || medicationName.contains("Nebulization", ignoreCase = true)) {
-                      medicationName = "Regular Clean Dressing (ဒဏ်ရာဆေးထည့်)"
+                      medicationName = "Regular Clean Dressing"
                       dosage = "Aseptic Clean Dressing"
                       instructions = "Clean with Normal Saline & Povidone Iodine. Apply sterile gauze & micropore."
                     }
-                    if (frequency == "Stat") frequency = "Daily"
-                    if (totalDaysText == "1") totalDaysText = "3"
                     if (!isPatientSupplied) medFeeText = "0"
                   }
                   .padding(vertical = 6.dp),
@@ -1545,7 +1541,7 @@ fun AddTreatmentOrderModal(
                   if (itemsSummary.isNotBlank()) itemsSummary
                   else "IV Cocktail Mix"
                 }
-                TreatmentOrderMode.WOUND_DRESSING -> medicationName.ifBlank { "Regular Clean Dressing (ဒဏ်ရာဆေးထည့်)" }
+                TreatmentOrderMode.WOUND_DRESSING -> medicationName.ifBlank { "Regular Clean Dressing" }
                 TreatmentOrderMode.NEBULIZATION -> medicationName.ifBlank { "Ventolin (Salbutamol) Nebulization" }
                 TreatmentOrderMode.SINGLE_DRUG -> medicationName
               }

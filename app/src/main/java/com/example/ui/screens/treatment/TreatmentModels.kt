@@ -426,7 +426,7 @@ data class DressingQuickPreset(
 val DRESSING_PRESETS = listOf(
   DressingQuickPreset(
     label = "Clean Dressing (5,000 Ks)",
-    fullName = "Regular Clean Dressing (ဒဏ်ရာဆေးထည့်)",
+    fullName = "Regular Clean Dressing",
     technique = "Aseptic Clean Dressing",
     fee = 5000.0,
     frequency = "Daily",

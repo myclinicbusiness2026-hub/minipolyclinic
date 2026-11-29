@@ -53,9 +53,24 @@ import com.example.viewmodel.ClinicViewModel
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+  private val pendingNotificationTab = kotlinx.coroutines.flow.MutableStateFlow(-1)
+
+  override fun onNewIntent(intent: android.content.Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    val tab = intent.getIntExtra("open_tab", -1)
+    if (tab >= 0) {
+      pendingNotificationTab.value = tab
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    val initialTab = intent?.getIntExtra("open_tab", -1) ?: -1
+    if (initialTab >= 0) {
+      pendingNotificationTab.value = initialTab
+    }
 
     ClinicNotificationHelper.initChannels(this)
     ClinicNotificationHelper.scheduleDailyFollowUpAlarm(this)
@@ -69,7 +84,11 @@ class MainActivity : ComponentActivity() {
 
     setContent {
       MyApplicationTheme {
-        MiniPolyclinicMainApp()
+        val notifTab by pendingNotificationTab.collectAsState()
+        MiniPolyclinicMainApp(
+          pendingNotificationTab = notifTab,
+          onConsumedNotificationTab = { pendingNotificationTab.value = -1 }
+        )
       }
     }
   }
@@ -105,7 +124,9 @@ val navDrawerItems = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MiniPolyclinicMainApp(
-  clinicViewModel: ClinicViewModel = viewModel()
+  clinicViewModel: ClinicViewModel = viewModel(),
+  pendingNotificationTab: Int = -1,
+  onConsumedNotificationTab: () -> Unit = {}
 ) {
   val activeTab by clinicViewModel.activeTab.collectAsState()
   val patients by clinicViewModel.patients.collectAsState()
@@ -134,17 +155,18 @@ fun MiniPolyclinicMainApp(
   var isPrinterExpanded by remember { mutableStateOf(false) }
   var isNetworkExpanded by remember { mutableStateOf(false) }
 
+  LaunchedEffect(pendingNotificationTab, isLoggedIn) {
+    if (pendingNotificationTab >= 0 && isLoggedIn) {
+      clinicViewModel.setTab(pendingNotificationTab)
+      onConsumedNotificationTab()
+    }
+  }
+
   LaunchedEffect(Unit) {
     try {
       com.example.service.sync.LocalWifiSyncService.startHub()
       com.example.service.sync.LocalWifiSyncService.startDiscovery(context)
     } catch (_: Exception) {}
-    val activity = context as? android.app.Activity
-    val targetTab = activity?.intent?.getIntExtra("open_tab", -1) ?: -1
-    if (targetTab >= 0) {
-      clinicViewModel.setTab(targetTab)
-      activity?.intent?.removeExtra("open_tab")
-    }
   }
 
   if (!isLoggedIn) {
