@@ -572,7 +572,7 @@ fun A4AnatomyCanvasDialog(
               Text("Typed Clinical Notes for Page ${currentPageIndex + 1}:", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = DarkGrayText)
               Spacer(modifier = Modifier.height(4.dp))
               val currentNote = pageNotes.getOrElse(currentPageIndex) { "" }
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = currentNote,
                 onValueChange = { newVal ->
                   if (currentPageIndex in pageNotes.indices) {

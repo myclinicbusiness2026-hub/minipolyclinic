@@ -1,4 +1,5 @@
 package com.example.ui.screens.consultation
+import com.example.ui.components.ClinicOutlinedTextField
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -266,7 +267,7 @@ fun DrugPickerModal(
 
         if (activeTab == 0) {
           // TAB 0: IN-CLINIC STOCK MEDICINES
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             placeholder = { Text("Search brand name or generic in store...", fontSize = 11.sp) },
@@ -540,7 +541,7 @@ fun DrugPickerModal(
 
               if (isCustomDose) {
                 Spacer(modifier = Modifier.height(4.dp))
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = customDoseText,
                   onValueChange = {
                     customDoseText = it
@@ -599,7 +600,7 @@ fun DrugPickerModal(
 
             if (isCustomFreq) {
               Spacer(modifier = Modifier.height(4.dp))
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = customFrequencyText,
                 onValueChange = {
                   customFrequencyText = it
@@ -805,7 +806,7 @@ fun DrugPickerModal(
             Spacer(modifier = Modifier.height(8.dp))
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = dosage,
                 onValueChange = { dosage = it },
                 label = { Text("Strength / Dose", fontSize = 10.sp) },
@@ -815,7 +816,7 @@ fun DrugPickerModal(
                 colors = clinicTextFieldColors(),
                 textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, color = DarkGrayText)
               )
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = duration,
                 onValueChange = { duration = it },
                 label = { Text("Duration (ရက်)", fontSize = 10.sp) },
@@ -825,7 +826,7 @@ fun DrugPickerModal(
                 colors = clinicTextFieldColors(),
                 textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, color = DarkGrayText)
               )
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = quantityText,
                 onValueChange = { quantityText = it },
                 label = { Text("Total Qty (လုံးရေ)", fontSize = 10.sp) },
@@ -839,7 +840,7 @@ fun DrugPickerModal(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = instructions,
               onValueChange = { instructions = it },
               label = { Text("Clinical Instructions (e.g. စားပြီး)", fontSize = 10.sp) },
@@ -971,7 +972,7 @@ fun DrugPickerModal(
 
           Spacer(modifier = Modifier.height(8.dp))
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = extDrugName,
             onValueChange = { extDrugName = it },
             label = { Text("ပြင်ပဆေး အမည်ရင်း (Drug Name & Brand) *", fontSize = 10.sp) },
@@ -1052,7 +1053,7 @@ fun DrugPickerModal(
 
             if (isExtCustomDose) {
               Spacer(modifier = Modifier.height(4.dp))
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = extCustomDoseText,
                 onValueChange = {
                   extCustomDoseText = it
@@ -1111,7 +1112,7 @@ fun DrugPickerModal(
 
           if (isExtCustomFreq) {
             Spacer(modifier = Modifier.height(4.dp))
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = extCustomFrequencyText,
               onValueChange = {
                 extCustomFrequencyText = it
@@ -1313,7 +1314,7 @@ fun DrugPickerModal(
           Spacer(modifier = Modifier.height(8.dp))
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = extDosage,
               onValueChange = { extDosage = it },
               label = { Text("Strength / Dose", fontSize = 10.sp) },
@@ -1324,7 +1325,7 @@ fun DrugPickerModal(
               colors = clinicTextFieldColors(),
               textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, color = DarkGrayText)
             )
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = extDuration,
               onValueChange = { extDuration = it },
               label = { Text("Duration (ရက်)", fontSize = 10.sp) },
@@ -1335,7 +1336,7 @@ fun DrugPickerModal(
               colors = clinicTextFieldColors(),
               textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, color = DarkGrayText)
             )
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = extQuantityText,
               onValueChange = { extQuantityText = it },
               label = { Text("Total Qty (လုံးရေ)", fontSize = 10.sp) },
@@ -1350,7 +1351,7 @@ fun DrugPickerModal(
 
           Spacer(modifier = Modifier.height(6.dp))
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = extInstructions,
             onValueChange = { extInstructions = it },
             label = { Text("ညွှန်ကြားချက် (Directions e.g. စားပြီး၊ ရေနွေးဖြင့်သောက်ရန်)", fontSize = 10.sp) },
@@ -1363,7 +1364,7 @@ fun DrugPickerModal(
 
           Spacer(modifier = Modifier.height(6.dp))
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = extNotes,
             onValueChange = { extNotes = it },
             label = { Text("ဆေးညွှန်းမှတ်ချက် (Special Prescription Remarks)", fontSize = 10.sp) },

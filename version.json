@@ -1,12 +1,12 @@
 {
-  "versionCode": 87,
-  "versionName": "1.5.63",
+  "versionCode": 88,
+  "versionName": "1.5.64",
   "minSupportedVersion": 1,
-  "releaseNotes": "• Historical Audit Log Backfill: Automatically reconstructs past medicine wastage/clinic use write-offs (from Expense Ledger) and discontinued treatment cards into Audit Logs.",
-  "releaseNotesMm": "• ယခင် Audit Log မှတ်တမ်းဟောင်းများ ပြန်လည်ဖော်ထုတ်ပေးခြင်း (Auto-Backfill): အရင်က စာရင်းနှုတ်ထားခဲ့သော ဆေးဝါးအလေအလွင့်/အသုံး Expense များနှင့် ရပ်ဆိုင်းထားသော Treatment Card မှတ်တမ်းဟောင်းများကို Audit Logs Tab ထဲသို့ အလိုအလျောက် ပြန်လည်ဖော်ထုတ်ပြသပေးခြင်း",
+  "releaseNotes": "• Stock Edit & Price Change Audit Logs: Editing existing medicine stock quantities, batches, or prices in Inventory/Pharmacy now records detailed Audit Logs automatically.\n• Auto-Sync Follow-Up Alerts: Follow-up due dates, reasons, and reminded statuses now merge and auto-sync across devices on the same Wi-Fi, and opening Follow-Up Alerts refreshes synced records automatically.\n• Mobile-Consistent Audit Logs UI: Responsive layout for narrow phone screens with clean stacked header and wrapping badges.\n• Myanmar Unicode Cursor & Backspace Fix: Upgraded Compose BOM and replaced String-backed OutlinedTextField with TextFieldValue-backed ClinicOutlinedTextField across all 43 UI screens so editing/deleting mid-sentence in Myanmar text no longer jumps the cursor.",
+  "releaseNotesMm": "• Stock ပြင်ဆင်မှု Audit Logs များ: Inventory/Pharmacy မှ ဆေးဝါးစတော့ အတိုးအလျှော့နှင့် ဈေးနှုန်းပြင်ဆင်မှုများအားလုံး Audit Logs ထဲသို့ အလိုအလျောက် မှတ်တမ်းဝင်စေခြင်း\n• Follow-Up Alerts Auto Local Sync: Follow-up ရက်ချိန်း၊ အကြောင်းပြချက်နှင့် Reminded Status များ စက်အချင်းချင်း အလိုအလျောက် Sync ဝင်ပြီး Follow-up Alert ဖွင့်တိုင်း Auto Update ဖြစ်စေခြင်း\n• Mobile Consistent UI: ဖုန်းမျက်နှာပြင်ငယ်များတွင် Audit Logs ခေါင်းစဉ်နှင့် ကတ်များ သပ်ရပ်ညီညာစွာ မြင်ရစေရန် ပြင်ဆင်ခြင်း\n• မြန်မာစာ Cursor ကျော်ခြင်း ပြဿနာ ဖြေရှင်းခြင်း: စာရိုက်ပြီးသားအလယ်တွင် Edit/Backspace ဖျက်သည့်အခါ Cursor ကျော်ခြင်းနှင့် မလိုတာပါဖျက်ခြင်း မဖြစ်စေရန် TextFieldValue-backed ClinicOutlinedTextField နှင့် Compose BOM အသစ်ဖြင့် ပြင်ဆင်ခြင်း",
   "downloadUrl": "https://raw.githubusercontent.com/myclinicbusiness2026-hub/minipolyclinic/main/ShweKhitClinic-debug.apk",
-  "publishedAt": "2026-11-28",
+  "publishedAt": "2026-11-29",
   "apkSizeBytes": 15064673,
   "commitSha": "HEAD",
-  "updatedAt": "2026-11-28T13:20:00.000Z"
+  "updatedAt": "2026-11-29T02:05:00.000Z"
 }

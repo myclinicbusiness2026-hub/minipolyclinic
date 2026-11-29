@@ -1,4 +1,5 @@
 package com.example
+import com.example.ui.components.ClinicOutlinedTextField
 
 import android.widget.Toast
 import androidx.compose.ui.text.style.TextAlign
@@ -978,7 +979,7 @@ fun MiniPolyclinicMainApp(
             fontSize = 10.5.sp,
             color = SlateDark
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = pinInput,
             onValueChange = {
               pinInput = it

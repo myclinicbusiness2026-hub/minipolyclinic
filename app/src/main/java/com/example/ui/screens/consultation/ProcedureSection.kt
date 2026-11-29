@@ -1,4 +1,5 @@
 package com.example.ui.screens.consultation
+import com.example.ui.components.ClinicOutlinedTextField
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -245,7 +246,7 @@ fun ProcedureManagementCard(
                   horizontalArrangement = Arrangement.spacedBy(6.dp),
                   verticalAlignment = Alignment.CenterVertically
                 ) {
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = proc.dateTime,
                     onValueChange = { dt ->
                       selectedProcedures[index] = proc.copy(dateTime = dt)
@@ -277,7 +278,7 @@ fun ProcedureManagementCard(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // Procedure Fees: Prefill or Manual Add
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = if (proc.standardFee % 1.0 == 0.0) proc.standardFee.toInt().toString() else proc.standardFee.toString(),
                   onValueChange = { feeStr ->
                     val parsedFee = feeStr.toDoubleOrNull() ?: 0.0
@@ -461,7 +462,7 @@ fun ProcedureManagementCard(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // Detail Notes Text Area
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = proc.notes,
                   onValueChange = { newNotes ->
                     selectedProcedures[index] = proc.copy(notes = newNotes)
@@ -664,7 +665,7 @@ fun AddProcedureConsumableDialog(
 
         if (selectedTab == 0) {
           // Search Bar
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             placeholder = { Text("Search blade, bandage, syringe, anesthesia, sutures...", fontSize = 11.sp) },
@@ -924,7 +925,7 @@ fun AddProcedureConsumableDialog(
 
           Spacer(modifier = Modifier.height(8.dp))
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = manualName,
             onValueChange = { manualName = it },
             label = { Text("Consumable Item Name (ပစ္စည်းအမည်)", fontSize = 10.sp) },
@@ -942,7 +943,7 @@ fun AddProcedureConsumableDialog(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = manualPriceText,
               onValueChange = { manualPriceText = it },
               label = { Text("Unit Price (Ks)", fontSize = 10.sp) },
@@ -953,7 +954,7 @@ fun AddProcedureConsumableDialog(
               textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, color = DarkGrayText)
             )
 
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = manualUnitType,
               onValueChange = { manualUnitType = it },
               label = { Text("Unit Type (e.g. Pcs, Roll, Vial)", fontSize = 10.sp) },
@@ -1140,7 +1141,7 @@ fun CustomProcedureModal(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = name,
           onValueChange = { name = it },
           label = { Text("Procedure Name (English)", fontSize = 11.sp) },
@@ -1154,7 +1155,7 @@ fun CustomProcedureModal(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = myanmarName,
           onValueChange = { myanmarName = it },
           label = { Text("Secondary / Local Name", fontSize = 11.sp) },
@@ -1174,7 +1175,7 @@ fun CustomProcedureModal(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = dateTime,
             onValueChange = { dateTime = it },
             label = { Text("Procedure Date & Time (Essential)", fontSize = 10.sp) },
@@ -1203,7 +1204,7 @@ fun CustomProcedureModal(
         Spacer(modifier = Modifier.height(6.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = category,
             onValueChange = { category = it },
             label = { Text("Category", fontSize = 11.sp) },
@@ -1213,7 +1214,7 @@ fun CustomProcedureModal(
             colors = clinicTextFieldColors(),
             textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, color = DarkGrayText)
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = feeText,
             onValueChange = { feeText = it },
             label = { Text("Procedure Fee (Ks)", fontSize = 11.sp) },
@@ -1307,7 +1308,7 @@ fun CustomProcedureModal(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = notes,
           onValueChange = { notes = it },
           label = { Text("Detail Procedure / Operative Notes (What was done)", fontSize = 11.sp) },

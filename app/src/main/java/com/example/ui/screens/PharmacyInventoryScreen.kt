@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import com.example.ui.components.ClinicOutlinedTextField
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -359,7 +360,7 @@ fun PharmacyInventoryScreen(
             // Search Bar with Grey Background & Horizontally Scrollable Filter Chips
             item {
               Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = searchQuery,
                   onValueChange = { searchQuery = it },
                   placeholder = { Text("Search medicine...", fontSize = 11.5.sp, color = SlateMuted) },
@@ -664,7 +665,7 @@ fun PharmacyInventoryScreen(
         text = {
           Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("ဆေးဝါးအမျိုးအစား အသစ် သတ်မှတ်ထည့်သွင်းပါ", fontSize = 11.5.sp, color = SlateMedium)
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = newCategoryName,
               onValueChange = { newCategoryName = it },
               placeholder = { Text("e.g. Eye Drops / Dermatological / Antiviral", fontSize = 11.5.sp) },
@@ -1320,7 +1321,7 @@ fun EditSupplierDialog(
           .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp)
       ) {
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = name,
           onValueChange = { name = it },
           label = { Text("Company / Vendor Name", fontSize = 11.sp) },
@@ -1328,7 +1329,7 @@ fun EditSupplierDialog(
           shape = RoundedCornerShape(6.dp),
           singleLine = true
         )
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = contact,
           onValueChange = { contact = it },
           label = { Text("Contact Person", fontSize = 11.sp) },
@@ -1336,7 +1337,7 @@ fun EditSupplierDialog(
           shape = RoundedCornerShape(6.dp),
           singleLine = true
         )
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = phone,
           onValueChange = { phone = it },
           label = { Text("Phone Number", fontSize = 11.sp) },
@@ -1344,7 +1345,7 @@ fun EditSupplierDialog(
           shape = RoundedCornerShape(6.dp),
           singleLine = true
         )
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = email,
           onValueChange = { email = it },
           label = { Text("Email", fontSize = 11.sp) },
@@ -1352,7 +1353,7 @@ fun EditSupplierDialog(
           shape = RoundedCornerShape(6.dp),
           singleLine = true
         )
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = address,
           onValueChange = { address = it },
           label = { Text("Office Address", fontSize = 11.sp) },
@@ -1573,7 +1574,7 @@ fun EditMedicineDialog(
               }
             }
 
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = tradeName,
               onValueChange = { tradeName = it },
               label = { Text("Trade / Brand Name (ဆေးအမည်) *", fontSize = 11.sp) },
@@ -1582,7 +1583,7 @@ fun EditMedicineDialog(
               singleLine = true
             )
 
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = genericName,
               onValueChange = { genericName = it },
               label = { Text("Generic Formula (ပါဝင်ဆေးပစ္စည်း)", fontSize = 11.sp) },
@@ -1598,7 +1599,7 @@ fun EditMedicineDialog(
                 onExpandedChange = { categoryExpanded = it },
                 modifier = Modifier.weight(1f)
               ) {
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = selectedCategory,
                   onValueChange = { selectedCategory = it },
                   label = { Text("Category", fontSize = 11.sp) },
@@ -1639,7 +1640,7 @@ fun EditMedicineDialog(
                 onExpandedChange = { unitExpanded = it },
                 modifier = Modifier.weight(1f)
               ) {
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = selectedUnitType,
                   onValueChange = { selectedUnitType = it },
                   label = { Text("Unit Type", fontSize = 11.sp) },
@@ -1687,7 +1688,7 @@ fun EditMedicineDialog(
             Text("၂။ ဈေးနှုန်းနှင့် စတော့သတ်မှတ်ချက် (Pricing & Margin)", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = profitMarginText,
                 onValueChange = {
                   profitMarginText = it
@@ -1700,7 +1701,7 @@ fun EditMedicineDialog(
                 shape = RoundedCornerShape(6.dp),
                 singleLine = true
               )
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = sellingPriceText,
                 onValueChange = {
                   sellingPriceText = it
@@ -1713,7 +1714,7 @@ fun EditMedicineDialog(
                 shape = RoundedCornerShape(6.dp),
                 singleLine = true
               )
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = minThresholdText,
                 onValueChange = { minThresholdText = it },
                 label = { Text("Min Alert", fontSize = 11.sp) },
@@ -1733,7 +1734,7 @@ fun EditMedicineDialog(
               Text("Allergy Warning (ဓာတ်မတည့်မှု အထူးသတိပေးရန်)", fontSize = 10.5.sp, color = if (isAllergyWarning) StatusCritical else DarkGrayText, fontWeight = if (isAllergyWarning) FontWeight.Bold else FontWeight.Normal)
             }
 
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = standardDosage,
               onValueChange = { standardDosage = it },
               label = { Text("Standard Instructions / သောက်သုံးရန် ညွှန်ကြားချက်", fontSize = 11.sp) },
@@ -1758,7 +1759,7 @@ fun EditMedicineDialog(
               onExpandedChange = { supplierExpanded = it },
               modifier = Modifier.fillMaxWidth()
             ) {
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = selectedSupplier,
                 onValueChange = { selectedSupplier = it },
                 label = { Text("Supplier (ကုမ္ပဏီအမည် ရွေးချယ်ပါ/ရိုက်ထည့်ပါ)", fontSize = 11.sp) },
@@ -1845,7 +1846,7 @@ fun EditMedicineDialog(
                     }
                   }
                   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedTextField(
+                    ClinicOutlinedTextField(
                       value = batchState.batchNumber,
                       onValueChange = { batchState.batchNumber = it },
                       label = { Text("Batch #", fontSize = 10.sp) },
@@ -1853,7 +1854,7 @@ fun EditMedicineDialog(
                       shape = RoundedCornerShape(4.dp),
                       singleLine = true
                     )
-                    OutlinedTextField(
+                    ClinicOutlinedTextField(
                       value = batchState.expiryDate,
                       onValueChange = { batchState.expiryDate = it },
                       label = { Text("Exp (YYYY-MM-DD)", fontSize = 10.sp) },
@@ -1868,7 +1869,7 @@ fun EditMedicineDialog(
                     )
                   }
                   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedTextField(
+                    ClinicOutlinedTextField(
                       value = batchState.quantityText,
                       onValueChange = { batchState.quantityText = it },
                       label = { Text("Qty ($selectedUnitType)", fontSize = 10.sp) },
@@ -1876,7 +1877,7 @@ fun EditMedicineDialog(
                       shape = RoundedCornerShape(4.dp),
                       singleLine = true
                     )
-                    OutlinedTextField(
+                    ClinicOutlinedTextField(
                       value = batchState.costPriceText,
                       onValueChange = { batchState.costPriceText = it },
                       label = { Text("Cost Price (Ks)", fontSize = 10.sp) },
@@ -1946,7 +1947,7 @@ fun EditMedicineDialog(
       onDismissRequest = { showAddCategoryModal = false },
       title = { Text("Add Category အသစ်", fontWeight = FontWeight.Bold, fontSize = 13.sp) },
       text = {
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = newCategoryModalText,
           onValueChange = { newCategoryModalText = it },
           placeholder = { Text("e.g. Analgesic / Inhaler", fontSize = 11.5.sp) },
@@ -1986,7 +1987,7 @@ fun EditMedicineDialog(
       onDismissRequest = { showAddUnitModal = false },
       title = { Text("Add Unit အသစ်", fontWeight = FontWeight.Bold, fontSize = 13.sp) },
       text = {
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = newUnitModalText,
           onValueChange = { newUnitModalText = it },
           placeholder = { Text("e.g. Puff / Jar / Set", fontSize = 11.5.sp) },
@@ -2372,7 +2373,7 @@ fun ManageMedicineCategoryDialog(
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
           if (isRenaming) {
             Text("အမျိုးအစား အမည်သစ် ရိုက်ထည့်ပါ:", fontSize = 11.sp, color = SlateMedium)
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = renameText,
               onValueChange = { renameText = it },
               modifier = Modifier.fillMaxWidth(),
@@ -2521,7 +2522,7 @@ fun MedicineWastageDialog(
           }
         }
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = quantityText,
           onValueChange = { quantityText = it },
           label = { Text("Quantity (${medicine.unitType}) *", fontSize = 11.sp) },
@@ -2573,7 +2574,7 @@ fun MedicineWastageDialog(
           }
         }
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = reasonText,
           onValueChange = { reasonText = it },
           label = { Text("မှတ်ချက် ရိုက်ထည့်ရန် (Remark) *", fontSize = 11.sp) },

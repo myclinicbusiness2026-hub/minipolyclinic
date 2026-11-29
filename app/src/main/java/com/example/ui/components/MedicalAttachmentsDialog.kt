@@ -780,7 +780,7 @@ private fun AddMedicalAttachmentModal(
         }
 
         // Editable File Path field so user can also type/copy/verify path
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = filePath,
           onValueChange = { filePath = it },
           label = { Text("Attached File Path (ဖိုင်လမ်းကြောင်း) *", fontSize = 10.sp) },
@@ -792,7 +792,7 @@ private fun AddMedicalAttachmentModal(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = title,
           onValueChange = { title = it },
           label = { Text("Document / Report Title (အမည်) *", fontSize = 10.sp) },
@@ -803,7 +803,7 @@ private fun AddMedicalAttachmentModal(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = notes,
           onValueChange = { notes = it },
           label = { Text("Clinical Findings / Interpretation Note (တွေ့ရှိချက် မှတ်ချက်)", fontSize = 10.sp) },

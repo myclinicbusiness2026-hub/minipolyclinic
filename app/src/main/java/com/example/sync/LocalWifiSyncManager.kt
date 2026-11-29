@@ -450,10 +450,26 @@ class LocalWifiSyncManager(
         } else {
           // Status progression: COMPLETED > AT_BILLING > AT_PHARMACY > IN_CONSULTATION > WAITING
           val higherStatus = if (rp.status.ordinal >= existing.status.ordinal) rp.status else existing.status
+          val mergedDueDate = when {
+            !rp.followUpDueDate.isNullOrBlank() && (existing.followUpDueDate.isNullOrBlank() || rp.followUpDueDate!! > existing.followUpDueDate!!) -> rp.followUpDueDate
+            else -> existing.followUpDueDate ?: rp.followUpDueDate
+          }
+          val mergedFollowUpReason = if (rp.followUpReason.isNotBlank()) rp.followUpReason else existing.followUpReason
+          val mergedIsReminderSent = if (mergedDueDate == existing.followUpDueDate && mergedDueDate == rp.followUpDueDate) {
+            existing.isReminderSent || rp.isReminderSent
+          } else if (mergedDueDate == rp.followUpDueDate) {
+            rp.isReminderSent
+          } else {
+            existing.isReminderSent
+          }
           patientMap[rp.id] = existing.copy(
             status = higherStatus,
             vitals = if (rp.vitals != VitalSigns()) rp.vitals else existing.vitals,
-            notes = if (rp.notes.isNotBlank()) rp.notes else existing.notes
+            notes = if (rp.notes.isNotBlank()) rp.notes else existing.notes,
+            followUpDueDate = mergedDueDate,
+            followUpReason = mergedFollowUpReason,
+            isReminderSent = mergedIsReminderSent,
+            isFollowUp = existing.isFollowUp || rp.isFollowUp
           )
         }
       }

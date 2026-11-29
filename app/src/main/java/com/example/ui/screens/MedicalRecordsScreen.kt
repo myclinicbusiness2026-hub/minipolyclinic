@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import com.example.ui.components.ClinicOutlinedTextField
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -280,7 +281,7 @@ fun MedicalRecordsScreen(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = searchQuery,
           onValueChange = { searchQuery = it },
           placeholder = { Text("Search by Name, HN (e.g. HN-2026-0081), Phone...", fontSize = 11.5.sp, color = SlateMuted) },
@@ -597,7 +598,7 @@ fun MedicalRecordsScreen(
             color = SlateDark,
             lineHeight = 16.sp
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = followUpReasonInput,
             onValueChange = { followUpReasonInput = it },
             label = { Text("ရက်ချိန်းပြသသည့် အကြောင်းရင်း (Follow-up Reason)", fontSize = 10.sp) },

@@ -1465,6 +1465,9 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     }
     _patients.value = updatedPatients
     ClinicDataPersistence.savePatients(ctx, updatedPatients)
+    viewModelScope.launch(Dispatchers.IO) {
+      syncManager.syncWithAllPeers()
+    }
   }
 
   fun getVaccinesForPatient(patientId: String): List<VaccineRecord> {
@@ -1499,6 +1502,9 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     }
     _patients.value = updatedPatients
     ClinicDataPersistence.savePatients(ctx, updatedPatients)
+    viewModelScope.launch(Dispatchers.IO) {
+      syncManager.syncWithAllPeers()
+    }
   }
 
   fun addVaccineRecord(record: VaccineRecord) {
@@ -1560,6 +1566,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     _patients.value = updatedPatients
     viewModelScope.launch(Dispatchers.IO) {
       ClinicDataPersistence.savePatients(getApplication(), updatedPatients)
+      syncManager.syncWithAllPeers()
     }
   }
 
@@ -3575,6 +3582,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
 
   // --- Inventory & Stock Management ---
   fun stockInBatch(medicineId: String, batchNumber: String, expiryDate: String, quantity: Int, costPrice: Double) {
+    val targetMed = _medicines.value.find { it.id == medicineId }
     val updated = _medicines.value.map { med ->
       if (med.id == medicineId) {
         val existingBatches = med.batches.filter { it.batchNumber != batchNumber }
@@ -3584,6 +3592,22 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     }
     _medicines.value = updated
     ClinicDataPersistence.saveMedicines(getApplication(), updated)
+    if (targetMed != null) {
+      val operator = _currentUser.value?.fullName?.ifBlank { null } ?: _currentUser.value?.username ?: "Staff"
+      val role = _currentUser.value?.role?.name ?: "Staff"
+      logAudit(
+        operatorName = operator,
+        operatorRole = role,
+        module = AuditModule.INVENTORY.displayName,
+        actionType = AuditActionType.STOCK_IN.displayName,
+        targetName = targetMed.name,
+        quantityChange = quantity.toDouble(),
+        unitType = targetMed.unitType,
+        costAmount = costPrice * quantity,
+        details = "Batch စတော့အသစ်သွင်းခြင်း: +$quantity ${targetMed.unitType} (Batch: $batchNumber, Exp: $expiryDate)",
+        reason = "Stock-In Batch"
+      )
+    }
     viewModelScope.launch(Dispatchers.IO) {
       syncManager.syncWithAllPeers()
     }
@@ -3687,6 +3711,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
   fun updateMedicine(updatedMedicine: Medicine) {
     val ctx = getApplication<Application>()
     val now = System.currentTimeMillis()
+    val oldMed = _medicines.value.find { it.id == updatedMedicine.id }
     val updatedList = _medicines.value.map { med ->
       if (med.id == updatedMedicine.id) {
         val updatedBatches = updatedMedicine.batches.map { b ->
@@ -3700,6 +3725,36 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     }
     _medicines.value = updatedList
     ClinicDataPersistence.saveMedicines(ctx, updatedList)
+    if (oldMed != null) {
+      val oldStock = oldMed.totalStock
+      val newStock = updatedMedicine.totalStock
+      val stockDiff = newStock - oldStock
+      val priceChanged = oldMed.customSellingPrice != updatedMedicine.customSellingPrice ||
+        oldMed.profitMarginPercent != updatedMedicine.profitMarginPercent
+      val operator = _currentUser.value?.fullName?.ifBlank { null } ?: _currentUser.value?.username ?: "Staff"
+      val role = _currentUser.value?.role?.name ?: "Staff"
+      val changeDesc = buildString {
+        if (stockDiff != 0.0) {
+          append("စတော့ပြင်ဆင်မှု: ${oldMed.totalStockDisplay} -> ${updatedMedicine.totalStockDisplay} ${updatedMedicine.unitType}")
+        } else {
+          append("ဆေးဝါးအချက်အလက် ပြင်ဆင်မှု (${updatedMedicine.totalStockDisplay} ${updatedMedicine.unitType})")
+        }
+        if (priceChanged) {
+          append(" • ဈေးနှုန်း: ${oldMed.sellingPrice.toInt()} -> ${updatedMedicine.sellingPrice.toInt()} Ks")
+        }
+      }
+      logAudit(
+        operatorName = operator,
+        operatorRole = role,
+        module = AuditModule.INVENTORY.displayName,
+        actionType = if (stockDiff == 0.0 && priceChanged) AuditActionType.PRICE_CHANGE.displayName else AuditActionType.STOCK_ADJUSTMENT.displayName,
+        targetName = updatedMedicine.name,
+        quantityChange = stockDiff,
+        unitType = updatedMedicine.unitType,
+        details = changeDesc,
+        reason = "Inventory / Pharmacy မှ စတော့နှင့် အချက်အလက် ပြင်ဆင်ခြင်း"
+      )
+    }
     viewModelScope.launch(Dispatchers.IO) {
       syncManager.syncWithAllPeers()
     }

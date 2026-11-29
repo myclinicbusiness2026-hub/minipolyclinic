@@ -352,7 +352,7 @@ fun AdminUserManagementDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
               ) {
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = searchQuery,
                   onValueChange = { searchQuery = it },
                   placeholder = { Text("အမည်၊ Username၊ ဖုန်းဖြင့်ရှာရန်...", fontSize = 10.sp, color = SlateLight) },
@@ -726,7 +726,7 @@ fun AdminUserManagementDialog(
                   modifier = Modifier.fillMaxWidth(),
                   horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = inputUsername,
                     onValueChange = { inputUsername = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' } },
                     enabled = true,
@@ -741,7 +741,7 @@ fun AdminUserManagementDialog(
                     )
                   )
 
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = inputFullName,
                     onValueChange = { inputFullName = it },
                     label = { Text("ဝန်ထမ်းအမည်ရင်း *", fontSize = 9.sp) },
@@ -763,7 +763,7 @@ fun AdminUserManagementDialog(
                   modifier = Modifier.fillMaxWidth(),
                   horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = inputPassword,
                     onValueChange = { inputPassword = it },
                     label = { Text("စကားဝှက် (Password)", fontSize = 9.sp) },
@@ -787,7 +787,7 @@ fun AdminUserManagementDialog(
                     )
                   )
 
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = inputPhone,
                     onValueChange = { inputPhone = it },
                     label = { Text("ဆက်သွယ်ရန် ဖုန်းနံပါတ်", fontSize = 9.sp) },
@@ -866,7 +866,7 @@ fun AdminUserManagementDialog(
               // Doctor SAMA Number (Shown when Doctor is selected)
               if (inputRole == UserRole.DOCTOR) {
                 item {
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = inputSamaNumber,
                     onValueChange = { inputSamaNumber = it.filter { c -> c.isDigit() } },
                     label = { Text("ဆရာဝန် ဆမ အမှတ် (SAMA Reg No.) *", fontSize = 9.sp) },
@@ -884,7 +884,7 @@ fun AdminUserManagementDialog(
 
               // Department Field
               item {
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = inputDepartment,
                   onValueChange = { inputDepartment = it },
                   label = { Text("ဌာန / တာဝန်ကျနေရာ (Department)", fontSize = 9.sp) },
@@ -1315,7 +1315,7 @@ fun AdminUserManagementDialog(
           Text("@${userToReset.username} (${userToReset.fullName})", fontSize = 10.sp, color = SlateMuted)
           Spacer(modifier = Modifier.height(8.dp))
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = resetNewPasswordText,
             onValueChange = { resetNewPasswordText = it },
             label = { Text("စကားဝှက် အသစ် ရိုက်ထည့်ပါ", fontSize = 9.5.sp) },

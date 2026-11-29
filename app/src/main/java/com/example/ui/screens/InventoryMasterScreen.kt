@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import com.example.ui.components.ClinicOutlinedTextField
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -944,7 +945,7 @@ private fun ValuationAndLedgerView(
       Column(modifier = Modifier.padding(6.dp)) {
         if (isControlsMobile) {
           // Mobile Search Box (Full Width)
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchChange,
             placeholder = { Text("Search trade, generic, supplier, batch...", fontSize = 10.5.sp, color = SlateMuted) },
@@ -1061,7 +1062,7 @@ private fun ValuationAndLedgerView(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
           ) {
             // Search Box
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = searchQuery,
               onValueChange = onSearchChange,
               placeholder = { Text("Search trade, generic, supplier, batch...", fontSize = 10.5.sp, color = SlateMuted) },

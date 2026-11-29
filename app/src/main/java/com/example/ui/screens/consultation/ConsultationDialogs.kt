@@ -1,4 +1,5 @@
 package com.example.ui.screens.consultation
+import com.example.ui.components.ClinicOutlinedTextField
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -44,7 +45,7 @@ fun AddCustomComplaintDialog(
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Enter custom symptom or complaint:", fontSize = 10.5.sp, color = SlateDark)
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = customName,
           onValueChange = { customName = it },
           placeholder = { Text("e.g. Epistaxis, Knee pain, Hematuria, Toothache...", fontSize = 11.sp, color = SlateMuted) },
@@ -173,7 +174,7 @@ fun AnatomicalPinFindingDialog(
         Spacer(modifier = Modifier.height(12.dp))
         Text("Custom Finding:", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
         Spacer(modifier = Modifier.height(4.dp))
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = selectedFindingText,
           onValueChange = { selectedFindingText = it },
           placeholder = { Text("e.g. Fine basal creps, Tender hepatomegaly...", fontSize = 11.sp, color = SlateMuted) },
@@ -234,7 +235,7 @@ fun FreeTextExamNoteDialog(
       Column {
         Text("Edit or append free text physical examination notes:", fontSize = 11.sp, color = SlateMedium)
         Spacer(modifier = Modifier.height(6.dp))
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = customExamNote,
           onValueChange = { customExamNote = it },
           modifier = Modifier

@@ -1,4 +1,5 @@
 package com.example.ui.screens.treatment
+import com.example.ui.components.ClinicOutlinedTextField
 
 import android.content.Intent
 import android.net.Uri
@@ -395,7 +396,7 @@ fun TreatmentScreen(
     Spacer(modifier = Modifier.height(6.dp))
 
     // Search Bar for Treatment Cards & Patients
-    OutlinedTextField(
+    ClinicOutlinedTextField(
       value = searchQuery,
       onValueChange = { searchQuery = it },
       placeholder = { Text("လူနာအမည်၊ HN သို့မဟုတ် ဆေးအမည်ဖြင့် ရှာဖွေပါ...", fontSize = 11.sp, color = SlateMuted) },
@@ -902,7 +903,7 @@ fun TreatmentScreen(
       text = {
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text("ရက်ချိန်းအတိုင်း ကာကွယ်ဆေးထိုးရန် လာရောက်သော လူနာများအား ဆရာဝန်စောင့်စရာမလိုဘဲ တိုက်ရိုက်ထိုးနှံပြီး EMR တွင် မှတ်တမ်းတင်နိုင်ပါသည်:", fontSize = 11.sp, color = SlateDark)
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = vaccineSearchQuery,
             onValueChange = { vaccineSearchQuery = it },
             placeholder = { Text("လူနာအမည်၊ ဖုန်း သို့မဟုတ် HN ဖြင့်ရှာပါ...", fontSize = 11.sp) },
@@ -1140,7 +1141,7 @@ fun AdministerSessionModal(
           Text("၂။ တစ်ကြိမ်စာ ကျသင့်ငွေ (Visit Charges):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateDark)
           Spacer(modifier = Modifier.height(4.dp))
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = if (isClinicMed) medPriceText else "0 (လူနာပါဆေး)",
               onValueChange = { if (isClinicMed) medPriceText = it },
               label = { Text("ဆေးဖိုး (Med Price Ks)", fontSize = 10.sp) },
@@ -1148,7 +1149,7 @@ fun AdministerSessionModal(
               singleLine = true,
               modifier = Modifier.weight(1f)
             )
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = sessionFeeText,
               onValueChange = { sessionFeeText = it },
               label = { Text("ဆေးထိုးဝန်ဆောင်ခ (Service Ks)", fontSize = 10.sp) },
@@ -1250,7 +1251,7 @@ fun AdministerSessionModal(
           Spacer(modifier = Modifier.height(6.dp))
 
           // Store Inventory Search Box
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = storeSearchQuery,
             onValueChange = { storeSearchQuery = it },
             placeholder = { Text("Store မှ အသုံးပစ္စည်း/ဆေး ရှာဖွေထည့်ရန် (Search Store Items)...", fontSize = 10.5.sp) },
@@ -1394,7 +1395,7 @@ fun AdministerSessionModal(
           Spacer(modifier = Modifier.height(10.dp))
 
           // 4. Clinical Notes
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = notes,
             onValueChange = { notes = it },
             label = { Text("ဆေးထိုးမှတ်ချက် (Notes e.g. Skin test neg, Left arm)", fontSize = 10.5.sp) },
@@ -1728,7 +1729,7 @@ fun CreateTreatmentCardModal(
           }
 
           // Search Field for Patient
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = patientSearchQuery,
             onValueChange = { patientSearchQuery = it },
             placeholder = { Text("လူနာအမည်၊ HN သို့မဟုတ် ဖုန်းဖြင့် ရှာရန်...", fontSize = 10.5.sp) },
@@ -1954,7 +1955,7 @@ fun CreateTreatmentCardModal(
             TreatmentOrderMode.SINGLE_DRUG -> {
               // === Single Drug Mode ===
               // Search Store
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = storeSearchQuery,
                 onValueChange = { storeSearchQuery = it },
                 placeholder = { Text("Store ဆေးစာရင်းမှ ရှာဖွေရွေးချယ်ရန် (Optional)...", fontSize = 11.sp) },
@@ -2037,14 +2038,14 @@ fun CreateTreatmentCardModal(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
               ) {
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = medicationName,
                   onValueChange = { medicationName = it },
                   label = { Text("ဆေးအမည် (Medication Name)", fontSize = 11.sp) },
                   singleLine = true,
                   modifier = Modifier.weight(1.3f)
                 )
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = dosage,
                   onValueChange = { dosage = it },
                   label = { Text("ပမာဏ (Dosage)", fontSize = 11.sp) },
@@ -2126,7 +2127,7 @@ fun CreateTreatmentCardModal(
 
             TreatmentOrderMode.COCKTAIL -> {
               // === Cocktail / IV Mix Mode ===
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = cocktailTitle,
                 onValueChange = { cocktailTitle = it },
                 label = { Text("Cocktail အမည် (Cocktail Title / Order Name)", fontSize = 11.sp) },
@@ -2136,7 +2137,7 @@ fun CreateTreatmentCardModal(
               )
 
               // Search to Add Drugs to Cocktail
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = storeSearchQuery,
                 onValueChange = { storeSearchQuery = it },
                 placeholder = { Text("+ Store ဆေးစာရင်းမှ ဆေးထည့်သွင်းရန် ရှာဖွေပါ (Add Drug)...", fontSize = 11.sp) },
@@ -2301,14 +2302,14 @@ fun CreateTreatmentCardModal(
 
               // Procedure / Dressing Name & Details
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = medicationName,
                   onValueChange = { medicationName = it },
                   label = { Text("ကုသမှု/ဒဏ်ရာဆေးထည့်အမည် (Procedure Name)", fontSize = 11.sp) },
                   singleLine = true,
                   modifier = Modifier.weight(1.3f)
                 )
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = dosage,
                   onValueChange = { dosage = it },
                   label = { Text("အမျိုးအစား/အသေးစိတ် (Technique / Details)", fontSize = 11.sp) },
@@ -2395,14 +2396,14 @@ fun CreateTreatmentCardModal(
 
               // Nebulization Medication Name & Dosage Fields
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = medicationName,
                   onValueChange = { medicationName = it },
                   label = { Text("အငွေ့ရှူဆေး အမည် (Nebulizer Medication)", fontSize = 11.sp) },
                   singleLine = true,
                   modifier = Modifier.weight(1.3f)
                 )
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = dosage,
                   onValueChange = { dosage = it },
                   label = { Text("ဆေးပမာဏ (Dosage e.g. 2.5mg / 1 neb)", fontSize = 11.sp) },
@@ -2476,7 +2477,7 @@ fun CreateTreatmentCardModal(
               }
 
               Spacer(modifier = Modifier.height(4.dp))
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = consumableSearchQuery,
                 onValueChange = { consumableSearchQuery = it },
                 placeholder = {
@@ -2634,7 +2635,7 @@ fun CreateTreatmentCardModal(
 
             if (selectedRoute == TreatmentRoute.CUSTOM) {
               Spacer(modifier = Modifier.height(4.dp))
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = customRouteText,
                 onValueChange = { customRouteText = it },
                 label = { Text("စိတ်ကြိုက် နည်းလမ်းအမည် (Custom Route)", fontSize = 11.sp) },
@@ -2647,7 +2648,7 @@ fun CreateTreatmentCardModal(
 
           // 4. Frequency & Duration
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = frequency,
               onValueChange = { frequency = it },
               label = { Text("ကြိမ်နှုန်း (Frequency)", fontSize = 11.sp) },
@@ -2655,7 +2656,7 @@ fun CreateTreatmentCardModal(
               singleLine = true,
               modifier = Modifier.weight(1f)
             )
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = totalDaysText,
               onValueChange = { totalDaysText = it },
               label = { Text("ရက်ပေါင်း (Days)", fontSize = 11.sp) },
@@ -2824,7 +2825,7 @@ fun CreateTreatmentCardModal(
           }
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = if (isPatientSupplied && orderMode != TreatmentOrderMode.WOUND_DRESSING) "0 (လူနာပါဆေး)" else medFeeText,
               onValueChange = { if (!isPatientSupplied || orderMode == TreatmentOrderMode.WOUND_DRESSING) medFeeText = it },
               enabled = !isPatientSupplied || orderMode == TreatmentOrderMode.WOUND_DRESSING,
@@ -2832,7 +2833,7 @@ fun CreateTreatmentCardModal(
               singleLine = true,
               modifier = Modifier.weight(1f)
             )
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = sessionFeeText,
               onValueChange = { sessionFeeText = it },
               label = {
@@ -2851,7 +2852,7 @@ fun CreateTreatmentCardModal(
           }
 
           // 8. Instructions
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = instructions,
             onValueChange = { instructions = it },
             label = {
@@ -3066,7 +3067,7 @@ fun EditTreatmentCardModal(
           }
 
           // Medicine Name & Dosage
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = medicationName,
             onValueChange = { medicationName = it },
             label = { Text("ဆေးအမည် (Medication Name)", fontSize = 11.sp) },
@@ -3075,14 +3076,14 @@ fun EditTreatmentCardModal(
           )
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = dosage,
               onValueChange = { dosage = it },
               label = { Text("ဆေးပမာဏ (Dosage)", fontSize = 11.sp) },
               singleLine = true,
               modifier = Modifier.weight(1f)
             )
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = totalDaysText,
               onValueChange = { totalDaysText = it },
               label = { Text("ရက်ပေါင်း (Total Days)", fontSize = 11.sp) },
@@ -3126,7 +3127,7 @@ fun EditTreatmentCardModal(
             }
           }
           if (selectedRoute == TreatmentRoute.CUSTOM) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = customRouteText,
               onValueChange = { customRouteText = it },
               label = { Text("စိတ်ကြိုက် နည်းလမ်း (Custom Route)", fontSize = 11.sp) },
@@ -3137,7 +3138,7 @@ fun EditTreatmentCardModal(
 
           // Fees
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = medFeeText,
               onValueChange = { medFeeText = it },
               label = { Text("ဆေးဖိုး (Med Fee Ks)", fontSize = 11.sp) },
@@ -3145,7 +3146,7 @@ fun EditTreatmentCardModal(
               singleLine = true,
               modifier = Modifier.weight(1f)
             )
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = sessionFeeText,
               onValueChange = { sessionFeeText = it },
               label = { Text("ဝန်ဆောင်ခ (Service Fee Ks)", fontSize = 11.sp) },
@@ -3156,7 +3157,7 @@ fun EditTreatmentCardModal(
           }
 
           // Instructions
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = instructions,
             onValueChange = { instructions = it },
             label = { Text("မှတ်ချက် / ညွှန်ကြားချက် (Instructions)", fontSize = 11.sp) },

@@ -1,4 +1,5 @@
 package com.example.ui.screens.consultation
+import com.example.ui.components.ClinicOutlinedTextField
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -144,7 +145,7 @@ fun PatientBannerCard(
             Text("အရေးကြီးလက္ခဏာများ ပြင်ဆင်ရန် (Edit Vitals)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateDark)
             Spacer(modifier = Modifier.height(6.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = bpText,
                 onValueChange = onBpChange,
                 label = { Text("BP", fontSize = 9.sp) },
@@ -152,7 +153,7 @@ fun PatientBannerCard(
                 singleLine = true,
                 modifier = Modifier.weight(1f)
               )
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = pulseText,
                 onValueChange = onPulseChange,
                 label = { Text("PR", fontSize = 9.sp) },
@@ -161,7 +162,7 @@ fun PatientBannerCard(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1f)
               )
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = tempText,
                 onValueChange = onTempChange,
                 label = { Text("Temp", fontSize = 9.sp) },
@@ -173,7 +174,7 @@ fun PatientBannerCard(
             }
             Spacer(modifier = Modifier.height(4.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = spo2Text,
                 onValueChange = onSpo2Change,
                 label = { Text("SpO2", fontSize = 9.sp) },
@@ -182,7 +183,7 @@ fun PatientBannerCard(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1f)
               )
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = weightText,
                 onValueChange = onWeightChange,
                 label = { Text("Weight", fontSize = 9.sp) },
@@ -191,7 +192,7 @@ fun PatientBannerCard(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.weight(1f)
               )
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = rbsText,
                 onValueChange = onRbsChange,
                 label = { Text("RBS", fontSize = 9.sp) },

@@ -1,4 +1,5 @@
 package com.example.ui.screens.consultation
+import com.example.ui.components.ClinicOutlinedTextField
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
@@ -121,7 +122,7 @@ fun MedicalLeaveModal(
         }
 
         Spacer(modifier = Modifier.height(6.dp))
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = days,
           onValueChange = { days = it.filter { c -> c.isDigit() } },
           label = { Text("Custom Days", fontSize = 10.sp) },
@@ -138,7 +139,7 @@ fun MedicalLeaveModal(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = issueDate,
             onValueChange = { issueDate = it },
             label = { Text("Issued Date", fontSize = 9.5.sp) },
@@ -148,7 +149,7 @@ fun MedicalLeaveModal(
             shape = RoundedCornerShape(6.dp),
             colors = clinicTextFieldColors()
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = startDateStr,
             onValueChange = { startDateStr = it },
             label = { Text("Leave From", fontSize = 9.5.sp) },
@@ -178,7 +179,7 @@ fun MedicalLeaveModal(
         Spacer(modifier = Modifier.height(10.dp))
         Text("Diagnosis / Clinical Reason:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
         Spacer(modifier = Modifier.height(4.dp))
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = diagnosis,
           onValueChange = { diagnosis = it },
           modifier = Modifier.fillMaxWidth(),
@@ -216,7 +217,7 @@ fun MedicalLeaveModal(
         Spacer(modifier = Modifier.height(8.dp))
         Text("Doctor Remarks / Advice:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
         Spacer(modifier = Modifier.height(4.dp))
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = remarks,
           onValueChange = { remarks = it },
           modifier = Modifier.fillMaxWidth(),
@@ -663,7 +664,7 @@ fun PatientInstructionsModal(
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = text,
           onValueChange = { text = it },
           modifier = Modifier
@@ -725,7 +726,7 @@ fun PatientInstructionsModal(
       },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = customTitle,
             onValueChange = { customTitle = it },
             label = { Text("Template Name (ဥပမာ- အရေပြားယားယံခြင်း)", fontSize = 10.sp) },
@@ -733,7 +734,7 @@ fun PatientInstructionsModal(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth()
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = customCategory,
             onValueChange = { customCategory = it },
             label = { Text("Category / Patient Type (e.g. Dermatology)", fontSize = 10.sp) },
@@ -741,7 +742,7 @@ fun PatientInstructionsModal(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth()
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = customBody,
             onValueChange = { customBody = it },
             label = { Text("Instruction Advice Content (ညွှန်ကြားချက်များ)", fontSize = 10.sp) },

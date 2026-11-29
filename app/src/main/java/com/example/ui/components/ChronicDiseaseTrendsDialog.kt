@@ -593,7 +593,7 @@ private fun AddVitalPointModal(
         Spacer(modifier = Modifier.height(10.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = systolicStr,
             onValueChange = { systolicStr = it },
             label = { Text("Systolic BP", fontSize = 10.sp) },
@@ -601,7 +601,7 @@ private fun AddVitalPointModal(
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(6.dp)
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = diastolicStr,
             onValueChange = { diastolicStr = it },
             label = { Text("Diastolic BP", fontSize = 10.sp) },
@@ -614,21 +614,21 @@ private fun AddVitalPointModal(
         Spacer(modifier = Modifier.height(8.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = pulseStr,
             onValueChange = { pulseStr = it },
             label = { Text("Pulse (bpm)", fontSize = 10.sp) },
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(6.dp)
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = rbsStr,
             onValueChange = { rbsStr = it },
             label = { Text("RBS (mg/dL)", fontSize = 10.sp) },
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(6.dp)
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = weightStr,
             onValueChange = { weightStr = it },
             label = { Text("Weight (kg)", fontSize = 10.sp) },
@@ -639,7 +639,7 @@ private fun AddVitalPointModal(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = notes,
           onValueChange = { notes = it },
           label = { Text("Checkup Note / Setting (e.g. Home BP, Pharmacy Check)", fontSize = 10.sp) },

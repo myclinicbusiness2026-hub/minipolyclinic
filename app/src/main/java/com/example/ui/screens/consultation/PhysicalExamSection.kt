@@ -1,4 +1,5 @@
 package com.example.ui.screens.consultation
+import com.example.ui.components.ClinicOutlinedTextField
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -605,7 +606,7 @@ fun PhysicalExamSection(
               }
             }
             Spacer(modifier = Modifier.height(4.dp))
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = customGenAppearance,
               onValueChange = {
                 customGenAppearance = it
@@ -1036,7 +1037,7 @@ fun PhysicalExamSection(
               }
               Spacer(modifier = Modifier.height(4.dp))
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = traumaSite,
                   onValueChange = { traumaSite = it; syncExamFindings() },
                   placeholder = { Text("Specific anatomical site (e.g. Left forearm, scalp, right knee)...", fontSize = 9.sp, color = SlateMuted) },
@@ -1045,7 +1046,7 @@ fun PhysicalExamSection(
                   shape = RoundedCornerShape(4.dp),
                   singleLine = false, minLines = 1, maxLines = 3
                 )
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = traumaDimensions,
                   onValueChange = { traumaDimensions = it; syncExamFindings() },
                   placeholder = { Text("Dimensions & depth (e.g. 3x0.5 cm, superficial)...", fontSize = 9.sp, color = SlateMuted) },
@@ -1141,7 +1142,7 @@ fun PhysicalExamSection(
             Column(modifier = Modifier.padding(8.dp)) {
               Text("Detailed Trauma / Wound Remarks (ဒဏ်ရာအသေးစိတ် မှတ်ချက်များ):", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SlateDark)
               Spacer(modifier = Modifier.height(4.dp))
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = traumaCustomNotes,
                 onValueChange = { traumaCustomNotes = it; syncExamFindings() },
                 placeholder = { Text("Describe wound depth, mechanism of injury, debridement/suturing needed, tetanus prophylaxis...", fontSize = 9.sp, color = SlateMuted) },

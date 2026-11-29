@@ -128,7 +128,7 @@ fun WalkInSaleDialog(
           Spacer(modifier = Modifier.height(8.dp))
 
           // Customer Name Input
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = customerName,
             onValueChange = { customerName = it },
             label = { Text("ဝယ်ယူသူအမည် (Customer Name)", fontSize = 10.5.sp) },
@@ -152,7 +152,7 @@ fun WalkInSaleDialog(
                   .fillMaxHeight()
                   .padding(end = 8.dp)
               ) {
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = searchQuery,
                   onValueChange = { searchQuery = it },
                   placeholder = { Text("Search medicine name / generic...", fontSize = 11.sp) },
@@ -324,7 +324,7 @@ fun WalkInSaleDialog(
             if (mobileActiveTab == 0) {
               // --- Mobile Tab 0: Catalog Search & Items List ---
               Column(modifier = Modifier.weight(1f)) {
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = searchQuery,
                   onValueChange = { searchQuery = it },
                   placeholder = { Text("Search medicine name / generic...", fontSize = 11.sp) },
@@ -568,7 +568,7 @@ private fun CheckoutSummaryBlock(
         verticalAlignment = Alignment.CenterVertically
       ) {
         Text("လျှော့ငွေ % (Discount):", fontSize = 11.sp, color = SlateMedium)
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = discountPercentText,
           onValueChange = { onDiscountChange(it.filter { ch -> ch.isDigit() || ch == '.' }) },
           singleLine = true,

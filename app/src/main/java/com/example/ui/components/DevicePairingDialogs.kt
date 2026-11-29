@@ -510,7 +510,7 @@ fun ImportDevicePairingDialog(
 
           Spacer(modifier = Modifier.height(8.dp))
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = pairingInput,
             onValueChange = {
               pairingInput = it

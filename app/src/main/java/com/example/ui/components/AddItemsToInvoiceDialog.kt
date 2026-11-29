@@ -144,7 +144,7 @@ fun AddItemsToInvoiceDialog(
           val searchAndCatalogContent: @Composable (Modifier) -> Unit = { modifier ->
             Column(modifier = modifier) {
               // Search Field
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 placeholder = { Text("ဆေး/အသုံးပစ္စည်း ရှာဖွေပါ...", fontSize = 11.sp) },
@@ -219,7 +219,7 @@ fun AddItemsToInvoiceDialog(
                     modifier = Modifier.padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                   ) {
-                    OutlinedTextField(
+                    ClinicOutlinedTextField(
                       value = customName,
                       onValueChange = { customName = it },
                       label = { Text("အသုံး/ပစ္စည်း အမည် (Item Name)", fontSize = 10.5.sp) },
@@ -232,7 +232,7 @@ fun AddItemsToInvoiceDialog(
                       modifier = Modifier.fillMaxWidth(),
                       horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                      OutlinedTextField(
+                      ClinicOutlinedTextField(
                         value = customQtyText,
                         onValueChange = { customQtyText = it },
                         label = { Text("အရေအတွက် (Qty)", fontSize = 9.5.sp) },
@@ -241,7 +241,7 @@ fun AddItemsToInvoiceDialog(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(6.dp)
                       )
-                      OutlinedTextField(
+                      ClinicOutlinedTextField(
                         value = customPriceText,
                         onValueChange = { customPriceText = it },
                         label = { Text("တစ်ခုဈေး (Unit Ks)", fontSize = 9.5.sp) },

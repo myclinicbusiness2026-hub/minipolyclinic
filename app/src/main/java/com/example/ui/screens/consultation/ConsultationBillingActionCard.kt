@@ -1,4 +1,5 @@
 package com.example.ui.screens.consultation
+import com.example.ui.components.ClinicOutlinedTextField
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -63,7 +64,7 @@ fun ConsultationBillingActionCard(
         verticalAlignment = Alignment.CenterVertically
       ) {
         Text("Doctor Consultation Fee:", fontSize = 12.sp, color = SlateDark, fontWeight = FontWeight.Bold)
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = consultationFeeText,
           onValueChange = { if (!isReadOnly) onConsultationFeeChange(it) },
           readOnly = isReadOnly,
@@ -84,7 +85,7 @@ fun ConsultationBillingActionCard(
         verticalAlignment = Alignment.CenterVertically
       ) {
         Text("Clinic Service Fee (ဝန်ဆောင်ခ):", fontSize = 11.5.sp, color = SlateDark, fontWeight = FontWeight.Medium)
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = serviceFeeText,
           onValueChange = { if (!isReadOnly) onServiceFeeChange(it) },
           readOnly = isReadOnly,
@@ -233,7 +234,7 @@ fun ConsultationBillingActionCard(
 
       if (followUpAppointmentText.isNotEmpty()) {
         Spacer(modifier = Modifier.height(4.dp))
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = followUpAppointmentText,
           onValueChange = onFollowUpAppointmentChange,
           label = { Text("ရက်ချိန်း ရက်စွဲနှင့် နေ့ရက် (Doctor Configurable)", fontSize = 9.sp) },

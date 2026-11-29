@@ -234,7 +234,7 @@ fun ClinicalDiagnosisSection(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
       ) {
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = customDiagnosisInput,
           onValueChange = { customDiagnosisInput = it },
           placeholder = {
@@ -348,7 +348,7 @@ fun ClinicalDiagnosisSection(
         Spacer(modifier = Modifier.height(6.dp))
 
         // Search Bar for Presets
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = searchQuery,
           onValueChange = { searchQuery = it },
           placeholder = { Text("Filter presets (e.g. asthma, gastritis, diabetes...)", fontSize = 11.sp) },

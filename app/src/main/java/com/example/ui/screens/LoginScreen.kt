@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import com.example.ui.components.ClinicOutlinedTextField
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -334,7 +335,7 @@ fun LoginScreen(
         Spacer(modifier = Modifier.height(10.dp))
 
         // Username Field
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = username,
           onValueChange = {
             username = it
@@ -364,7 +365,7 @@ fun LoginScreen(
         Spacer(modifier = Modifier.height(10.dp))
 
         // Password Field
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = password,
           onValueChange = {
             password = it

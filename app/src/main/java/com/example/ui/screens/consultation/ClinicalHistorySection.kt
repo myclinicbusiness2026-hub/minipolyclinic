@@ -1,4 +1,5 @@
 package com.example.ui.screens.consultation
+import com.example.ui.components.ClinicOutlinedTextField
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -719,7 +720,7 @@ fun ClinicalHistorySection(
                   horizontalArrangement = Arrangement.spacedBy(6.dp),
                   verticalAlignment = Alignment.CenterVertically
                 ) {
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = customPmhx,
                     onValueChange = { customPmhx = it },
                     placeholder = { Text("Custom PMHx (e.g. Hepatitis B, CKD Stage 3...)", fontSize = 9.5.sp, color = SlateMuted) },
@@ -853,7 +854,7 @@ fun ClinicalHistorySection(
                   horizontalArrangement = Arrangement.spacedBy(6.dp),
                   verticalAlignment = Alignment.CenterVertically
                 ) {
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = customPshx,
                     onValueChange = { customPshx = it },
                     placeholder = { Text("Custom surgical details (e.g. Laparoscopic Appendectomy 2021...)", fontSize = 9.5.sp, color = SlateMuted) },
@@ -987,7 +988,7 @@ fun ClinicalHistorySection(
                   horizontalArrangement = Arrangement.spacedBy(6.dp),
                   verticalAlignment = Alignment.CenterVertically
                 ) {
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = customDrugAllergy,
                     onValueChange = { customDrugAllergy = it },
                     placeholder = { Text("Custom allergy (e.g. Paracetamol severe urticaria, Augmentin rash...)", fontSize = 9.5.sp, color = SlateMuted) },
@@ -1156,7 +1157,7 @@ fun ClinicalHistorySection(
                   horizontalArrangement = Arrangement.spacedBy(6.dp),
                   verticalAlignment = Alignment.CenterVertically
                 ) {
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = customRegularMedInput,
                     onValueChange = { customRegularMedInput = it },
                     placeholder = { Text("ဆေးအမည်၊ ပမာဏနှင့် သောက်ရမည့်အကြိမ် ရိုက်ထည့်ပါ (ဥပမာ- Enalapril 5mg 1 tab OD)...", fontSize = 9.5.sp, color = SlateMuted) },
@@ -1240,7 +1241,7 @@ fun ClinicalHistorySection(
 
               if (showObgyn) {
                 Spacer(modifier = Modifier.height(6.dp))
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = menstrualHistory,
                   onValueChange = { 
                     menstrualHistory = it
@@ -1352,7 +1353,7 @@ fun ClinicalHistorySection(
                   horizontalArrangement = Arrangement.spacedBy(6.dp),
                   verticalAlignment = Alignment.CenterVertically
                 ) {
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = customSocial,
                     onValueChange = { customSocial = it },
                     placeholder = { Text("Custom social history (e.g. 10 pack-years, office worker...)", fontSize = 9.5.sp, color = SlateMuted) },
@@ -1479,7 +1480,7 @@ fun ClinicalHistorySection(
                   horizontalArrangement = Arrangement.spacedBy(6.dp),
                   verticalAlignment = Alignment.CenterVertically
                 ) {
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = customTrauma,
                     onValueChange = { customTrauma = it },
                     placeholder = { Text("Injury details (e.g. yesterday motorcycle slip, knee abrasion...)", fontSize = 9.5.sp, color = SlateMuted) },
@@ -1539,7 +1540,7 @@ fun ClinicalHistorySection(
       }
     }
     Spacer(modifier = Modifier.height(4.dp))
-    OutlinedTextField(
+    ClinicOutlinedTextField(
       value = historyRemarks,
       onValueChange = { historyRemarks = it },
       singleLine = false, minLines = 2, maxLines = 5,
@@ -1569,7 +1570,7 @@ fun ClinicalHistorySection(
         text = {
           Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("ရောဂါရာဇဝင်အသေးစိတ်၊ လူနာပြောပြချက်များနှင့် အထွေထွေမှတ်ချက်များကို နေရာကျယ်ကျယ်ဖြင့် စိတ်ကြိုက်ရိုက်ထည့်ပါ:", fontSize = 11.sp, color = SlateDark)
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = tempHistoryRemarksPopupText,
               onValueChange = { tempHistoryRemarksPopupText = it },
               placeholder = { Text("ရောဂါရာဇဝင် အသေးစိတ်၊ လူနာပြောပြချက်များနှင့် အထွေထွေမှတ်ချက်များကို လွတ်လပ်စွာ ရိုက်ထည့်နိုင်ပါသည်...", fontSize = 11.5.sp, color = SlateMuted) },
@@ -1770,7 +1771,7 @@ private fun ComplaintDetailCard(
         }
       }
       Spacer(modifier = Modifier.height(3.dp))
-      OutlinedTextField(
+      ClinicOutlinedTextField(
         value = localDuration,
         onValueChange = {
           localDuration = it
@@ -1890,7 +1891,7 @@ private fun ComplaintDetailCard(
         }
       }
       Spacer(modifier = Modifier.height(3.dp))
-      OutlinedTextField(
+      ClinicOutlinedTextField(
         value = localCharacter,
         onValueChange = {
           localCharacter = it
@@ -1932,7 +1933,7 @@ private fun ComplaintDetailCard(
         }
       }
       Spacer(modifier = Modifier.height(3.dp))
-      OutlinedTextField(
+      ClinicOutlinedTextField(
         value = localNotes,
         onValueChange = {
           localNotes = it
@@ -1955,7 +1956,7 @@ private fun ComplaintDetailCard(
           text = {
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
               Text("လက္ခဏာအသေးစိတ်၊ စတင်ဖြစ်ပွားပုံနှင့် လူနာပြောပြချက်များကို နေရာကျယ်ကျယ်ဖြင့် စိတ်ကြိုက်ရိုက်ထည့်ပါ:", fontSize = 11.sp, color = SlateDark)
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = tempNotesPopupText,
                 onValueChange = { tempNotesPopupText = it },
                 placeholder = { Text("ဥပမာ- မနက်ပိုင်းတွင် ပိုဆိုးပြီး ချောင်းဆိုးလျှင် သလိပ်မထွက်ဘဲ အသံဝင်နေပါသည်...", fontSize = 11.sp, color = SlateMuted) },
@@ -2069,7 +2070,7 @@ private fun ComplaintDetailCard(
           }
         }
         Spacer(modifier = Modifier.height(3.dp))
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = localRelieving,
           onValueChange = {
             localRelieving = it
@@ -2114,7 +2115,7 @@ private fun ComplaintDetailCard(
           }
         }
         Spacer(modifier = Modifier.height(3.dp))
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = localAggravating,
           onValueChange = {
             localAggravating = it
@@ -2159,7 +2160,7 @@ private fun ComplaintDetailCard(
           }
         }
         Spacer(modifier = Modifier.height(3.dp))
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = localAssociated,
           onValueChange = {
             localAssociated = it

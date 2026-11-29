@@ -156,7 +156,7 @@ fun FollowUpAlertsDialog(
         Spacer(modifier = Modifier.height(10.dp))
 
         // Search
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = searchQuery,
           onValueChange = { searchQuery = it },
           placeholder = { Text("Search patient name, phone, HN...", fontSize = 11.5.sp, color = SlateMuted) },

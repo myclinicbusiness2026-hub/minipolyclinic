@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import com.example.ui.components.ClinicOutlinedTextField
 
 import android.content.Intent
 import android.net.Uri
@@ -273,7 +274,7 @@ fun PatientQueueScreen(
       Spacer(modifier = Modifier.height(6.dp))
 
       // Compact Search Field with Grey Background
-      OutlinedTextField(
+      ClinicOutlinedTextField(
         value = searchQuery,
         onValueChange = { searchQuery = it },
         placeholder = { Text("Search patient...", fontSize = 11.5.sp, color = SlateMuted) },
@@ -529,6 +530,9 @@ fun PatientQueueScreen(
   }
 
   if (showFollowUpAlertsDialog) {
+    LaunchedEffect(Unit) {
+      viewModel.triggerWifiSync()
+    }
     FollowUpAlertsDialog(
       patients = patients,
       onDismiss = { showFollowUpAlertsDialog = false },
@@ -674,7 +678,7 @@ fun PatientQueueScreen(
             }
             Spacer(modifier = Modifier.height(10.dp))
           }
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = inputDate,
             onValueChange = { inputDate = it },
             label = { Text("ရက်စွဲ (YYYY-MM-DD)", fontSize = 10.sp) },

@@ -236,7 +236,7 @@ fun ClinicBackupResetDialog(
                 }
 
                 if (exportedJson.isNotBlank()) {
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = exportedJson.take(1500) + if (exportedJson.length > 1500) "\n... [${exportedJson.length} bytes total]" else "",
                     onValueChange = {},
                     readOnly = true,
@@ -260,7 +260,7 @@ fun ClinicBackupResetDialog(
                   color = DarkGrayText
                 )
 
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = restoreInputJson,
                   onValueChange = { restoreInputJson = it },
                   label = { Text("Paste Backup JSON String Here") },

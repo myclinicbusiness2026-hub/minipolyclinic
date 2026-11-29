@@ -72,7 +72,7 @@ fun AddSupplierDialog(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = name,
           onValueChange = { name = it },
           label = { Text("Company / Supplier Name *", fontSize = 12.sp) },
@@ -85,7 +85,7 @@ fun AddSupplierDialog(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = contactPerson,
           onValueChange = { contactPerson = it },
           label = { Text("Contact Person / Sales Rep", fontSize = 12.sp) },
@@ -98,7 +98,7 @@ fun AddSupplierDialog(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = phone,
           onValueChange = { phone = it },
           label = { Text("Phone Number *", fontSize = 12.sp) },
@@ -111,7 +111,7 @@ fun AddSupplierDialog(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = email,
           onValueChange = { email = it },
           label = { Text("Email Address", fontSize = 12.sp) },
@@ -124,7 +124,7 @@ fun AddSupplierDialog(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = address,
           onValueChange = { address = it },
           label = { Text("Office / Warehouse Address", fontSize = 12.sp) },

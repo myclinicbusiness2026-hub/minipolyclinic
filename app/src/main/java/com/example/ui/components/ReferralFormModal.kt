@@ -218,7 +218,7 @@ fun ReferralFormModal(
         // Referred To Destination
         Text("Referred To (Attending Specialist / Medical Officer):", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
         Spacer(modifier = Modifier.height(4.dp))
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = referralTo,
           onValueChange = { referralTo = it },
           placeholder = { Text("e.g. Mandalay General Hospital (Medical Ward), Cardiologist Clinic", fontSize = 10.sp) },
@@ -270,7 +270,7 @@ fun ReferralFormModal(
         // Provisional Diagnosis
         Text("Provisional Clinical Diagnosis:", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
         Spacer(modifier = Modifier.height(4.dp))
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = provisionalDiagnosis,
           onValueChange = { provisionalDiagnosis = it },
           placeholder = { Text("e.g. Acute Coronary Syndrome (ACS), Uncontrolled Type 2 DM with Nephropathy", fontSize = 10.sp) },
@@ -285,7 +285,7 @@ fun ReferralFormModal(
         // Clinical Summary & Findings
         Text("Clinical Summary & Presenting History:", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
         Spacer(modifier = Modifier.height(4.dp))
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = clinicalSummary,
           onValueChange = { clinicalSummary = it },
           modifier = Modifier
@@ -301,7 +301,7 @@ fun ReferralFormModal(
         // Reason for Referral
         Text("Reason for Referral & Clinical Inquiries:", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
         Spacer(modifier = Modifier.height(4.dp))
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = reasonForReferral,
           onValueChange = { reasonForReferral = it },
           modifier = Modifier.fillMaxWidth(),
@@ -315,7 +315,7 @@ fun ReferralFormModal(
         // Medications Given / Current Management
         Text("Medications Administered & Emergency Measures:", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
         Spacer(modifier = Modifier.height(4.dp))
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = currentMedications,
           onValueChange = { currentMedications = it },
           placeholder = { Text("e.g. Aspirin 300mg stat, IV Normal Saline 500ml running, sublingual nitrates", fontSize = 10.sp) },
@@ -332,7 +332,7 @@ fun ReferralFormModal(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = referralDate,
             onValueChange = { referralDate = it },
             label = { Text("Referral Date", fontSize = 9.5.sp) },
@@ -343,7 +343,7 @@ fun ReferralFormModal(
             textStyle = LocalTextStyle.current.copy(fontSize = 10.5.sp, color = DarkGrayText)
           )
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = specialInstructions,
             onValueChange = { specialInstructions = it },
             label = { Text("Instructions for Transport / Escort", fontSize = 9.5.sp) },

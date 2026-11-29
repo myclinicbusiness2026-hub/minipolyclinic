@@ -1,4 +1,5 @@
 package com.example.ui.screens.lab
+import com.example.ui.components.ClinicOutlinedTextField
 
 import android.content.Context
 import android.net.Uri
@@ -358,7 +359,7 @@ fun LabInvestigationScreen(
           // Compact Mobile Search Bar & Date Filter Chips (Only for tabs 0, 1, 2)
           if (selectedTab in 0..2) {
             Spacer(modifier = Modifier.height(6.dp))
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = searchQuery,
               onValueChange = { searchQuery = it },
               placeholder = { Text("လူနာအမည်၊ HN၊ ဘောင်ချာ/Order No.၊ ရက်စွဲ ဖြင့်ရှာရန်...", fontSize = 11.5.sp, color = SlateMuted) },
@@ -1067,7 +1068,7 @@ fun MobileLabOrderQueueCard(
       title = { Text("လူနာအချက်အလက် ပြင်ဆင်ရန် (Edit Patient Info)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SlateDark) },
       text = {
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = tempName,
             onValueChange = { tempName = it },
             label = { Text("လူနာအမည် (Patient Name)", fontSize = 10.5.sp) },
@@ -1075,7 +1076,7 @@ fun MobileLabOrderQueueCard(
             modifier = Modifier.fillMaxWidth()
           )
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = tempAge,
               onValueChange = { tempAge = it },
               label = { Text("အသက် (Age)", fontSize = 10.5.sp) },
@@ -1098,7 +1099,7 @@ fun MobileLabOrderQueueCard(
               )
             }
           }
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = tempPhone,
             onValueChange = { tempPhone = it },
             label = { Text("ဖုန်းနံပါတ် (Phone Number)", fontSize = 10.5.sp) },
@@ -1107,7 +1108,7 @@ fun MobileLabOrderQueueCard(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             modifier = Modifier.fillMaxWidth()
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = tempAddress,
             onValueChange = { tempAddress = it },
             label = { Text("နေရပ်လိပ်စာ (Address)", fontSize = 10.5.sp) },
@@ -1622,7 +1623,7 @@ fun MobileLabCompletedResultCard(
       title = { Text("လူနာအချက်အလက် ပြင်ဆင်ရန် (Edit Patient Info)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SlateDark) },
       text = {
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = tempName,
             onValueChange = { tempName = it },
             label = { Text("လူနာအမည် (Patient Name)", fontSize = 10.5.sp) },
@@ -1630,7 +1631,7 @@ fun MobileLabCompletedResultCard(
             modifier = Modifier.fillMaxWidth()
           )
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = tempAge,
               onValueChange = { tempAge = it },
               label = { Text("အသက် (Age)", fontSize = 10.5.sp) },
@@ -1653,7 +1654,7 @@ fun MobileLabCompletedResultCard(
               )
             }
           }
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = tempPhone,
             onValueChange = { tempPhone = it },
             label = { Text("ဖုန်းနံပါတ် (Phone Number)", fontSize = 10.5.sp) },
@@ -1662,7 +1663,7 @@ fun MobileLabCompletedResultCard(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             modifier = Modifier.fillMaxWidth()
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = tempAddress,
             onValueChange = { tempAddress = it },
             label = { Text("နေရပ်လိပ်စာ (Address)", fontSize = 10.5.sp) },
@@ -2310,7 +2311,7 @@ fun MobileNewLabOrderDialog(
               }
               Spacer(modifier = Modifier.height(6.dp))
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = patientPhoneOverride,
                   onValueChange = { patientPhoneOverride = it },
                   label = { Text("ဖုန်းနံပါတ် (Phone)", fontSize = 10.5.sp) },
@@ -2328,7 +2329,7 @@ fun MobileNewLabOrderDialog(
                     focusedBorderColor = Color(0xFF0284C7)
                   )
                 )
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = patientAddressOverride,
                   onValueChange = { patientAddressOverride = it },
                   label = { Text("နေရပ်လိပ်စာ (Address)", fontSize = 10.5.sp) },
@@ -2348,7 +2349,7 @@ fun MobileNewLabOrderDialog(
                 )
               }
             } else {
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = patientSearch,
                 onValueChange = { patientSearch = it },
                 placeholder = { Text("လူနာအမည် သို့မဟုတ် HN ရိုက်ထည့်ရှာဖွေပါ...", fontSize = 11.sp, color = SlateMuted) },
@@ -2397,7 +2398,7 @@ fun MobileNewLabOrderDialog(
             }
           } else {
             // Walk-in Direct Patient Form
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = walkInName,
               onValueChange = { walkInName = it },
               label = { Text("လူနာအမည် *", fontSize = 11.sp) },
@@ -2416,7 +2417,7 @@ fun MobileNewLabOrderDialog(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = walkInAge,
                 onValueChange = { walkInAge = it },
                 label = { Text("အသက်", fontSize = 11.sp) },
@@ -2450,7 +2451,7 @@ fun MobileNewLabOrderDialog(
               }
             }
             Spacer(modifier = Modifier.height(6.dp))
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = walkInPhone,
               onValueChange = { walkInPhone = it },
               label = { Text("ဖုန်းနံပါတ် (Phone Number)", fontSize = 11.sp) },
@@ -2470,7 +2471,7 @@ fun MobileNewLabOrderDialog(
               )
             )
             Spacer(modifier = Modifier.height(6.dp))
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = walkInAddress,
               onValueChange = { walkInAddress = it },
               label = { Text("နေရပ်လိပ်စာ (Address)", fontSize = 11.sp) },
@@ -2616,7 +2617,7 @@ fun MobileNewLabOrderDialog(
             }
           }
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = doctorName,
             onValueChange = { doctorName = it },
             label = { Text("ညွှန်းပို့သည့် ဆရာဝန် (Referred Dr. Name)", fontSize = 11.sp) },
@@ -2645,7 +2646,7 @@ fun MobileNewLabOrderDialog(
             )
           )
           Spacer(modifier = Modifier.height(6.dp))
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = clinicalNotes,
             onValueChange = { clinicalNotes = it },
             label = { Text("ရောဂါမှတ်ချက် / Clinical Notes (Optional)", fontSize = 11.sp) },
@@ -3024,7 +3025,7 @@ fun MobileLabResultEntryDialog(
                 if (showPathologistDetails) {
                   Spacer(modifier = Modifier.height(6.dp))
                   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(
+                    ClinicOutlinedTextField(
                       value = pathologistName,
                       onValueChange = { pathologistName = it },
                       label = { Text("Pathologist အမည်", fontSize = 10.sp) },
@@ -3034,7 +3035,7 @@ fun MobileLabResultEntryDialog(
                       shape = RoundedCornerShape(6.dp),
                       textStyle = LocalTextStyle.current.copy(fontSize = 11.5.sp)
                     )
-                    OutlinedTextField(
+                    ClinicOutlinedTextField(
                       value = pathologistSama,
                       onValueChange = { pathologistSama = it },
                       label = { Text("ဆမ (SAMA)", fontSize = 10.sp) },
@@ -3045,7 +3046,7 @@ fun MobileLabResultEntryDialog(
                     )
                   }
                   Spacer(modifier = Modifier.height(6.dp))
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = pathologistDegree,
                     onValueChange = { pathologistDegree = it },
                     label = { Text("ဘွဲ့ (Medical Degree)", fontSize = 10.sp) },
@@ -3056,7 +3057,7 @@ fun MobileLabResultEntryDialog(
                     textStyle = LocalTextStyle.current.copy(fontSize = 11.5.sp)
                   )
                   Spacer(modifier = Modifier.height(6.dp))
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = pathologistTitle,
                     onValueChange = { pathologistTitle = it },
                     label = { Text("ရာထူး (Title / Position - e.g. Consultant Pathologist)", fontSize = 10.sp) },
@@ -3090,7 +3091,7 @@ fun MobileLabResultEntryDialog(
               }
               if (showTechnicianSign) {
                 Spacer(modifier = Modifier.height(6.dp))
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = techName,
                   onValueChange = { techName = it },
                   label = { Text("စစ်ဆေးသူ ဓာတ်ခွဲပညာရှင် (Technologist အမည်)", fontSize = 11.sp) },
@@ -3115,7 +3116,7 @@ fun MobileLabResultEntryDialog(
             Column(modifier = Modifier.padding(10.dp)) {
               Text("ညွှန်းပို့သည့် ဆရာဝန် (Referred Dr. Name)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
               Spacer(modifier = Modifier.height(4.dp))
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = referringDoctor,
                 onValueChange = { referringDoctor = it },
                 label = { Text("Referred Doctor / Self", fontSize = 11.sp) },
@@ -3197,7 +3198,7 @@ fun MobileLabResultEntryDialog(
                           verticalAlignment = Alignment.CenterVertically
                         ) {
                           if (isEditingSection) {
-                            OutlinedTextField(
+                            ClinicOutlinedTextField(
                               value = sectionTitleText,
                               onValueChange = { sectionTitleText = it },
                               modifier = Modifier.weight(1f),
@@ -3276,7 +3277,7 @@ fun MobileLabResultEntryDialog(
                           horizontalArrangement = Arrangement.spacedBy(6.dp),
                           verticalAlignment = Alignment.CenterVertically
                         ) {
-                          OutlinedTextField(
+                          ClinicOutlinedTextField(
                             value = p.result,
                             onValueChange = { newVal ->
                               val updatedParams = item.parameters.toMutableList()
@@ -3406,7 +3407,7 @@ fun MobileLabResultEntryDialog(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = item.remarks,
                   onValueChange = { newRem ->
                     itemsState[itemIdx] = item.copy(remarks = newRem)
@@ -3430,7 +3431,7 @@ fun MobileLabResultEntryDialog(
           }
 
           Spacer(modifier = Modifier.height(4.dp))
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = generalNotes,
             onValueChange = { generalNotes = it },
             label = { Text("အထွေထွေ မှတ်ချက် (General Notes)", fontSize = 11.sp) },
@@ -3515,7 +3516,7 @@ fun MobileLabResultEntryDialog(
       title = { Text("လူနာအချက်အလက် ပြင်ဆင်ရန် (Edit Patient Info)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SlateDark) },
       text = {
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = tempName,
             onValueChange = { tempName = it },
             label = { Text("လူနာအမည် (Patient Name)", fontSize = 10.5.sp) },
@@ -3523,7 +3524,7 @@ fun MobileLabResultEntryDialog(
             modifier = Modifier.fillMaxWidth()
           )
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = tempAge,
               onValueChange = { tempAge = it },
               label = { Text("အသက် (Age)", fontSize = 10.5.sp) },
@@ -3546,7 +3547,7 @@ fun MobileLabResultEntryDialog(
               )
             }
           }
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = tempPhone,
             onValueChange = { tempPhone = it },
             label = { Text("ဖုန်းနံပါတ် (Phone Number)", fontSize = 10.5.sp) },
@@ -3555,7 +3556,7 @@ fun MobileLabResultEntryDialog(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             modifier = Modifier.fillMaxWidth()
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = tempAddress,
             onValueChange = { tempAddress = it },
             label = { Text("နေရပ်လိပ်စာ (Address)", fontSize = 10.5.sp) },
@@ -3652,7 +3653,7 @@ fun MobileCreateLabInvoiceDialog(
           verticalAlignment = Alignment.CenterVertically
         ) {
           Text("Discount (လျှော့ငွေ Ks):", fontSize = 11.sp, fontWeight = FontWeight.Medium)
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = discountText,
             onValueChange = {
               discountText = it
@@ -3738,7 +3739,7 @@ fun MobileCreateLabInvoiceDialog(
           verticalAlignment = Alignment.CenterVertically
         ) {
           Text("လက်ခံရရှိငွေ:", fontSize = 11.sp)
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = paidAmountText,
             onValueChange = { paidAmountText = it },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -3858,7 +3859,7 @@ fun MobileLabTemplateEditorDialog(
         Spacer(modifier = Modifier.height(8.dp))
 
         Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = name,
             onValueChange = { name = it },
             label = { Text("စစ်ဆေးမှု အမည် * (e.g. CBC, Lipid)", fontSize = 11.sp) },
@@ -3878,7 +3879,7 @@ fun MobileLabTemplateEditorDialog(
           Spacer(modifier = Modifier.height(6.dp))
 
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = category,
               onValueChange = { category = it },
               label = { Text("Category", fontSize = 11.sp) },
@@ -3895,7 +3896,7 @@ fun MobileLabTemplateEditorDialog(
                 focusedBorderColor = Color(0xFF0284C7)
               )
             )
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = specimenType,
               onValueChange = { specimenType = it },
               label = { Text("Specimen (e.g. Blood)", fontSize = 11.sp) },
@@ -3916,7 +3917,7 @@ fun MobileLabTemplateEditorDialog(
 
           Spacer(modifier = Modifier.height(6.dp))
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = priceText,
             onValueChange = { priceText = it },
             label = { Text("ပုံမှန် စျေးနှုန်း (Price in Ks) *", fontSize = 11.sp) },
@@ -3980,7 +3981,7 @@ fun MobileLabTemplateEditorDialog(
                   horizontalArrangement = Arrangement.spacedBy(6.dp),
                   verticalAlignment = Alignment.CenterVertically
                 ) {
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = param.name,
                     onValueChange = { parameters[pIdx] = param.copy(name = it) },
                     placeholder = { Text("Parameter အမည် (e.g. Hb)", fontSize = 11.sp, color = SlateMuted) },
@@ -3997,7 +3998,7 @@ fun MobileLabTemplateEditorDialog(
                       focusedBorderColor = Color(0xFF0284C7)
                     )
                   )
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = param.unit,
                     onValueChange = { parameters[pIdx] = param.copy(unit = it) },
                     placeholder = { Text("Unit (g/dL)", fontSize = 11.sp, color = SlateMuted) },
@@ -4056,7 +4057,7 @@ fun MobileLabTemplateEditorDialog(
                   }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = param.referenceRange,
                   onValueChange = { parameters[pIdx] = param.copy(referenceRange = it) },
                   placeholder = { Text("ဥပမာ -\nM: 13.0 - 17.5\nF: 12.0 - 15.5\nChild: 11.5 - 14.5", fontSize = 11.sp, color = SlateMuted, lineHeight = 14.sp) },
@@ -4174,7 +4175,7 @@ fun MobileLabExpenseDialog(
         }
         Spacer(modifier = Modifier.height(6.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = title,
           onValueChange = { title = it },
           label = { Text("အကြောင်းအရာ (Expense Title)", fontSize = 11.sp) },
@@ -4185,7 +4186,7 @@ fun MobileLabExpenseDialog(
         Spacer(modifier = Modifier.height(8.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = amountText,
             onValueChange = { amountText = it },
             label = { Text("ကုန်ကျငွေ (Amount Ks)", fontSize = 11.sp) },
@@ -4193,7 +4194,7 @@ fun MobileLabExpenseDialog(
             singleLine = true,
             modifier = Modifier.weight(1.2f)
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = payee,
             onValueChange = { payee = it },
             label = { Text("ပေးချေသူ/ဆိုင် (Payee)", fontSize = 11.sp) },
@@ -4203,7 +4204,7 @@ fun MobileLabExpenseDialog(
         }
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = notes,
           onValueChange = { notes = it },
           label = { Text("အသေးစိတ် မှတ်ချက် (Notes)", fontSize = 11.sp) },

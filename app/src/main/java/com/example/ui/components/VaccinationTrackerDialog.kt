@@ -500,7 +500,7 @@ private fun AddOrEditVaccineRecordModal(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = vaccineName,
           onValueChange = { vaccineName = it },
           label = { Text("Vaccine Name (ကာကွယ်ဆေး အမည်) *", fontSize = 10.sp) },
@@ -556,7 +556,7 @@ private fun AddOrEditVaccineRecordModal(
         Spacer(modifier = Modifier.height(6.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = doseNumber,
             onValueChange = { doseNumber = it },
             label = { Text("Dose / ပမာဏ *", fontSize = 10.sp) },
@@ -564,7 +564,7 @@ private fun AddOrEditVaccineRecordModal(
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(6.dp)
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = dateAdministered,
             onValueChange = { newDate ->
               dateAdministered = newDate
@@ -619,14 +619,14 @@ private fun AddOrEditVaccineRecordModal(
         Spacer(modifier = Modifier.height(6.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = batchNumber,
             onValueChange = { batchNumber = it },
             label = { Text("Batch / Lot #", fontSize = 10.sp) },
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(6.dp)
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = nextDueDate,
             onValueChange = { nextDueDate = it },
             label = { Text("Next Due Schedule (မြန်မာလို)", fontSize = 10.sp) },
@@ -638,7 +638,7 @@ private fun AddOrEditVaccineRecordModal(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = remarks,
           onValueChange = { remarks = it },
           label = { Text("Remarks & Route (e.g. Deltoid IM 0.5ml)", fontSize = 10.sp) },

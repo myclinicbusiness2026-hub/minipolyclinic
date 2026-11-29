@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import com.example.ui.components.ClinicOutlinedTextField
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -526,7 +527,7 @@ fun ClinicLedgerScreen(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
               verticalAlignment = Alignment.CenterVertically
             ) {
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = customStartDateStr,
                 onValueChange = { customStartDateStr = it },
                 label = { Text("From (YYYY-MM-DD)", fontSize = 9.sp) },
@@ -535,7 +536,7 @@ fun ClinicLedgerScreen(
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold)
               )
               Text("—", fontSize = 12.sp, color = SlateMedium)
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = customEndDateStr,
                 onValueChange = { customEndDateStr = it },
                 label = { Text("To (YYYY-MM-DD)", fontSize = 9.sp) },
@@ -1270,7 +1271,7 @@ fun AddClinicExpenseDialog(
         Divider(color = BorderGrey, thickness = 0.5.dp)
 
         // Title
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = title,
           onValueChange = { title = it },
           label = { Text("အသုံးစရိတ် ခေါင်းစဉ် (Title / Reason)", fontSize = 10.sp) },
@@ -1284,7 +1285,7 @@ fun AddClinicExpenseDialog(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = amountStr,
             onValueChange = { if (it.all { ch -> ch.isDigit() }) amountStr = it },
             label = { Text("ကျသင့်ငွေ ကျပ် (Amount Ks)", fontSize = 10.sp) },
@@ -1292,7 +1293,7 @@ fun AddClinicExpenseDialog(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.weight(1.2f)
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = dateStr,
             onValueChange = { dateStr = it },
             label = { Text("ရက်စွဲ (YYYY-MM-DD)", fontSize = 10.sp) },
@@ -1331,7 +1332,7 @@ fun AddClinicExpenseDialog(
         }
 
         // Payee (ဆိုင် / လက်ခံသူ)
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = payee,
           onValueChange = { payee = it },
           label = { Text("လက်ခံသူ / ဆိုင်အမည် (Payee / Supplier)", fontSize = 10.sp) },

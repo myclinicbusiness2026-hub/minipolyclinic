@@ -247,7 +247,7 @@ fun ClinicSettingsDialog(
             }
           }
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = clinicNameMm,
             onValueChange = { clinicNameMm = it },
             label = { Text("ဆေးခန်း အမည် (မြန်မာ)") },
@@ -257,7 +257,7 @@ fun ClinicSettingsDialog(
           )
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = clinicNameEn,
               onValueChange = { clinicNameEn = it },
               label = { Text("Clinic Name (English)") },
@@ -265,7 +265,7 @@ fun ClinicSettingsDialog(
               singleLine = true,
               textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
             )
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = clinicSubtitleMm,
               onValueChange = { clinicSubtitleMm = it },
               label = { Text("အမျိုးအစား / ဆေးခန်းခွဲ") },
@@ -275,7 +275,7 @@ fun ClinicSettingsDialog(
             )
           }
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = addressMm,
             onValueChange = { addressMm = it },
             label = { Text("ဆေးခန်း တည်နေရာ လိပ်စာ (Address)") },
@@ -285,7 +285,7 @@ fun ClinicSettingsDialog(
           )
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = phonePrimary,
               onValueChange = { phonePrimary = it },
               label = { Text("ဖုန်းနံပါတ် ၁ (Primary)") },
@@ -294,7 +294,7 @@ fun ClinicSettingsDialog(
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
               textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
             )
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = phoneSecondary,
               onValueChange = { phoneSecondary = it },
               label = { Text("ဖုန်းနံပါတ် ၂ (Secondary)") },
@@ -306,7 +306,7 @@ fun ClinicSettingsDialog(
           }
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = clinicHours,
               onValueChange = { clinicHours = it },
               label = { Text("ဆေးခန်းဖွင့်ချိန် (Operating Hours)") },
@@ -315,7 +315,7 @@ fun ClinicSettingsDialog(
               singleLine = true,
               textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
             )
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = clinicRegNo,
               onValueChange = { clinicRegNo = it },
               label = { Text("မှတ်ပုံတင်အမှတ် (Reg No.)") },
@@ -332,7 +332,7 @@ fun ClinicSettingsDialog(
           Text("၂။ တာဝန်ခံဆရာဝန် အချက်အလက် (Doctor & SAMA)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = doctorName,
               onValueChange = { doctorName = it },
               label = { Text("ဆရာဝန် အမည်") },
@@ -340,7 +340,7 @@ fun ClinicSettingsDialog(
               singleLine = true,
               textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
             )
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = doctorSama,
               onValueChange = { doctorSama = it },
               label = { Text("ဆမ အမှတ် (SAMA)") },
@@ -350,7 +350,7 @@ fun ClinicSettingsDialog(
             )
           }
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = doctorDegree,
             onValueChange = { doctorDegree = it },
             label = { Text("ဘွဲ့နှင့် အထူးပြု (Degrees e.g. M.B.,B.S (MDY))") },
@@ -421,7 +421,7 @@ fun ClinicSettingsDialog(
             }
           }
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = receiptGreetingMm,
             onValueChange = { receiptGreetingMm = it },
             label = { Text("ဘောက်ချာအောက်ခြေ နှုတ်ခွန်းဆက်စာသား") },
@@ -454,7 +454,7 @@ fun ClinicSettingsDialog(
           // Section 4: Multi-Device Wi-Fi & Supabase Online Database
           Text("၄။ တူညီသော Wi-Fi Sync & Supabase Cloud (Multi-Device Setup)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = activeStationName,
             onValueChange = { activeStationName = it },
             label = { Text("လက်ရှိ စက်အမျိုးအစား (Station Name)") },
@@ -465,7 +465,7 @@ fun ClinicSettingsDialog(
           )
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = wifiHubHostIp,
               onValueChange = { wifiHubHostIp = it },
               label = { Text("Wi-Fi Hub Host IP (ပင်မစက် IP)") },
@@ -474,7 +474,7 @@ fun ClinicSettingsDialog(
               singleLine = true,
               textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
             )
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = wifiSyncPort,
               onValueChange = { wifiSyncPort = it.filter { ch -> ch.isDigit() } },
               label = { Text("Port") },
@@ -501,7 +501,7 @@ fun ClinicSettingsDialog(
           }
 
           if (enableSupabaseSync) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = supabaseUrl,
               onValueChange = { supabaseUrl = it },
               label = { Text("Supabase Project URL") },
@@ -510,7 +510,7 @@ fun ClinicSettingsDialog(
               singleLine = true,
               textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
             )
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = supabaseAnonKey,
               onValueChange = { supabaseAnonKey = it },
               label = { Text("Supabase Anon / Public API Key") },

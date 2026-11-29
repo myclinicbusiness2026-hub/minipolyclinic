@@ -1,4 +1,5 @@
 package com.example.ui.screens.consultation
+import com.example.ui.components.ClinicOutlinedTextField
 
 import androidx.compose.animation.animateContentSize
 
@@ -550,7 +551,7 @@ fun SuggestedInvestigationsCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
       ) {
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = customInvestigationText,
           onValueChange = { customInvestigationText = it },
           placeholder = { Text("အခြားစစ်ဆေးလိုသည့် Lab/X-Ray (e.g. HbA1c, USG, CT)...", fontSize = 10.5.sp, color = SlateMuted) },

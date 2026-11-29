@@ -1,4 +1,5 @@
 package com.example.ui.screens.consultation
+import com.example.ui.components.ClinicOutlinedTextField
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -156,7 +157,7 @@ fun AttendingDoctorSelectorDialog(
         Text("ရံဖန်ရံခါ အစားထိုးဆရာဝန် အမည်ထည့်သွင်းရန် (Visiting / Cover Doctor):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateDark)
         Spacer(modifier = Modifier.height(6.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = customName,
           onValueChange = { customName = it },
           label = { Text("ဆရာဝန်အမည် (Doctor Name)", fontSize = 10.sp) },
@@ -168,7 +169,7 @@ fun AttendingDoctorSelectorDialog(
         Spacer(modifier = Modifier.height(6.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = customDegree,
             onValueChange = { customDegree = it },
             label = { Text("ဘွဲ့ (Degree)", fontSize = 10.sp) },
@@ -176,7 +177,7 @@ fun AttendingDoctorSelectorDialog(
             modifier = Modifier.weight(1f),
             singleLine = true
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = customSama,
             onValueChange = { customSama = it },
             label = { Text("ဆမနံပါတ် (SAMA No.)", fontSize = 10.sp) },

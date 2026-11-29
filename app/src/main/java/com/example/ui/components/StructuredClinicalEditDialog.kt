@@ -195,7 +195,7 @@ fun StructuredClinicalEditDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
               ) {
                 Text("ရောဂါရာဇဝင် & အဓိကခံစားရသော လက္ခဏာများ (Subjective / Chief Complaints):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = subjectiveText,
                   onValueChange = { subjectiveText = it },
                   placeholder = { Text("Chief complaints, HPI, Past medical history, Clinical remarks...", fontSize = 11.sp) },
@@ -208,7 +208,7 @@ fun StructuredClinicalEditDialog(
 
                 Spacer(modifier = Modifier.height(4.dp))
                 Text("စမ်းသပ်တွေ့ရှိချက်များ (Objective Examination & Physical Findings):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = objectiveText,
                   onValueChange = { objectiveText = it },
                   placeholder = { Text("General condition, Systemic examination, Physical findings...", fontSize = 11.sp) },
@@ -269,7 +269,7 @@ fun StructuredClinicalEditDialog(
                       horizontalArrangement = Arrangement.spacedBy(6.dp),
                       verticalAlignment = Alignment.CenterVertically
                     ) {
-                      OutlinedTextField(
+                      ClinicOutlinedTextField(
                         value = newDiagnosisInput,
                         onValueChange = { newDiagnosisInput = it },
                         placeholder = { Text("ရောဂါအမည် အသစ်ရိုက်ထည့်ပါ (e.g. Hypertension, GERD, Viral Fever)...", fontSize = 10.5.sp) },
@@ -352,7 +352,7 @@ fun StructuredClinicalEditDialog(
                       ) {
                         Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                           Text("ဆေးထိုးကုသမှုအမိန့်အသစ်:", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
-                          OutlinedTextField(
+                          ClinicOutlinedTextField(
                             value = newInjectionOrderInput,
                             onValueChange = { newInjectionOrderInput = it },
                             placeholder = { Text("e.g. Inj. Ceftriaxone 1g IV stat, Inj. Tramadol 50mg IM...", fontSize = 10.5.sp) },
@@ -463,7 +463,7 @@ fun StructuredClinicalEditDialog(
                       ) {
                         Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                           Text("ဆေးသစ်ထည့်သွင်းခြင်း:", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
-                          OutlinedTextField(
+                          ClinicOutlinedTextField(
                             value = drugNameInput,
                             onValueChange = { drugNameInput = it },
                             label = { Text("ဆေးအမည် (Medicine Name)", fontSize = 10.sp) },
@@ -471,14 +471,14 @@ fun StructuredClinicalEditDialog(
                             modifier = Modifier.fillMaxWidth()
                           )
                           Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(
+                            ClinicOutlinedTextField(
                               value = drugDosageInput,
                               onValueChange = { drugDosageInput = it },
                               label = { Text("Dosage (e.g. 500mg)", fontSize = 10.sp) },
                               singleLine = true,
                               modifier = Modifier.weight(1f)
                             )
-                            OutlinedTextField(
+                            ClinicOutlinedTextField(
                               value = drugFreqInput,
                               onValueChange = { drugFreqInput = it },
                               label = { Text("သောက်ပုံ (e.g. 1 tab tds)", fontSize = 10.sp) },
@@ -487,14 +487,14 @@ fun StructuredClinicalEditDialog(
                             )
                           }
                           Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(
+                            ClinicOutlinedTextField(
                               value = drugDurationInput,
                               onValueChange = { drugDurationInput = it },
                               label = { Text("Duration (e.g. 5 days)", fontSize = 10.sp) },
                               singleLine = true,
                               modifier = Modifier.weight(1f)
                             )
-                            OutlinedTextField(
+                            ClinicOutlinedTextField(
                               value = drugQtyInput,
                               onValueChange = { drugQtyInput = it },
                               label = { Text("အရေအတွက် (Qty)", fontSize = 10.sp) },
@@ -509,7 +509,7 @@ fun StructuredClinicalEditDialog(
                             )
                             Text("ပြင်ပဝယ်ယူရန် (External Pharmacy)", fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = AccentRedBrown)
                           }
-                          OutlinedTextField(
+                          ClinicOutlinedTextField(
                             value = drugRemarksInput,
                             onValueChange = { drugRemarksInput = it },
                             label = { Text("ညွှန်ကြားချက် / သောက်သုံးရန် မှတ်ချက်", fontSize = 10.sp) },
@@ -664,7 +664,7 @@ fun StructuredClinicalEditDialog(
                       ) {
                         Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                           Text("ခွဲစိတ်ကုသမှုအသစ် ထည့်သွင်းခြင်း:", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
-                          OutlinedTextField(
+                          ClinicOutlinedTextField(
                             value = procedureNameInput,
                             onValueChange = { procedureNameInput = it },
                             label = { Text("Procedure Name (e.g. Wound Dressing, Suturing, Abscess I&D)", fontSize = 10.sp) },
@@ -672,7 +672,7 @@ fun StructuredClinicalEditDialog(
                             modifier = Modifier.fillMaxWidth()
                           )
                           Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(
+                            ClinicOutlinedTextField(
                               value = procedureFeeInput,
                               onValueChange = { procedureFeeInput = it },
                               label = { Text("ဝန်ဆောင်ခ / Fee (Ks)", fontSize = 10.sp) },
@@ -680,7 +680,7 @@ fun StructuredClinicalEditDialog(
                               modifier = Modifier.weight(1f),
                               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                             )
-                            OutlinedTextField(
+                            ClinicOutlinedTextField(
                               value = procedureNotesInput,
                               onValueChange = { procedureNotesInput = it },
                               label = { Text("မှတ်ချက် (Optional)", fontSize = 10.sp) },
@@ -769,7 +769,7 @@ fun StructuredClinicalEditDialog(
 
                 // Section 2: Patient Advice & Instructions
                 Text("ဆရာဝန်၏ ညွှန်ကြားချက် / Patient Advice & Instructions:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = patientInstructionsText,
                   onValueChange = { patientInstructionsText = it },
                   placeholder = { Text("အစားအသောက်၊ နေထိုင်မှုပုံစံနှင့် သတိပြုရန် ညွှန်ကြားချက်များ...", fontSize = 11.sp) },
@@ -782,7 +782,7 @@ fun StructuredClinicalEditDialog(
 
                 // Section 3: Follow-up Appointment & Plan
                 Text("နောက်တစ်ကြိမ် ပြသရန်ရက်ချိန်း (Follow-up Appointment):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = followUpText,
                   onValueChange = { followUpText = it },
                   placeholder = { Text("e.g. 1 week later, PRN (မသက်သာမှ ပြန်လာရန်)...", fontSize = 11.sp) },
@@ -791,7 +791,7 @@ fun StructuredClinicalEditDialog(
                 )
 
                 Text("ကုသမှုအစီအစဉ် (Treatment Plan - Optional):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = planText,
                   onValueChange = { planText = it },
                   placeholder = { Text("Treatment plan details...", fontSize = 11.sp) },
@@ -802,7 +802,7 @@ fun StructuredClinicalEditDialog(
 
                 // Section 4: Consultation Fee
                 Text("ဆရာဝန်ပြသခ / Consultation Fee (Ks):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
-                OutlinedTextField(
+                ClinicOutlinedTextField(
                   value = feeText,
                   onValueChange = { feeText = it },
                   placeholder = { Text("8000", fontSize = 11.sp) },

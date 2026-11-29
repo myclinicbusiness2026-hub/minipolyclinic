@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import com.example.ui.components.ClinicOutlinedTextField
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -115,71 +116,98 @@ fun AuditLogsScreen(
       .padding(16.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
-    // 1. Top Header Banner
+    // 1. Top Header Banner (Responsive Mobile & Tablet)
     Card(
       shape = RoundedCornerShape(10.dp),
       colors = CardDefaults.cardColors(containerColor = PureWhite),
       elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-      Row(
+      BoxWithConstraints(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+          .padding(14.dp)
       ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Box(
-            modifier = Modifier
-              .size(44.dp)
-              .clip(RoundedCornerShape(8.dp))
-              .background(MedicalGreenDark),
-            contentAlignment = Alignment.Center
-          ) {
-            Icon(Icons.Default.HistoryEdu, contentDescription = null, tint = PureWhite, modifier = Modifier.size(24.dp))
-          }
-          Spacer(modifier = Modifier.width(12.dp))
-          Column {
-            Text(
-              "Audit & Activity Logs (လုပ်ငန်းမှတ်တမ်းချုပ်)",
-              fontWeight = FontWeight.Bold,
-              fontSize = 16.sp,
-              color = DarkGrayText
-            )
-            Text(
-              "ဆေးခန်းအတွင်း အပြောင်းအလဲများနှင့် ဆေးဝါးအသုံး/အလေအလွင့် မှတ်တမ်းများ",
-              fontSize = 11.sp,
-              color = SlateMuted
-            )
+        val isCompact = maxWidth < 600.dp
+
+        @Composable
+        fun HeaderTitleBlock(modifier: Modifier = Modifier) {
+          Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+            Box(
+              modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MedicalGreenDark),
+              contentAlignment = Alignment.Center
+            ) {
+              Icon(Icons.Default.HistoryEdu, contentDescription = null, tint = PureWhite, modifier = Modifier.size(22.dp))
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+              Text(
+                "Audit & Activity Logs (လုပ်ငန်းမှတ်တမ်းချုပ်)",
+                fontWeight = FontWeight.Bold,
+                fontSize = if (isCompact) 14.sp else 16.sp,
+                color = DarkGrayText
+              )
+              Text(
+                "ဆေးခန်းအတွင်း အပြောင်းအလဲများနှင့် ဆေးဝါးအသုံး/အလေအလွင့် မှတ်တမ်းများ",
+                fontSize = if (isCompact) 10.sp else 11.sp,
+                color = SlateMuted
+              )
+            }
           }
         }
 
-        // Summary Badges
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          Surface(
-            shape = RoundedCornerShape(6.dp),
-            color = SoftGreenContainer,
-            border = BorderStroke(0.8.dp, MedicalGreen.copy(alpha = 0.4f))
-          ) {
-            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-              Text("မှတ်တမ်းစုစုပေါင်း", fontSize = 9.sp, color = MedicalGreenDark)
-              Text("${auditLogs.size} ခု", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MedicalGreenDark)
+        @Composable
+        fun SummaryBadgesRow(modifier: Modifier = Modifier) {
+          Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(
+              modifier = if (isCompact) Modifier.weight(1f) else Modifier,
+              shape = RoundedCornerShape(6.dp),
+              color = SoftGreenContainer,
+              border = BorderStroke(0.8.dp, MedicalGreen.copy(alpha = 0.4f))
+            ) {
+              Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                Text("မှတ်တမ်းစုစုပေါင်း", fontSize = 9.sp, color = MedicalGreenDark)
+                Text("${auditLogs.size} ခု", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MedicalGreenDark)
+              }
+            }
+            Surface(
+              modifier = if (isCompact) Modifier.weight(1.3f) else Modifier,
+              shape = RoundedCornerShape(6.dp),
+              color = Color(0xFFFFFBEB),
+              border = BorderStroke(0.8.dp, Color(0xFFFDE68A))
+            ) {
+              Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                Text("ဆေးဝါးလေလွင့်/အသုံး", fontSize = 9.sp, color = Color(0xFF92400E))
+                Text(
+                  "${currencyFmt.format(totalWastageCost.toInt())} Ks ($totalWastageCount ကြိမ်)",
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 11.5.sp,
+                  color = Color(0xFF92400E)
+                )
+              }
             }
           }
-          Surface(
-            shape = RoundedCornerShape(6.dp),
-            color = Color(0xFFFFFBEB),
-            border = BorderStroke(0.8.dp, Color(0xFFFDE68A))
+        }
+
+        if (isCompact) {
+          Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
           ) {
-            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-              Text("ဆေးဝါးလေလွင့်/အသုံး", fontSize = 9.sp, color = Color(0xFF92400E))
-              Text(
-                "${currencyFmt.format(totalWastageCost.toInt())} Ks ($totalWastageCount ကြိမ်)",
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                color = Color(0xFF92400E)
-              )
-            }
+            HeaderTitleBlock(Modifier.fillMaxWidth())
+            SummaryBadgesRow(Modifier.fillMaxWidth())
+          }
+        } else {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+          ) {
+            HeaderTitleBlock(Modifier.weight(1f))
+            Spacer(modifier = Modifier.width(12.dp))
+            SummaryBadgesRow()
           }
         }
       }
@@ -198,7 +226,7 @@ fun AuditLogsScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
         // Search Input
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = searchQuery,
           onValueChange = { searchQuery = it },
           placeholder = { Text("ဆေးအမည်၊ ပြုလုပ်သူ၊ အကြောင်းပြချက်မှတ်ချက် ရှာဖွေရန်...", fontSize = 11.5.sp) },
@@ -304,6 +332,7 @@ fun AuditLogsScreen(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuditLogItemCard(
   log: AuditLogEntry,
@@ -327,11 +356,11 @@ fun AuditLogItemCard(
         .padding(12.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-      // 1. Header Row (Module badge, Action badge, Date/Time, Operator)
-      Row(
+      // 1. Header Row (Module badge, Action badge, Date/Time, Operator - wraps cleanly on mobile)
+      FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(4.dp)
       ) {
         Row(
           horizontalArrangement = Arrangement.spacedBy(6.dp),

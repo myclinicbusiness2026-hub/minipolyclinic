@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import com.example.ui.components.ClinicOutlinedTextField
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -662,7 +663,7 @@ private fun BillingQueuePane(
       .padding(8.dp)
   ) {
     // Compact Search Box with Grey Background
-    OutlinedTextField(
+    ClinicOutlinedTextField(
       value = searchQuery,
       onValueChange = onSearchQueryChange,
       modifier = Modifier.fillMaxWidth(),
@@ -1377,7 +1378,7 @@ private fun BillingDocumentationBanner(
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text("Fees:", fontSize = 9.5.sp, color = SlateDark, fontWeight = FontWeight.SemiBold)
           Spacer(modifier = Modifier.width(4.dp))
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = docFeeAmountText,
             onValueChange = {
               onDocFeeAmountChange(it)

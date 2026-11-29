@@ -110,7 +110,7 @@ fun PatientSelectorDialog(
         Spacer(modifier = Modifier.height(6.dp))
 
         // Search Input with Grey Background & Short placeholder
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = searchQuery,
           onValueChange = { searchQuery = it },
           placeholder = { Text("Search patient name, HN, phone...", fontSize = 11.sp, color = SlateMuted) },

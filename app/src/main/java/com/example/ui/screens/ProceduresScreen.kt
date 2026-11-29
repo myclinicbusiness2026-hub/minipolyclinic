@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import com.example.ui.components.ClinicOutlinedTextField
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -584,7 +585,7 @@ fun ProceduresScreen(
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Text("ကုသမှုအမျိုးအစား အသစ် သတ်မှတ်ထည့်သွင်းပါ", fontSize = 11.5.sp, color = SlateMedium)
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = newCatName,
             onValueChange = { newCatName = it },
             placeholder = { Text("e.g. Ophthalmology / Wound Care", fontSize = 11.5.sp) },

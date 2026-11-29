@@ -128,7 +128,7 @@ fun FollowUpPatientDialog(
 
         // 1. Search Existing Patient
         Text("1. Search Existing Patient", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = SlateDark)
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = searchQuery,
           onValueChange = { searchQuery = it },
           placeholder = { Text("Search patient...", fontSize = 11.sp, color = SlateMuted) },
@@ -283,7 +283,7 @@ fun FollowUpPatientDialog(
 
         // 2. Reason for Follow-up / Follow-up Complaint
         Text("2. Reason for Follow-up / Complaint *", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = SlateDark)
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = followUpReason,
           onValueChange = { followUpReason = it },
           label = { Text("Follow-up Complaint (ရိုက်ထည့်ရန် လိုအပ်ပါသည်) *") },
@@ -305,7 +305,7 @@ fun FollowUpPatientDialog(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = bp,
             onValueChange = { bp = it },
             label = { Text("BP (mmHg)") },
@@ -314,7 +314,7 @@ fun FollowUpPatientDialog(
             shape = RoundedCornerShape(6.dp),
             colors = clinicTextFieldColors()
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = pulseText,
             onValueChange = { pulseText = it },
             label = { Text("PR (bpm)") },
@@ -323,7 +323,7 @@ fun FollowUpPatientDialog(
             shape = RoundedCornerShape(6.dp),
             colors = clinicTextFieldColors()
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = tempText,
             onValueChange = { tempText = it },
             label = { Text("Temp (°F)") },
@@ -338,7 +338,7 @@ fun FollowUpPatientDialog(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = spo2Text,
             onValueChange = { spo2Text = it },
             label = { Text("SpO₂ (%)") },
@@ -347,7 +347,7 @@ fun FollowUpPatientDialog(
             shape = RoundedCornerShape(6.dp),
             colors = clinicTextFieldColors()
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = weightText,
             onValueChange = { weightText = it },
             label = { Text("Weight (kg)") },
@@ -358,7 +358,7 @@ fun FollowUpPatientDialog(
           )
         }
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = rbsText,
           onValueChange = { rbsText = it },
           label = { Text("RBS (Blood Sugar mg/dL) - Optional / လိုအပ်ပါက") },

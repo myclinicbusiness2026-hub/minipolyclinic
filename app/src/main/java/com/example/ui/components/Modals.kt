@@ -219,7 +219,7 @@ fun RegisterPatientDialog(
 
         Spacer(modifier = Modifier.height(12.dp))
         // Basic Info
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = name,
           onValueChange = { name = it },
           label = { Text("Patient Full Name (လူနာအမည်)") },
@@ -231,14 +231,14 @@ fun RegisterPatientDialog(
         Spacer(modifier = Modifier.height(10.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = ageText,
             onValueChange = { ageText = it },
             label = { Text("Age (အသက်)") },
             modifier = Modifier.weight(1f),
             singleLine = true
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = phone,
             onValueChange = { phone = it },
             label = { Text("Phone No (ဖုန်း)") },
@@ -250,7 +250,7 @@ fun RegisterPatientDialog(
         Spacer(modifier = Modifier.height(10.dp))
 
         // Address Field
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = address,
           onValueChange = { address = it },
           label = { Text("Address / Township (နေရပ်လိပ်စာ)") },
@@ -279,7 +279,7 @@ fun RegisterPatientDialog(
         Spacer(modifier = Modifier.height(10.dp))
 
         // Chief Complaint
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = chiefComplaint,
           onValueChange = { chiefComplaint = it },
           label = { Text("Chief Complaint (အဓိကခံစားရသောဝေဒနာ)") },
@@ -290,7 +290,7 @@ fun RegisterPatientDialog(
         Spacer(modifier = Modifier.height(10.dp))
 
         // Allergies
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = allergyInput,
           onValueChange = { allergyInput = it },
           label = { Text("Known Allergies (မတည့်သောဆေးများ)") },
@@ -363,14 +363,14 @@ fun RegisterPatientDialog(
         Spacer(modifier = Modifier.height(8.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = bp,
             onValueChange = { bp = it },
             label = { Text("BP (mmHg)") },
             modifier = Modifier.weight(1f),
             singleLine = true
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = pulseText,
             onValueChange = { pulseText = it },
             label = { Text("Pulse (bpm)") },
@@ -382,21 +382,21 @@ fun RegisterPatientDialog(
         Spacer(modifier = Modifier.height(8.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = tempText,
             onValueChange = { tempText = it },
             label = { Text("Temp (°F)") },
             modifier = Modifier.weight(1f),
             singleLine = true
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = spo2Text,
             onValueChange = { spo2Text = it },
             label = { Text("SpO2 (%)") },
             modifier = Modifier.weight(1f),
             singleLine = true
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = weightText,
             onValueChange = { weightText = it },
             label = { Text("Weight (kg)") },
@@ -408,7 +408,7 @@ fun RegisterPatientDialog(
         Spacer(modifier = Modifier.height(8.dp))
 
         // RBS (Random Blood Sugar) - Whenever necessary
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = rbsText,
           onValueChange = { rbsText = it },
           label = { Text("RBS (Blood Sugar mg/dL) - Optional / လိုအပ်ပါက") },
@@ -533,7 +533,7 @@ fun EditPatientDialog(
         Spacer(modifier = Modifier.height(14.dp))
 
         // Basic Info
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = name,
           onValueChange = { name = it },
           label = { Text("လူနာအမည် (Full Name)") },
@@ -544,7 +544,7 @@ fun EditPatientDialog(
         Spacer(modifier = Modifier.height(8.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = ageText,
             onValueChange = { ageText = it },
             label = { Text("အသက် (Age)") },
@@ -571,14 +571,14 @@ fun EditPatientDialog(
         Spacer(modifier = Modifier.height(8.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = phone,
             onValueChange = { phone = it },
             label = { Text("ဖုန်းနံပါတ် (Phone)") },
             modifier = Modifier.weight(1.3f),
             singleLine = true
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = bloodType,
             onValueChange = { bloodType = it },
             label = { Text("သွေးအမျိုးအစား") },
@@ -612,7 +612,7 @@ fun EditPatientDialog(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = address,
           onValueChange = { address = it },
           label = { Text("နေရပ်လိပ်စာ (Address)") },
@@ -623,7 +623,7 @@ fun EditPatientDialog(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = chiefComplaint,
           onValueChange = { chiefComplaint = it },
           label = { Text("ရောဂါလက္ခဏာ / ခံစားချက် (Chief Complaint)") },
@@ -634,7 +634,7 @@ fun EditPatientDialog(
 
         if (patient.isFollowUp) {
           Spacer(modifier = Modifier.height(8.dp))
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = followUpReason,
             onValueChange = { followUpReason = it },
             label = { Text("Follow-up အကြောင်းအရင်း") },
@@ -645,7 +645,7 @@ fun EditPatientDialog(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = allergyInput,
           onValueChange = { allergyInput = it },
           label = { Text("မတည့်သော ဆေးဝါးများ (Allergies - Comma separated)") },
@@ -667,14 +667,14 @@ fun EditPatientDialog(
         Spacer(modifier = Modifier.height(6.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = bp,
             onValueChange = { bp = it },
             label = { Text("BP (mmHg)") },
             modifier = Modifier.weight(1f),
             singleLine = true
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = pulseText,
             onValueChange = { pulseText = it },
             label = { Text("Pulse (bpm)") },
@@ -686,21 +686,21 @@ fun EditPatientDialog(
         Spacer(modifier = Modifier.height(8.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = tempText,
             onValueChange = { tempText = it },
             label = { Text("Temp (°F)") },
             modifier = Modifier.weight(1f),
             singleLine = true
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = spo2Text,
             onValueChange = { spo2Text = it },
             label = { Text("SpO2 (%)") },
             modifier = Modifier.weight(1f),
             singleLine = true
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = weightText,
             onValueChange = { weightText = it },
             label = { Text("Weight (kg)") },
@@ -711,7 +711,7 @@ fun EditPatientDialog(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = rbsText,
           onValueChange = { rbsText = it },
           label = { Text("RBS (Blood Sugar mg/dL) - လိုအပ်ပါက") },
@@ -859,7 +859,7 @@ fun AddMedicineDialog(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = name,
           onValueChange = { name = it },
           label = { Text("Trade / Brand Name (ကုန်အမှတ်တံဆိပ်)") },
@@ -870,7 +870,7 @@ fun AddMedicineDialog(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = genericName,
           onValueChange = { genericName = it },
           label = { Text("Generic Formula Name (ဆေးအမည်ရင်း)") },
@@ -882,14 +882,14 @@ fun AddMedicineDialog(
         Spacer(modifier = Modifier.height(10.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = dosageForm,
             onValueChange = { dosageForm = it },
             label = { Text("Dosage Form") },
             modifier = Modifier.weight(1f),
             singleLine = true
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = category,
             onValueChange = { category = it },
             label = { Text("Category") },
@@ -910,14 +910,14 @@ fun AddMedicineDialog(
         Spacer(modifier = Modifier.height(6.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = batchNo,
             onValueChange = { batchNo = it },
             label = { Text("Batch #") },
             modifier = Modifier.weight(1f),
             singleLine = true
           )
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = expiryDate,
             onValueChange = { expiryDate = it },
             label = { Text("Expiry (YYYY-MM-DD)") },
@@ -928,7 +928,7 @@ fun AddMedicineDialog(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = quantityText,
           onValueChange = { quantityText = it },
           label = { Text("Initial Stock Quantity (ယူနစ်အရေအတွက်)") },
@@ -959,14 +959,14 @@ fun AddMedicineDialog(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = costPriceText,
                 onValueChange = { costPriceText = it },
                 label = { Text("Cost (ဝယ်ဈေး)", fontSize = 11.sp) },
                 modifier = Modifier.weight(1f),
                 singleLine = true
               )
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = marginPercentText,
                 onValueChange = { marginPercentText = it },
                 label = { Text("Margin % (အမြတ်)", fontSize = 11.sp) },
@@ -1092,7 +1092,7 @@ fun AddProcedureDialog(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = name,
           onValueChange = { name = it },
           label = { Text("Procedure Name (English)", fontSize = 11.sp) },
@@ -1103,7 +1103,7 @@ fun AddProcedureDialog(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = myanmarName,
           onValueChange = { myanmarName = it },
           label = { Text("Procedure Name (Myanmar)", fontSize = 11.sp) },
@@ -1120,7 +1120,7 @@ fun AddProcedureDialog(
             onExpandedChange = { catDropdownExpanded = it },
             modifier = Modifier.weight(1.1f)
           ) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = category,
               onValueChange = { category = it },
               label = { Text("Category / Custom", fontSize = 11.sp) },
@@ -1143,7 +1143,7 @@ fun AddProcedureDialog(
               }
             }
           }
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = feeText,
             onValueChange = { feeText = it },
             label = { Text("Fee (Ks)", fontSize = 11.sp) },
@@ -1154,7 +1154,7 @@ fun AddProcedureDialog(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = consumablesText,
           onValueChange = { consumablesText = it },
           label = { Text("Consumables", fontSize = 11.sp) },
@@ -1163,7 +1163,7 @@ fun AddProcedureDialog(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = notes,
           onValueChange = { notes = it },
           label = { Text("Clinical Notes", fontSize = 11.sp) },
@@ -1265,7 +1265,7 @@ fun EditProcedureDialog(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = name,
           onValueChange = { name = it },
           label = { Text("Procedure Name (English)", fontSize = 11.sp) },
@@ -1275,7 +1275,7 @@ fun EditProcedureDialog(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = myanmarName,
           onValueChange = { myanmarName = it },
           label = { Text("Procedure Name (Myanmar)", fontSize = 11.sp) },
@@ -1291,7 +1291,7 @@ fun EditProcedureDialog(
             onExpandedChange = { catDropdownExpanded = it },
             modifier = Modifier.weight(1.1f)
           ) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = category,
               onValueChange = { category = it },
               label = { Text("Category / Custom", fontSize = 11.sp) },
@@ -1314,7 +1314,7 @@ fun EditProcedureDialog(
               }
             }
           }
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = feeText,
             onValueChange = { feeText = it },
             label = { Text("Fee (Ks)", fontSize = 11.sp) },
@@ -1325,7 +1325,7 @@ fun EditProcedureDialog(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = consumablesText,
           onValueChange = { consumablesText = it },
           label = { Text("Consumables", fontSize = 11.sp) },
@@ -1334,7 +1334,7 @@ fun EditProcedureDialog(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = notes,
           onValueChange = { notes = it },
           label = { Text("Clinical Notes", fontSize = 11.sp) },
@@ -1860,7 +1860,7 @@ fun SyncStatusDialog(
                     color = SlateDark
                   )
 
-                  OutlinedTextField(
+                  ClinicOutlinedTextField(
                     value = targetHubIp,
                     onValueChange = { targetHubIp = it },
                     label = { Text("Hub IP Address", fontSize = 10.sp) },
@@ -2285,7 +2285,7 @@ fun ChangePasswordDialog(
           }
         }
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = oldPassword,
           onValueChange = { oldPassword = it; statusMessage = null },
           label = { Text("လက်ရှိ စကားဝှက် (Current Password)", fontSize = 11.sp) },
@@ -2300,7 +2300,7 @@ fun ChangePasswordDialog(
           shape = RoundedCornerShape(6.dp)
         )
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = newPassword,
           onValueChange = { newPassword = it; statusMessage = null },
           label = { Text("စကားဝှက် အသစ် (New Password)", fontSize = 11.sp) },
@@ -2315,7 +2315,7 @@ fun ChangePasswordDialog(
           shape = RoundedCornerShape(6.dp)
         )
 
-        OutlinedTextField(
+        ClinicOutlinedTextField(
           value = confirmPassword,
           onValueChange = { confirmPassword = it; statusMessage = null },
           label = { Text("စကားဝှက် အသစ်ကို ထပ်ရိုက်ပါ (Confirm)", fontSize = 11.sp) },

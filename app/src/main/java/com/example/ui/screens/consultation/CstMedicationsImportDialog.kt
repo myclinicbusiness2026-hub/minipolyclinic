@@ -1,4 +1,5 @@
 package com.example.ui.screens.consultation
+import com.example.ui.components.ClinicOutlinedTextField
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -287,7 +288,7 @@ fun CstMedicationsImportDialog(
                       horizontalArrangement = Arrangement.spacedBy(6.dp),
                       verticalAlignment = Alignment.CenterVertically
                     ) {
-                      OutlinedTextField(
+                      ClinicOutlinedTextField(
                         value = item.frequency,
                         onValueChange = { candidates[idx] = item.copy(frequency = it) },
                         label = { Text("ကြိမ်နှုန်း (Freq)", fontSize = 9.sp) },
@@ -296,7 +297,7 @@ fun CstMedicationsImportDialog(
                         shape = RoundedCornerShape(4.dp),
                         textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, color = DarkGrayText)
                       )
-                      OutlinedTextField(
+                      ClinicOutlinedTextField(
                         value = item.instructions,
                         onValueChange = { candidates[idx] = item.copy(instructions = it) },
                         label = { Text("သောက်နည်း (Meal Direction)", fontSize = 9.sp) },
@@ -347,7 +348,7 @@ fun CstMedicationsImportDialog(
                 ) {
                   Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("ပုံမှန်သောက်ဆေး အသစ်ထည့်ရန်:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateDark)
-                    OutlinedTextField(
+                    ClinicOutlinedTextField(
                       value = newCustomMedName,
                       onValueChange = { newCustomMedName = it },
                       label = { Text("ဆေးအမည် (e.g. Tab. Metformin 500mg)", fontSize = 10.sp) },
@@ -357,7 +358,7 @@ fun CstMedicationsImportDialog(
                       textStyle = LocalTextStyle.current.copy(fontSize = 11.sp)
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                      OutlinedTextField(
+                      ClinicOutlinedTextField(
                         value = newCustomFreq,
                         onValueChange = { newCustomFreq = it },
                         label = { Text("ကြိမ်နှုန်း", fontSize = 9.sp) },
@@ -366,7 +367,7 @@ fun CstMedicationsImportDialog(
                         shape = RoundedCornerShape(4.dp),
                         textStyle = LocalTextStyle.current.copy(fontSize = 11.sp)
                       )
-                      OutlinedTextField(
+                      ClinicOutlinedTextField(
                         value = newCustomTiming,
                         onValueChange = { newCustomTiming = it },
                         label = { Text("သောက်နည်း", fontSize = 9.sp) },

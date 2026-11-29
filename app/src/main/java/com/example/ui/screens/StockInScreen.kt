@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import com.example.ui.components.ClinicOutlinedTextField
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.BorderStroke
@@ -272,7 +273,7 @@ fun StockInScreen(
             onExpandedChange = { tradeNameDropdownExpanded = it },
             modifier = Modifier.fillMaxWidth()
           ) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = tradeName,
               onValueChange = {
                 tradeName = it
@@ -367,7 +368,7 @@ fun StockInScreen(
 
           Spacer(modifier = Modifier.height(8.dp))
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = genericName,
             onValueChange = { genericName = it },
             label = { Text("Generic Formula Name *", fontSize = 12.sp) },
@@ -392,7 +393,7 @@ fun StockInScreen(
               onExpandedChange = { catExpanded = it },
               modifier = Modifier.weight(1.2f)
             ) {
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = selectedCategory,
                 onValueChange = {},
                 readOnly = true,
@@ -435,7 +436,7 @@ fun StockInScreen(
               onExpandedChange = { unitExpanded = it },
               modifier = Modifier.weight(1f)
             ) {
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = selectedUnitType,
                 onValueChange = {},
                 readOnly = true,
@@ -474,7 +475,7 @@ fun StockInScreen(
 
           Spacer(modifier = Modifier.height(8.dp))
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = minStockThresholdText,
             onValueChange = { minStockThresholdText = it },
             label = { Text("Min Stock Alert Threshold", fontSize = 12.sp) },
@@ -508,7 +509,7 @@ fun StockInScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = batchNumber,
               onValueChange = { batchNumber = it },
               label = { Text("Batch Number", fontSize = 12.sp) },
@@ -518,7 +519,7 @@ fun StockInScreen(
               singleLine = true
             )
 
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = quantityText,
               onValueChange = { quantityText = it },
               label = { Text("Stock-In Qty ($selectedUnitType) *", fontSize = 12.sp) },
@@ -531,7 +532,7 @@ fun StockInScreen(
 
           Spacer(modifier = Modifier.height(8.dp))
 
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = manufacturer,
             onValueChange = { manufacturer = it },
             label = { Text("Manufacturer / ထုတ်လုပ်သူ", fontSize = 12.sp) },
@@ -554,7 +555,7 @@ fun StockInScreen(
                 .weight(1f)
                 .clickable { mfgDatePickerDialog.show() }
             ) {
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = manufactureDate,
                 onValueChange = {},
                 readOnly = true,
@@ -576,7 +577,7 @@ fun StockInScreen(
                 .weight(1f)
                 .clickable { expDatePickerDialog.show() }
             ) {
-              OutlinedTextField(
+              ClinicOutlinedTextField(
                 value = expiryDate,
                 onValueChange = {},
                 readOnly = true,
@@ -629,7 +630,7 @@ fun StockInScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
             // Cost Price
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = costPriceText,
               onValueChange = {
                 costPriceText = it
@@ -645,7 +646,7 @@ fun StockInScreen(
             )
 
             // Margin %
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = marginPercentText,
               onValueChange = {
                 marginPercentText = it
@@ -664,7 +665,7 @@ fun StockInScreen(
           Spacer(modifier = Modifier.height(8.dp))
 
           // Selling Price (Bi-directional)
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = sellingPriceText,
             onValueChange = {
               sellingPriceText = it
@@ -751,7 +752,7 @@ fun StockInScreen(
             expanded = supplierDropdownExpanded,
             onExpandedChange = { supplierDropdownExpanded = it }
           ) {
-            OutlinedTextField(
+            ClinicOutlinedTextField(
               value = selectedSupplierName,
               onValueChange = {},
               readOnly = true,
@@ -958,7 +959,7 @@ fun StockInScreen(
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Text("ဆေးဝါးအမျိုးအစား အသစ် သတ်မှတ်ထည့်သွင်းပါ", fontSize = 11.5.sp, color = SlateMedium)
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = newCategoryInputText,
             onValueChange = { newCategoryInputText = it },
             placeholder = { Text("e.g. Eye Drops / Dermatological", fontSize = 11.5.sp) },
@@ -1006,7 +1007,7 @@ fun StockInScreen(
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Text("ဆေးဝါးထည့်သွင်းမည့် ယူနစ် (Unit) အသစ် ရိုက်ထည့်ပါ", fontSize = 11.5.sp, color = SlateMedium)
-          OutlinedTextField(
+          ClinicOutlinedTextField(
             value = newCustomUnitInput,
             onValueChange = { newCustomUnitInput = it },
             placeholder = { Text("e.g. Sachet / Cartridge / Roll / Inhaler", fontSize = 11.5.sp) },
