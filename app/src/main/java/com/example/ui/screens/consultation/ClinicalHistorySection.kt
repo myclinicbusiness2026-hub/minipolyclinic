@@ -418,20 +418,45 @@ fun ClinicalHistorySection(
       }
     }
 
-    // Top action row for Complaints: Title, + Add Custom Complaint, Clear All
+    // Top action row for Complaints: Title, Preset Toggle, + Add Custom Complaint, Clear All
+    var showPresetComplaints by remember(patientId) { mutableStateOf(false) }
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
     ) {
       Text(
-        "Chief Complaints (Select to open drill-down):",
+        "Chief Complaints (${activeComplaints.size}):",
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
         color = SlateDark
       )
 
       Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(
+          onClick = { showPresetComplaints = !showPresetComplaints },
+          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+          modifier = Modifier.height(26.dp),
+          border = BorderStroke(1.dp, if (showPresetComplaints) MedicalGreen else BorderGray),
+          colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (showPresetComplaints) SoftGreenContainer else PureWhite
+          )
+        ) {
+          Icon(
+            if (showPresetComplaints) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            contentDescription = null,
+            tint = MedicalGreenDark,
+            modifier = Modifier.size(13.dp)
+          )
+          Spacer(modifier = Modifier.width(2.dp))
+          Text(
+            if (showPresetComplaints) "Hide Presets" else "Presets (${CLINIC_COMMON_SYMPTOMS.size})",
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = MedicalGreenDark
+          )
+        }
+
         FilledTonalButton(
           onClick = { showAddCustomComplaintDialog = true },
           contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
@@ -440,7 +465,7 @@ fun ClinicalHistorySection(
         ) {
           Icon(Icons.Default.Add, contentDescription = null, tint = MedicalGreenDark, modifier = Modifier.size(12.dp))
           Spacer(modifier = Modifier.width(3.dp))
-          Text("+ Custom", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
+          Text("Custom", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
         }
 
         if (activeComplaints.isNotEmpty()) {
@@ -452,54 +477,55 @@ fun ClinicalHistorySection(
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
             modifier = Modifier.height(26.dp)
           ) {
-            Text("Clear All", fontSize = 9.5.sp, color = Color(0xFFD32F2F))
+            Text("Clear", fontSize = 9.5.sp, color = Color(0xFFD32F2F))
           }
         }
       }
     }
 
-    Spacer(modifier = Modifier.height(6.dp))
-
-    // Common Symptom Selection Chips (Pure English)
-    FlowRow(
-      horizontalArrangement = Arrangement.spacedBy(5.dp),
-      verticalArrangement = Arrangement.spacedBy(5.dp),
-      modifier = Modifier.fillMaxWidth()
-    ) {
-      CLINIC_COMMON_SYMPTOMS.forEach { symName ->
-        val isSelected = activeComplaints.any { it.name.equals(symName, ignoreCase = true) }
-        FilterChip(
-          selected = isSelected,
-          onClick = {
-            if (isSelected) {
-              activeComplaints.removeAll { it.name.equals(symName, ignoreCase = true) }
-            } else {
-              activeComplaints.add(
-                ComplaintItem(
-                  id = "sym_${System.currentTimeMillis()}_${symName.hashCode()}",
-                  name = symName
-                )
-              )
-            }
-            syncHistory()
-          },
-          label = {
-            Text(
-              symName,
-              fontSize = 10.sp,
-              fontWeight = FontWeight.Medium
-            )
-          },
-          colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = SoftGreenContainer,
-            selectedLabelColor = MedicalGreenDark
-          ),
-          border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
+    // Common Symptom Selection Chips (Pure English) - Collapsed until needed!
+    if (showPresetComplaints) {
+      Spacer(modifier = Modifier.height(6.dp))
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        CLINIC_COMMON_SYMPTOMS.forEach { symName ->
+          val isSelected = activeComplaints.any { it.name.equals(symName, ignoreCase = true) }
+          FilterChip(
             selected = isSelected,
-            borderColor = if (isSelected) MedicalGreen else BorderGray
+            onClick = {
+              if (isSelected) {
+                activeComplaints.removeAll { it.name.equals(symName, ignoreCase = true) }
+              } else {
+                activeComplaints.add(
+                  ComplaintItem(
+                    id = "sym_${System.currentTimeMillis()}_${symName.hashCode()}",
+                    name = symName
+                  )
+                )
+              }
+              syncHistory()
+            },
+            label = {
+              Text(
+                symName,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium
+              )
+            },
+            colors = FilterChipDefaults.filterChipColors(
+              selectedContainerColor = SoftGreenContainer,
+              selectedLabelColor = MedicalGreenDark
+            ),
+            border = FilterChipDefaults.filterChipBorder(
+              enabled = true,
+              selected = isSelected,
+              borderColor = if (isSelected) MedicalGreen else BorderGray
+            )
           )
-        )
+        }
       }
     }
 
@@ -1683,7 +1709,7 @@ private fun ComplaintDetailCard(
   var localAggravating by remember(complaint.id) { mutableStateOf(complaint.customAggravating) }
   var localAssociated by remember(complaint.id) { mutableStateOf(complaint.customAssociated) }
   var localNotes by remember(complaint.id) { mutableStateOf(complaint.notes) }
-  var isCardExpanded by remember(complaint.id) { mutableStateOf(false) }
+  var isCardExpanded by remember(complaint.id) { mutableStateOf(true) }
   var isFactorsExpanded by remember(complaint.id) { mutableStateOf(false) }
   var showNotesPopup by remember { mutableStateOf(false) }
   var tempNotesPopupText by remember { mutableStateOf("") }

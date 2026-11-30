@@ -1594,7 +1594,8 @@ fun CreateTreatmentCardModal(
   val cocktailItems = remember { mutableStateListOf<CocktailDrugItem>() }
 
   var dosage by remember { mutableStateOf("") }
-  var singleDrugQuantity by remember { mutableStateOf(1) }
+  var singleDrugQuantity by remember { mutableStateOf(1.0) }
+  val cocktailBasePrices = remember { mutableStateMapOf<String, Double>() }
   var selectedSingleMedicine by remember { mutableStateOf<Medicine?>(null) }
   var selectedRoute by remember { mutableStateOf(TreatmentRoute.IV_PUSH) }
   var customRouteText by remember { mutableStateOf("") }
@@ -2071,8 +2072,10 @@ fun CreateTreatmentCardModal(
                     ) {
                       IconButton(
                         onClick = {
-                          if (singleDrugQuantity > 1) {
-                            singleDrugQuantity--
+                          if (singleDrugQuantity > 0.5) {
+                            singleDrugQuantity = ((singleDrugQuantity - 0.5) * 2).toInt() / 2.0
+                            val qtyLabel = if (singleDrugQuantity % 1.0 == 0.0) singleDrugQuantity.toInt().toString() else singleDrugQuantity.toString()
+                            if (singleDrugQuantity == 0.5) dosage = "0.5 Amp" else if (singleDrugQuantity != 1.0) dosage = "$qtyLabel Amps"
                             selectedSingleMedicine?.let { med ->
                               if (!isPatientSupplied) {
                                 medFeeText = (med.sellingPrice * singleDrugQuantity).toInt().toString()
@@ -2082,10 +2085,10 @@ fun CreateTreatmentCardModal(
                         },
                         modifier = Modifier.size(24.dp)
                       ) {
-                        Icon(Icons.Default.Remove, contentDescription = "Minus", modifier = Modifier.size(12.dp), tint = SlateDark)
+                        Icon(Icons.Default.Remove, contentDescription = "Minus 0.5", modifier = Modifier.size(12.dp), tint = SlateDark)
                       }
                       Text(
-                        "$singleDrugQuantity",
+                        if (singleDrugQuantity % 1.0 == 0.0) singleDrugQuantity.toInt().toString() else singleDrugQuantity.toString(),
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.5.sp,
                         color = MedicalGreenDark,
@@ -2093,7 +2096,10 @@ fun CreateTreatmentCardModal(
                       )
                       IconButton(
                         onClick = {
-                          singleDrugQuantity++
+                          singleDrugQuantity = ((singleDrugQuantity + 0.5) * 2).toInt() / 2.0
+                          val qtyLabel = if (singleDrugQuantity % 1.0 == 0.0) singleDrugQuantity.toInt().toString() else singleDrugQuantity.toString()
+                          if (singleDrugQuantity == 1.0 && dosage == "0.5 Amp") dosage = "1 Amp"
+                          else if (singleDrugQuantity > 1.0) dosage = "$qtyLabel Amps"
                           selectedSingleMedicine?.let { med ->
                             if (!isPatientSupplied) {
                               medFeeText = (med.sellingPrice * singleDrugQuantity).toInt().toString()
@@ -2102,7 +2108,7 @@ fun CreateTreatmentCardModal(
                         },
                         modifier = Modifier.size(24.dp)
                       ) {
-                        Icon(Icons.Default.Add, contentDescription = "Add", modifier = Modifier.size(12.dp), tint = MedicalGreenDark)
+                        Icon(Icons.Default.Add, contentDescription = "Plus 0.5", modifier = Modifier.size(12.dp), tint = MedicalGreenDark)
                       }
                     }
                   }
@@ -2116,9 +2122,30 @@ fun CreateTreatmentCardModal(
                   .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
               ) {
-                listOf("30 mg", "75 mg", "300 mg", "500 mg", "1 g", "1.2 g", "1 Amp", "1 Vial", "1 Bottle").forEach { d ->
+                AssistChip(
+                  onClick = {
+                    singleDrugQuantity = 0.5
+                    dosage = "0.5 Amp"
+                    selectedSingleMedicine?.let { med ->
+                      if (!isPatientSupplied) {
+                        medFeeText = (med.sellingPrice * 0.5).toInt().toString()
+                      }
+                    }
+                  },
+                  label = { Text("½ Amp (0.5x)", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark) }
+                )
+                listOf("30 mg", "75 mg", "300 mg", "500 mg", "1 g", "1.2 g", "1 Amp", "1.5 Amps", "1 Vial", "1 Bottle").forEach { d ->
                   AssistChip(
-                    onClick = { dosage = d },
+                    onClick = {
+                      dosage = d
+                      val newQty = if (d == "1.5 Amps") 1.5 else 1.0
+                      singleDrugQuantity = newQty
+                      selectedSingleMedicine?.let { med ->
+                        if (!isPatientSupplied) {
+                          medFeeText = (med.sellingPrice * newQty).toInt().toString()
+                        }
+                      }
+                    },
                     label = { Text(d, fontSize = 9.5.sp) }
                   )
                 }
@@ -2166,15 +2193,15 @@ fun CreateTreatmentCardModal(
                         modifier = Modifier
                           .fillMaxWidth()
                           .clickable {
-                            cocktailItems.add(
-                              CocktailDrugItem(
-                                medicineId = med.id,
-                                name = med.name,
-                                dosage = med.standardDosage.ifBlank { "1 amp" },
-                                quantity = 1,
-                                unitPrice = med.sellingPrice
-                              )
+                            val newItem = CocktailDrugItem(
+                              medicineId = med.id,
+                              name = med.name,
+                              dosage = med.standardDosage.ifBlank { "1 amp" },
+                              quantity = 1,
+                              unitPrice = med.sellingPrice
                             )
+                            cocktailBasePrices[newItem.id] = med.sellingPrice
+                            cocktailItems.add(newItem)
                             if (!isPatientSupplied) {
                               medFeeText = cocktailItems.sumOf { it.totalPrice }.toInt().toString()
                             }
@@ -2248,6 +2275,25 @@ fun CreateTreatmentCardModal(
                             color = SlateMedium
                           )
                         }
+
+                        val isHalf = item.dosage.contains("0.5") || item.dosage.contains("½")
+                        FilterChip(
+                          selected = isHalf,
+                          onClick = {
+                            val basePrice = cocktailBasePrices[item.id] ?: if (isHalf) item.unitPrice * 2.0 else item.unitPrice
+                            cocktailBasePrices[item.id] = basePrice
+                            if (isHalf) {
+                              cocktailItems[idx] = item.copy(dosage = "1 Amp", unitPrice = basePrice)
+                            } else {
+                              cocktailItems[idx] = item.copy(dosage = "0.5 Amp", unitPrice = basePrice * 0.5)
+                            }
+                            if (!isPatientSupplied) {
+                              medFeeText = cocktailItems.sumOf { it.totalPrice }.toInt().toString()
+                            }
+                          },
+                          label = { Text(if (isHalf) "0.5x ✓" else "½ Amp", fontSize = 8.5.sp, fontWeight = FontWeight.Bold) },
+                          modifier = Modifier.height(26.dp).padding(end = 4.dp)
+                        )
 
                         IconButton(
                           onClick = {
@@ -2902,10 +2948,13 @@ fun CreateTreatmentCardModal(
               TreatmentOrderMode.WOUND_DRESSING -> dosage.ifBlank { "Aseptic Clean Dressing" }
               TreatmentOrderMode.NEBULIZATION -> dosage.ifBlank { "1 session" }
               TreatmentOrderMode.SINGLE_DRUG -> {
-                if (singleDrugQuantity > 1) {
-                  if (dosage.isNotBlank()) "$singleDrugQuantity Amps ($dosage)" else "$singleDrugQuantity Amps"
-                } else {
-                  dosage
+                val qtyLabel = if (singleDrugQuantity % 1.0 == 0.0) singleDrugQuantity.toInt().toString() else singleDrugQuantity.toString()
+                when {
+                  singleDrugQuantity == 0.5 && !dosage.contains("0.5") && !dosage.contains("½") && !dosage.contains("1/2") ->
+                    if (dosage.isNotBlank()) "0.5 Amp ($dosage)" else "0.5 Amp"
+                  singleDrugQuantity > 1.0 && !dosage.contains(qtyLabel) ->
+                    if (dosage.isNotBlank()) "$qtyLabel Amps ($dosage)" else "$qtyLabel Amps"
+                  else -> dosage
                 }
               }
             }
@@ -2915,9 +2964,9 @@ fun CreateTreatmentCardModal(
                 CocktailDrugItem(
                   medicineId = selectedSingleMedicine!!.id,
                   name = selectedSingleMedicine!!.name,
-                  dosage = dosage,
-                  quantity = singleDrugQuantity,
-                  unitPrice = selectedSingleMedicine!!.sellingPrice
+                  dosage = finalDosage,
+                  quantity = singleDrugQuantity.toInt().coerceAtLeast(1),
+                  unitPrice = selectedSingleMedicine!!.sellingPrice * (if (singleDrugQuantity < 1.0) singleDrugQuantity else 1.0)
                 )
               )
             }

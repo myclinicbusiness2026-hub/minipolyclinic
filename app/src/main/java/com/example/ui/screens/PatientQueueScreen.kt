@@ -65,8 +65,10 @@ fun PatientQueueScreen(
   var selectedTrendsPatient by remember { mutableStateOf<Patient?>(null) }
   var selectedVaccinesPatient by remember { mutableStateOf<Patient?>(null) }
 
-  val dueFollowUpCount = remember(patients) {
-    patients.count { !it.followUpDueDate.isNullOrBlank() && !it.isReminderSent }
+  val todayDateStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
+  val dueFollowUpCount = remember(patients, vaccineRecords, todayDateStr) {
+    com.example.ui.components.buildActiveFollowUpPatientsList(patients, vaccineRecords, todayDateStr)
+      .count { !it.isReminderSent }
   }
 
   // Date Filter State
@@ -76,7 +78,6 @@ fun PatientQueueScreen(
   var patientToDelete by remember { mutableStateOf<Patient?>(null) }
   var patientToEdit by remember { mutableStateOf<Patient?>(null) }
 
-  val todayDateStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
   val yesterdayDateStr = remember {
     val cal = Calendar.getInstance()
     cal.add(Calendar.DAY_OF_YEAR, -1)
@@ -535,6 +536,7 @@ fun PatientQueueScreen(
     }
     FollowUpAlertsDialog(
       patients = patients,
+      vaccines = vaccineRecords,
       onDismiss = { showFollowUpAlertsDialog = false },
       onMarkReminded = { patientId ->
         viewModel.markReminderSent(patientId)

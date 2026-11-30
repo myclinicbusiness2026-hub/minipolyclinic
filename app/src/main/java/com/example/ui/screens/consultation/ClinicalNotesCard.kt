@@ -32,8 +32,8 @@ fun ClinicalNotesCard(
   onStrokesUpdated: () -> Unit
 ) {
   var isHistoryExpanded by remember { mutableStateOf(true) }
-  var isPhysicalExamExpanded by remember { mutableStateOf(true) }
-  var isStylusExpanded by remember { mutableStateOf(strokes.isNotEmpty()) }
+  var isPhysicalExamExpanded by remember { mutableStateOf(false) }
+  var isStylusExpanded by remember { mutableStateOf(false) }
   var historyCount by remember(patientId) { mutableIntStateOf(0) }
   var examPinCount by remember(patientId) { mutableIntStateOf(0) }
 

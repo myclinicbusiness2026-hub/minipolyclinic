@@ -1359,11 +1359,12 @@ private fun PatientDetailedEmrPane(
       }
     }
 
-    // Itemized Medicines & Consumables Usage (အသုံးစာရင်း)
+    // Itemized Medicines, Consumables & Financial Details (အသုံးစာရင်းနှင့် ငွေစာရင်း)
     PatientMedConsumableUsageCard(
       consultations = consultations,
       invoices = invoices,
-      treatmentCards = treatmentCards
+      treatmentCards = treatmentCards,
+      labOrders = patientLabOrders
     )
   }
 }
@@ -1374,7 +1375,8 @@ private data class PatientUsageEntry(
   val categoryLabel: String, // "Rx", "Injection", "Consumable", "Add-on"
   val isConsumable: Boolean,
   val detailText: String,
-  val qty: Int,
+  val qtyDisplay: String,
+  val unitPrice: Double,
   val totalCost: Double,
   val isExternal: Boolean = false
 )
@@ -1383,11 +1385,12 @@ private data class PatientUsageEntry(
 private fun PatientMedConsumableUsageCard(
   consultations: List<ConsultationRecord>,
   invoices: List<Invoice>,
-  treatmentCards: List<TreatmentCard>
+  treatmentCards: List<TreatmentCard>,
+  labOrders: List<LabOrder> = emptyList()
 ) {
   val currencyFmt = remember { java.text.NumberFormat.getNumberInstance(Locale.US) }
   var isExpanded by remember { mutableStateOf(true) }
-  var selectedTab by remember { mutableStateOf("ALL") } // ALL, RX, TREATMENT
+  var selectedTab by remember { mutableStateOf("ALL") } // ALL, RX, TREATMENT, INVOICES
 
   val entries = remember(consultations, invoices, treatmentCards) {
     val list = mutableListOf<PatientUsageEntry>()
@@ -1412,7 +1415,8 @@ private fun PatientMedConsumableUsageCard(
               categoryLabel = if (drug.isExternal) "External Rx" else "Rx ဆေး",
               isConsumable = false,
               detailText = metaParts,
-              qty = drug.quantity,
+              qtyDisplay = drug.quantity.toString(),
+              unitPrice = if (drug.isExternal || drug.isCst) 0.0 else drug.unitPrice,
               totalCost = if (drug.isExternal || drug.isCst) 0.0 else drug.unitPrice * drug.quantity,
               isExternal = drug.isExternal || drug.isCst
             )
@@ -1445,7 +1449,8 @@ private fun PatientMedConsumableUsageCard(
                 categoryLabel = if (looksConsumable) "Consumable (Inv)" else "Pharmacy (Inv)",
                 isConsumable = looksConsumable,
                 detailText = "Invoice ${inv.invoiceNumber}",
-                qty = item.quantity,
+                qtyDisplay = item.quantity.toString(),
+                unitPrice = item.unitPrice,
                 totalCost = item.totalPrice
               )
             )
@@ -1454,7 +1459,7 @@ private fun PatientMedConsumableUsageCard(
       }
     }
 
-    // 3. Treatment Cards -> Administered Medications, Cocktails & Consumables
+    // 3. Treatment Cards -> Administered Medications, Cocktails & Consumables (supports 0.5 Amp)
     treatmentCards.forEach { tc ->
       val completedSessions = tc.sessions.filter { it.status == TreatmentStatus.COMPLETED }
       if (completedSessions.isNotEmpty()) {
@@ -1462,6 +1467,8 @@ private fun PatientMedConsumableUsageCard(
           val sessDate = (sess.administeredAt?.take(10) ?: sess.scheduledDate).ifBlank { tc.prescribedDate }
           if (tc.isCocktail && tc.cocktailItems.isNotEmpty()) {
             tc.cocktailItems.forEach { cItem ->
+              val isHalf = cItem.dosage.contains("0.5") || cItem.dosage.contains("½") || cItem.dosage.contains("1/2")
+              val qtyStr = if (isHalf) "0.5" else cItem.quantity.toString()
               list.add(
                 PatientUsageEntry(
                   date = sessDate,
@@ -1469,13 +1476,16 @@ private fun PatientMedConsumableUsageCard(
                   categoryLabel = "${tc.routeDisplay} #${sess.sessionNumber}",
                   isConsumable = false,
                   detailText = listOfNotNull(cItem.dosage.takeIf { it.isNotBlank() }, "Cocktail").joinToString(" • "),
-                  qty = cItem.quantity,
+                  qtyDisplay = qtyStr,
+                  unitPrice = if (tc.isPatientSupplied || !sess.isClinicMed || sess.isPrepaid) 0.0 else cItem.unitPrice,
                   totalCost = if (tc.isPatientSupplied || !sess.isClinicMed || sess.isPrepaid) 0.0 else cItem.totalPrice,
                   isExternal = tc.isPatientSupplied || !sess.isClinicMed
                 )
               )
             }
           } else {
+            val isHalf = tc.dosage.contains("0.5") || tc.dosage.contains("½") || tc.dosage.contains("1/2")
+            val qtyStr = if (isHalf) "0.5" else "1"
             list.add(
               PatientUsageEntry(
                 date = sessDate,
@@ -1483,7 +1493,8 @@ private fun PatientMedConsumableUsageCard(
                 categoryLabel = "${tc.routeDisplay} #${sess.sessionNumber}",
                 isConsumable = false,
                 detailText = listOfNotNull(tc.dosage.takeIf { it.isNotBlank() }, sess.administeredBy.takeIf { it.isNotBlank() }?.let { "By $it" }).joinToString(" • "),
-                qty = 1,
+                qtyDisplay = qtyStr,
+                unitPrice = if (tc.isPatientSupplied || !sess.isClinicMed || sess.isPrepaid) 0.0 else sess.medicationFee,
                 totalCost = if (tc.isPatientSupplied || !sess.isClinicMed || sess.isPrepaid) 0.0 else sess.medicationFee,
                 isExternal = tc.isPatientSupplied || !sess.isClinicMed
               )
@@ -1497,14 +1508,14 @@ private fun PatientMedConsumableUsageCard(
                 categoryLabel = "Consumable",
                 isConsumable = true,
                 detailText = "${tc.routeDisplay} #${sess.sessionNumber} (${tc.medicationName})",
-                qty = cons.quantity,
+                qtyDisplay = cons.quantity.toString(),
+                unitPrice = cons.unitPrice,
                 totalCost = cons.totalPrice
               )
             )
           }
         }
       } else {
-        // Card exists with planned consumables / medication before session sign-off
         tc.consumables.forEach { cons ->
           list.add(
             PatientUsageEntry(
@@ -1513,7 +1524,8 @@ private fun PatientMedConsumableUsageCard(
               categoryLabel = "Consumable (Ordered)",
               isConsumable = true,
               detailText = "${tc.routeDisplay} • ${tc.medicationName}",
-              qty = cons.quantity,
+              qtyDisplay = cons.quantity.toString(),
+              unitPrice = cons.unitPrice,
               totalCost = cons.totalPrice
             )
           )
@@ -1534,6 +1546,13 @@ private fun PatientMedConsumableUsageCard(
 
   val totalMedCost = entries.filter { !it.isConsumable }.sumOf { it.totalCost }
   val totalConsCost = entries.filter { it.isConsumable }.sumOf { it.totalCost }
+  val totalDrAndDocFees = invoices.sumOf { it.consultationFee + it.serviceFee }
+  val totalProcCost = invoices.sumOf { inv -> inv.items.filter { it.isProcedure }.sumOf { it.totalPrice } }
+  val totalLabCost = labOrders.sumOf { it.totalAmount }
+  val totalInvoiceNet = invoices.sumOf { it.totalAmount }
+  val totalDiscountGiven = invoices.sumOf { it.discount }
+  val totalPaidAll = invoices.filter { it.isPaid }.sumOf { if (it.paidAmount > 0.0) minOf(it.paidAmount, it.totalAmount) else it.totalAmount }
+  val totalBalanceAll = invoices.sumOf { if (!it.isPaid) it.totalAmount else it.balanceDue }
 
   Surface(
     modifier = Modifier.fillMaxWidth(),
@@ -1555,13 +1574,13 @@ private fun PatientMedConsumableUsageCard(
           Spacer(modifier = Modifier.width(6.dp))
           Column {
             Text(
-              "ဆေးဝါးနှင့် အသုံးအဆောင် စာရင်း (${entries.size})",
+              "ငွေစာရင်းနှင့် ဆေး/ပစ္စည်း အသုံးစာရင်း (${entries.size} items • ${invoices.size} Inv)",
               fontWeight = FontWeight.Bold,
               fontSize = 12.sp,
               color = DarkGrayText
             )
             Text(
-              "Patient Medicines & Consumables Usage",
+              "Patient Billing Total, Medicines & Consumables Usage Details",
               fontSize = 9.sp,
               color = SlateMuted
             )
@@ -1578,7 +1597,7 @@ private fun PatientMedConsumableUsageCard(
       if (isExpanded) {
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Summary Totals Row
+        // Summary Totals Grid (Medicines + Consumables + Overall Billing)
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1603,16 +1622,66 @@ private fun PatientMedConsumableUsageCard(
               Text("${currencyFmt.format(totalConsCost.toInt())} Ks", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
             }
           }
+          Surface(
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(6.dp),
+            color = Color(0xFFFEF3C7)
+          ) {
+            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+              Text("ပေးချေပြီး စုစုပေါင်း", fontSize = 8.5.sp, color = Color(0xFF92400E))
+              Text("${currencyFmt.format(totalPaidAll.toInt())} Ks", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF92400E))
+            }
+          }
+        }
+
+        // Complete Breakdown Strip (Dr Fee / Procedures / Lab / Discount / Balance)
+        Surface(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 5.dp),
+          shape = RoundedCornerShape(6.dp),
+          color = Color(0xFFF8FAFC),
+          border = BorderStroke(0.6.dp, BorderGray.copy(alpha = 0.6f))
+        ) {
+          Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+              Text("Dr & Doc Fees: ${currencyFmt.format(totalDrAndDocFees.toInt())} Ks", fontSize = 9.sp, color = SlateDark)
+              Text("Procedures: ${currencyFmt.format(totalProcCost.toInt())} Ks", fontSize = 9.sp, color = SlateDark)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+              Text("Lab: ${currencyFmt.format(totalLabCost.toInt())} Ks", fontSize = 9.sp, color = SlateDark)
+              Text(
+                "Disc: -${currencyFmt.format(totalDiscountGiven.toInt())} Ks • Net: ${currencyFmt.format(totalInvoiceNet.toInt())} Ks",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MedicalGreenDark
+              )
+            }
+            if (totalBalanceAll > 0.5) {
+              Text(
+                "ကျန်ငွေ (Unpaid / Balance): ${currencyFmt.format(totalBalanceAll.toInt())} Ks",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFFDC2626)
+              )
+            }
+          }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Filter Chips
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Filter Chips (Horizontally scrollable for mobile)
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
           listOf(
             "ALL" to "အားလုံး (${entries.size})",
             "RX" to "ဆေးညွှန်း",
-            "TREATMENT" to "ထိုးဆေး/Consumables"
+            "TREATMENT" to "ထိုးဆေး/Consumables",
+            "INVOICES" to "Invoices (${invoices.size})"
           ).forEach { (key, label) ->
             val sel = selectedTab == key
             Surface(
@@ -1635,7 +1704,71 @@ private fun PatientMedConsumableUsageCard(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        if (filteredEntries.isEmpty()) {
+        if (selectedTab == "INVOICES") {
+          if (invoices.isEmpty()) {
+            Text(
+              "ဤလူနာအတွက် ဘေလ်မှတ်တမ်း မရှိသေးပါ",
+              fontSize = 10.5.sp,
+              color = SlateMuted,
+              modifier = Modifier.padding(vertical = 8.dp)
+            )
+          } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              invoices.forEach { inv ->
+                Surface(
+                  modifier = Modifier.fillMaxWidth(),
+                  shape = RoundedCornerShape(6.dp),
+                  color = Color(0xFFFAFAFA),
+                  border = BorderStroke(0.7.dp, BorderGray.copy(alpha = 0.7f))
+                ) {
+                  Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                      Text("${inv.invoiceNumber} • ${inv.createdAt.take(16)}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+                      Text(
+                        if (inv.isPaid) "Paid (${inv.paymentMethod.label})" else "Unpaid",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (inv.isPaid) MedicalGreenDark else Color(0xFFDC2626)
+                      )
+                    }
+                    if (inv.consultationFee > 0) {
+                      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("• Doctor Consultation Fee", fontSize = 9.5.sp, color = SlateDark)
+                        Text("${currencyFmt.format(inv.consultationFee.toInt())} Ks", fontSize = 9.5.sp, color = SlateDark)
+                      }
+                    }
+                    inv.items.forEach { item ->
+                      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("• ${item.name} (x${item.quantity})", fontSize = 9.5.sp, color = SlateDark, modifier = Modifier.weight(1f))
+                        Text("${currencyFmt.format(item.totalPrice.toInt())} Ks", fontSize = 9.5.sp, color = SlateDark)
+                      }
+                    }
+                    if (inv.serviceFee > 0) {
+                      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("• Documentation / Service Fee", fontSize = 9.5.sp, color = SlateDark)
+                        Text("${currencyFmt.format(inv.serviceFee.toInt())} Ks", fontSize = 9.5.sp, color = SlateDark)
+                      }
+                    }
+                    HorizontalDivider(color = BorderGray.copy(alpha = 0.5f), thickness = 0.5.dp)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                      Text(
+                        if (inv.discount > 0) "Discount: -${currencyFmt.format(inv.discount.toInt())} Ks" else "Total",
+                        fontSize = 9.5.sp,
+                        color = SlateMedium
+                      )
+                      Text(
+                        "Net: ${currencyFmt.format(inv.totalAmount.toInt())} Ks (Paid: ${currencyFmt.format(inv.paidAmount.toInt())} Ks)",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MedicalGreenDark
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+        } else if (filteredEntries.isEmpty()) {
           Text(
             "ဤလူနာအတွက် ဆေးဝါး/Consumables အသုံးစာရင်း မရှိသေးပါ",
             fontSize = 10.5.sp,
@@ -1684,11 +1817,17 @@ private fun PatientMedConsumableUsageCard(
                   }
                   Spacer(modifier = Modifier.width(6.dp))
                   Column(horizontalAlignment = Alignment.End) {
-                    Text("x${entry.qty}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+                    Text(
+                      if (!entry.isExternal && entry.unitPrice > 0) "${currencyFmt.format(entry.unitPrice.toInt())} x ${entry.qtyDisplay}"
+                      else "x${entry.qtyDisplay}",
+                      fontSize = 10.sp,
+                      fontWeight = FontWeight.SemiBold,
+                      color = SlateDark
+                    )
                     Text(
                       if (entry.isExternal) "External / FOC" else "${currencyFmt.format(entry.totalCost.toInt())} Ks",
-                      fontSize = 9.5.sp,
-                      fontWeight = FontWeight.SemiBold,
+                      fontSize = 10.sp,
+                      fontWeight = FontWeight.Bold,
                       color = if (entry.isExternal) SlateMuted else MedicalGreenDark
                     )
                   }

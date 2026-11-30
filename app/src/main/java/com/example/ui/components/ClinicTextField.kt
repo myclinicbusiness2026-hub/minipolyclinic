@@ -120,21 +120,56 @@ fun ClinicOutlinedTextField(
   val textFieldState = rememberTextFieldState(initialText = value)
   val latestOnValueChange by rememberUpdatedState(onValueChange)
   var lastSyncedText by remember { mutableStateOf(value) }
+  // Track recently emitted strings from this field so stale 1-frame-late parent recompositions
+  // during fast Myanmar IME composition/deletion NEVER overwrite TextFieldState or jump cursor.
+  val recentEmittedTexts = remember { ArrayDeque<String>() }
+  var lastLocalEditMs by remember { mutableLongStateOf(0L) }
 
   LaunchedEffect(textFieldState) {
     snapshotFlow { textFieldState.text.toString() }
       .collect { currentText ->
         if (currentText != lastSyncedText) {
           lastSyncedText = currentText
+          lastLocalEditMs = System.currentTimeMillis()
+          recentEmittedTexts.addLast(currentText)
+          while (recentEmittedTexts.size > 24) {
+            recentEmittedTexts.removeFirst()
+          }
           latestOnValueChange(currentText)
         }
       }
   }
 
   LaunchedEffect(value) {
-    if (value != lastSyncedText && value != textFieldState.text.toString()) {
+    val currentBuffer = textFieldState.text.toString()
+    if (value == currentBuffer) {
       lastSyncedText = value
-      textFieldState.setTextAndPlaceCursorAtEnd(value)
+      return@LaunchedEffect
+    }
+    // Ignore stale parent echo of an earlier local edit while IME is ahead
+    val echoIndex = recentEmittedTexts.lastIndexOf(value)
+    if (echoIndex >= 0 && value.isNotEmpty()) {
+      repeat(echoIndex + 1) {
+        if (recentEmittedTexts.isNotEmpty()) recentEmittedTexts.removeFirst()
+      }
+      return@LaunchedEffect
+    }
+    // Wait briefly if focused and user typed within last 350ms (unless external clear to "")
+    if (isFocused && value.isNotEmpty() && (System.currentTimeMillis() - lastLocalEditMs) < 350L) {
+      return@LaunchedEffect
+    }
+    recentEmittedTexts.clear()
+    lastSyncedText = value
+    if (value.isEmpty()) {
+      textFieldState.setTextAndPlaceCursorAtEnd("")
+    } else {
+      val prevSel = textFieldState.selection
+      textFieldState.edit {
+        replace(0, length, value)
+        val targetStart = prevSel.start.coerceIn(0, length)
+        val targetEnd = prevSel.end.coerceIn(0, length)
+        selection = TextRange(targetStart, targetEnd)
+      }
     }
   }
 

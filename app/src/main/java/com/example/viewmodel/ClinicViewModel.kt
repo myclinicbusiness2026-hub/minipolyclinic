@@ -856,8 +856,14 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
 
   fun addPatient(patient: Patient) {
     ClinicDataPersistence.removeDeletedPatientId(getApplication(), patient.id)
-    val currentList = _patients.value
-    val updated = currentList + patient
+    val clearedList = clearArrivedFollowUpInList(
+      list = _patients.value,
+      exceptId = patient.id,
+      hn = patient.hn,
+      name = patient.name,
+      phone = patient.phone
+    )
+    val updated = clearedList + patient
     _patients.value = updated
     _selectedPatientId.value = patient.id
     ClinicDataPersistence.savePatients(getApplication(), updated)
@@ -873,6 +879,30 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       syncManager.syncWithAllPeers()
     }
     autoSyncToSupabaseIfEnabled()
+  }
+
+  private fun clearArrivedFollowUpInList(
+    list: List<Patient>,
+    exceptId: String,
+    hn: String,
+    name: String,
+    phone: String
+  ): List<Patient> {
+    val cleanHn = hn.trim()
+    val cleanName = name.trim()
+    val cleanPhone = phone.trim()
+    return list.map { p ->
+      if (p.id == exceptId || p.followUpDueDate.isNullOrBlank()) {
+        p
+      } else {
+        val hnMatch = cleanHn.isNotBlank() && !cleanHn.equals("WALK-IN", ignoreCase = true) && p.hn.equals(cleanHn, ignoreCase = true)
+        val phoneNameMatch = cleanPhone.isNotBlank() && cleanName.isNotBlank() &&
+          p.phone.trim() == cleanPhone && p.name.equals(cleanName, ignoreCase = true)
+        if (hnMatch || phoneNameMatch) {
+          p.copy(followUpDueDate = null, isReminderSent = true)
+        } else p
+      }
+    }
   }
 
   fun registerPatient(
@@ -1320,13 +1350,19 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       followUpReason = followUpReason
     )
     addPatient(patient)
-    if (orig != null && !orig.followUpDueDate.isNullOrBlank()) {
-      val clearedList = _patients.value.map { p ->
-        if (p.id == orig.id) p.copy(followUpDueDate = null, isReminderSent = false) else p
-      }
+    // Also clear any pending follow-up alert across all prior rows for this HN/Patient & sync peers
+    val clearedList = clearArrivedFollowUpInList(
+      list = _patients.value,
+      exceptId = patient.id,
+      hn = patient.hn,
+      name = patient.name,
+      phone = patient.phone
+    )
+    if (clearedList != _patients.value) {
       _patients.value = clearedList
       viewModelScope.launch(Dispatchers.IO) {
         ClinicDataPersistence.savePatients(getApplication(), clearedList)
+        syncManager.syncWithAllPeers()
       }
     }
   }
@@ -1484,12 +1520,33 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     val trimmed = rawNextDue?.trim().orEmpty()
     if (trimmed.isBlank()) return null
     if (trimmed.contains("Completed", ignoreCase = true) || trimmed.contains("အကြိမ်ပြည့်ပြီး")) return null
-    return Regex("""\b(\d{4}-\d{2}-\d{2})\b""").find(trimmed)?.groupValues?.getOrNull(1)
+    val normalized = trimmed
+      .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
+      .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
+    // 1. Direct yyyy-MM-dd
+    Regex("""\b(\d{4}-\d{2}-\d{2})\b""").find(normalized)?.groupValues?.getOrNull(1)?.let { return it }
+    // 2. BurmeseDateUtils dd/MM/yyyy -> yyyy-MM-dd
+    val dmy = Regex("""\b(\d{1,2})/(\d{1,2})/(\d{4})\b""").find(normalized)
+    if (dmy != null) {
+      val d = dmy.groupValues[1].toIntOrNull()?.coerceIn(1, 31) ?: return null
+      val m = dmy.groupValues[2].toIntOrNull()?.coerceIn(1, 12) ?: return null
+      val y = dmy.groupValues[3].toIntOrNull() ?: return null
+      return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
+    }
+    return null
   }
 
   private fun backfillVaccineFollowUps() {
     val ctx = getApplication<Application>()
-    val vaccinesByPatient = _vaccines.value.groupBy { it.patientId }
+    val vaccinesByPatientId = _vaccines.value.groupBy { it.patientId }
+    val patientHnById = _patients.value.associate { it.id to it.hn }
+    val vaccinesByHn = _vaccines.value
+      .mapNotNull { v ->
+        val hn = patientHnById[v.patientId]?.trim()?.lowercase(Locale.US)
+        if (!hn.isNullOrBlank()) hn to v else null
+      }
+      .groupBy({ it.first }, { it.second })
+
     var modified = false
 
     val updatedPatients = _patients.value.map { p ->
@@ -1502,17 +1559,18 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         if (cleaned != null) {
           p.copy(followUpDueDate = cleaned)
         } else {
-          val isVacReason = p.followUpReason.contains("ကာကွယ်ဆေး") || p.followUpReason.contains("Vaccine", ignoreCase = true)
           p.copy(
-            followUpDueDate = if (isVacReason) null else null,
+            followUpDueDate = null,
             isReminderSent = true
           )
         }
       } else if (p.followUpDueDate.isNullOrBlank()) {
-        val latestPendingVac = vaccinesByPatient[p.id]
-          ?.mapNotNull { vac -> extractVaccineDueIsoDate(vac.nextDueDate)?.let { iso -> vac to iso } }
-          ?.maxByOrNull { it.second }
-        if (latestPendingVac != null) {
+        val pHn = p.hn.trim().lowercase(Locale.US)
+        val combinedVacs = (vaccinesByPatientId[p.id].orEmpty() + vaccinesByHn[pHn].orEmpty()).distinctBy { it.id }
+        val latestPendingVac = combinedVacs
+          .mapNotNull { vac -> extractVaccineDueIsoDate(vac.nextDueDate)?.let { iso -> vac to iso } }
+          .maxByOrNull { it.second }
+        if (latestPendingVac != null && (p.registrationDate.isBlank() || latestPendingVac.second > p.registrationDate)) {
           val (vac, iso) = latestPendingVac
           modified = true
           p.copy(
@@ -1533,16 +1591,30 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
   private fun syncPatientFollowUpForVaccine(record: VaccineRecord) {
     val ctx = getApplication<Application>()
     val nextDue = extractVaccineDueIsoDate(record.nextDueDate)
+    val sourcePatient = _patients.value.find { it.id == record.patientId }
+    val targetHn = sourcePatient?.hn?.trim().orEmpty()
+    // Target latest row if multiple rows share HN (or exact ID if unique)
+    val matchingIds = _patients.value.filter { p ->
+      p.id == record.patientId || (targetHn.isNotBlank() && !targetHn.equals("WALK-IN", true) && p.hn.equals(targetHn, true))
+    }
+    val preferredTargetId = matchingIds.maxByOrNull { it.registrationDate }?.id ?: record.patientId
+
     val updatedPatients = _patients.value.map { p ->
-      if (p.id == record.patientId) {
+      val isMatching = p.id == record.patientId || (targetHn.isNotBlank() && !targetHn.equals("WALK-IN", true) && p.hn.equals(targetHn, true))
+      if (isMatching) {
         if (nextDue != null) {
-          p.copy(
-            followUpDueDate = nextDue,
-            followUpReason = "ကာကွယ်ဆေး (${record.vaccineName} - ${record.doseNumber} အပြီး နောက်အကြိမ်)",
-            isReminderSent = false
-          )
+          if (p.id == preferredTargetId) {
+            p.copy(
+              followUpDueDate = nextDue,
+              followUpReason = "ကာကွယ်ဆေး (${record.vaccineName} - ${record.doseNumber} အပြီး နောက်အကြိမ်)",
+              isReminderSent = false
+            )
+          } else {
+            // Avoid duplicate alerts for old visit rows of same HN
+            val isVacOld = p.followUpReason.contains("ကာကွယ်ဆေး") || p.followUpReason.contains("Vaccine", ignoreCase = true)
+            if (isVacOld) p.copy(followUpDueDate = null, isReminderSent = true) else p
+          }
         } else {
-          // Dose series completed -> clear pending vaccine follow-up
           val isVaccineFollowUp = p.followUpReason.contains("ကာကွယ်ဆေး") || p.followUpReason.contains("Vaccine", ignoreCase = true)
           p.copy(
             followUpDueDate = if (isVaccineFollowUp) null else p.followUpDueDate,
@@ -2271,18 +2343,6 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     if (inv != null) {
       updatePatientStatus(inv.patientId, QueueStatus.COMPLETED)
       deductInventoryForInvoice(inv)
-      val operator = _currentUser.value?.fullName?.ifBlank { null } ?: _currentUser.value?.username ?: "Cashier"
-      val role = _currentUser.value?.role?.name ?: "Cashier"
-      logAudit(
-        operatorName = operator,
-        operatorRole = role,
-        module = AuditModule.BILLING.displayName,
-        actionType = AuditActionType.INVOICE_EDIT.displayName,
-        targetName = "${inv.invoiceNumber} (${inv.patientName})",
-        costAmount = inv.totalAmount,
-        details = "ငွေရှင်းပြီးစီးမှု (${inv.paymentMethod.label}, Paid: ${inv.paidAmount.toInt()} Ks, Discount: ${inv.discount.toInt()} Ks)",
-        reason = "Cashier ငွေကောက်ခံပြီးစီးခြင်း"
-      )
       com.example.service.notification.ClinicNotificationHelper.showInvoiceNotification(
         context = getApplication(),
         title = "ငွေရှင်းပြီးစီးပါပြီ: ${inv.invoiceNumber}",
@@ -2423,19 +2483,24 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         1
       }
 
-      // Check if fractional dose (e.g. 1/2 amp, 0.5 amp)
-      val doseFraction = when {
-        card.dosage.contains("1/2") || card.dosage.contains("½") || card.dosage.contains("0.5") -> 0.5
-        else -> 1.0
+      // Check if fractional or multi-amp dose (e.g. 0.5 Amp, ½ Amp, 1/2 amp, 1.5 Amps, 2 Amps)
+      fun extractAmpuleMultiplier(doseText: String): Double {
+        val d = doseText.trim().lowercase(Locale.US)
+        if (d.contains("1/2") || d.contains("½")) return 0.5
+        val explicitMatch = Regex("""(\d+(?:\.\d+)?)\s*(?:amp|amps|vial|vials|bottle|bottles)\b""").find(d)
+        if (explicitMatch != null) {
+          return explicitMatch.groupValues[1].toDoubleOrNull()?.coerceAtLeast(0.1) ?: 1.0
+        }
+        if (Regex("""\b0\.5\b""").containsMatchIn(d)) return 0.5
+        return 1.0
       }
+
+      val doseFraction = extractAmpuleMultiplier(card.dosage)
 
       if (card.isCocktail && card.cocktailItems.isNotEmpty()) {
         for (cItem in card.cocktailItems) {
           val med = findMatchingMedicine(cItem.medicineId, cItem.name, medMap)
-          val cDoseFraction = when {
-            cItem.dosage.contains("1/2") || cItem.dosage.contains("½") || cItem.dosage.contains("0.5") -> 0.5
-            else -> 1.0
-          }
+          val cDoseFraction = extractAmpuleMultiplier(cItem.dosage)
           val qty = (if (cItem.quantity > 0) cItem.quantity.toDouble() else 1.0) * billedDoses * cDoseFraction
           if (med != null && qty > 0.0) {
             deductMed(med, qty)
@@ -2568,18 +2633,6 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     if (inv != null) {
       updatePatientStatus(inv.patientId, QueueStatus.COMPLETED)
       deductInventoryForInvoice(inv)
-      val operator = _currentUser.value?.fullName?.ifBlank { null } ?: _currentUser.value?.username ?: "Cashier"
-      val role = _currentUser.value?.role?.name ?: "Cashier"
-      logAudit(
-        operatorName = operator,
-        operatorRole = role,
-        module = AuditModule.BILLING.displayName,
-        actionType = AuditActionType.INVOICE_EDIT.displayName,
-        targetName = "${inv.invoiceNumber} (${inv.patientName})",
-        costAmount = inv.totalAmount,
-        details = "ငွေရှင်းပြီးစီးမှု (${inv.paymentMethod.label}, Paid: ${inv.paidAmount.toInt()} Ks, Discount: ${inv.discount.toInt()} Ks)",
-        reason = "Cashier ငွေကောက်ခံပြီးစီးခြင်း"
-      )
       com.example.service.notification.ClinicNotificationHelper.showInvoiceNotification(
         context = getApplication(),
         title = "ငွေရှင်းပြီးစီးပါပြီ: ${inv.invoiceNumber}",

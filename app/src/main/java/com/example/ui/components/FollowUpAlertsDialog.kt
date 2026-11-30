@@ -8,9 +8,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -21,17 +23,99 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.model.Patient
+import com.example.model.VaccineRecord
 import com.example.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+internal fun parseFollowUpDueIso(raw: String?): String? {
+  val trimmed = raw?.trim().orEmpty()
+  if (trimmed.isBlank() || trimmed.contains("Completed", ignoreCase = true) || trimmed.contains("အကြိမ်ပြည့်ပြီး")) return null
+  val norm = trimmed
+    .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
+    .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
+  Regex("""\b(\d{4}-\d{2}-\d{2})\b""").find(norm)?.groupValues?.getOrNull(1)?.let { return it }
+  val dmy = Regex("""\b(\d{1,2})/(\d{1,2})/(\d{4})\b""").find(norm) ?: return null
+  val d = dmy.groupValues[1].toIntOrNull()?.coerceIn(1, 31) ?: return null
+  val m = dmy.groupValues[2].toIntOrNull()?.coerceIn(1, 12) ?: return null
+  val y = dmy.groupValues[3].toIntOrNull() ?: return null
+  return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
+}
+
+/**
+ * Merges Patient follow-up due dates and VaccineRecord pending schedules,
+ * while automatically excluding patients who already arrived/registered on or after due date.
+ */
+fun buildActiveFollowUpPatientsList(
+  patients: List<Patient>,
+  vaccines: List<VaccineRecord>,
+  todayStr: String
+): List<Patient> {
+  // Identify latest registration date per HN / name+phone so arrived follow-ups auto-hide
+  val arrivedTodayHns = patients
+    .filter { it.registrationDate >= todayStr && it.followUpDueDate.isNullOrBlank() && it.hn.isNotBlank() && !it.hn.equals("WALK-IN", true) }
+    .map { it.hn.trim().lowercase(Locale.US) }
+    .toSet()
+
+  fun hasAlreadyArrived(p: Patient, dueIso: String): Boolean {
+    val hnKey = p.hn.trim().lowercase(Locale.US)
+    // Another visit row registered on/after the due date (and not the scheduling row itself unless dueIso <= todayStr and a newer row arrived)
+    val newerVisitExists = patients.any { other ->
+      if (other.id == p.id) return@any false
+      val samePatient = (hnKey.isNotBlank() && hnKey != "walk-in" && other.hn.trim().lowercase(Locale.US) == hnKey) ||
+        (p.phone.isNotBlank() && other.phone.trim() == p.phone.trim() && other.name.equals(p.name, true))
+      samePatient && other.registrationDate >= dueIso && other.registrationDate >= p.registrationDate
+    }
+    if (newerVisitExists) return true
+    if (dueIso <= todayStr && hnKey.isNotBlank() && hnKey in arrivedTodayHns && p.registrationDate != todayStr) return true
+    return false
+  }
+
+  val baseList = patients.mapNotNull { p ->
+    val isoDue = parseFollowUpDueIso(p.followUpDueDate) ?: return@mapNotNull null
+    if (hasAlreadyArrived(p, isoDue)) return@mapNotNull null
+    if (p.followUpDueDate != isoDue) p.copy(followUpDueDate = isoDue) else p
+  }.toMutableList()
+
+  // Also ensure any pending VaccineRecord not yet reflected on a Patient row appears in alerts
+  val coveredPatientIds = baseList.map { it.id }.toMutableSet()
+  val coveredHns = baseList.mapNotNull { it.hn.trim().lowercase(Locale.US).takeIf { h -> h.isNotBlank() && h != "walk-in" } }.toMutableSet()
+
+  vaccines.forEach { vac ->
+    val vacDueIso = parseFollowUpDueIso(vac.nextDueDate) ?: return@forEach
+    val linkedPatient = patients.find { it.id == vac.patientId }
+      ?: patients.filter { it.name.equals(vac.patientName, ignoreCase = true) }.maxByOrNull { it.registrationDate }
+      ?: return@forEach
+    val linkedHn = linkedPatient.hn.trim().lowercase(Locale.US)
+    val alreadyListed = linkedPatient.id in coveredPatientIds || (linkedHn.isNotBlank() && linkedHn != "walk-in" && linkedHn in coveredHns)
+    if (!alreadyListed && !hasAlreadyArrived(linkedPatient, vacDueIso)) {
+      val vacGivenIso = parseFollowUpDueIso(vac.dateAdministered) ?: linkedPatient.registrationDate
+      if (vacDueIso > vacGivenIso || vacDueIso <= todayStr) {
+        coveredPatientIds.add(linkedPatient.id)
+        if (linkedHn.isNotBlank() && linkedHn != "walk-in") coveredHns.add(linkedHn)
+        baseList.add(
+          linkedPatient.copy(
+            followUpDueDate = vacDueIso,
+            followUpReason = "💉 ကာကွယ်ဆေး (${vac.vaccineName} - ${vac.doseNumber} အပြီး နောက်အကြိမ်)",
+            isReminderSent = false
+          )
+        )
+      }
+    }
+  }
+
+  return baseList.sortedBy { it.followUpDueDate }
+}
 
 /**
  * Follow-up Phone Reminder & Patient Alert Dialog.
@@ -39,20 +123,22 @@ import java.util.Locale
  * follow-up dates, initiate direct phone calls, send automated SMS reminders,
  * and track notification status.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FollowUpAlertsDialog(
   patients: List<Patient>,
+  vaccines: List<VaccineRecord> = emptyList(),
   onDismiss: () -> Unit,
   onMarkReminded: (patientId: String) -> Unit,
   onQueuePatient: (patient: Patient) -> Unit
 ) {
   val context = LocalContext.current
+  val isMobile = LocalConfiguration.current.screenWidthDp < 600
   val todayStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
 
-  // Patients with follow-up due dates
-  val followUpPatients = remember(patients) {
-    patients.filter { !it.followUpDueDate.isNullOrBlank() }
-      .sortedBy { it.followUpDueDate }
+  // Patients with follow-up due dates + synced Vaccination schedules (excluding arrived patients)
+  val followUpPatients = remember(patients, vaccines, todayStr) {
+    buildActiveFollowUpPatientsList(patients, vaccines, todayStr)
   }
 
   val activeFollowUps = remember(followUpPatients) {
@@ -81,20 +167,23 @@ fun FollowUpAlertsDialog(
     }
   }
 
-  Dialog(onDismissRequest = onDismiss) {
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false)
+  ) {
     Card(
       modifier = Modifier
-        .fillMaxWidth()
-        .widthIn(max = 620.dp)
-        .fillMaxHeight(0.88f)
-        .padding(vertical = 12.dp),
+        .fillMaxWidth(if (isMobile) 0.96f else 0.88f)
+        .widthIn(max = 680.dp)
+        .fillMaxHeight(if (isMobile) 0.92f else 0.88f)
+        .padding(vertical = if (isMobile) 6.dp else 12.dp),
       shape = RoundedCornerShape(12.dp),
       colors = CardDefaults.cardColors(containerColor = PureWhite)
     ) {
       Column(
         modifier = Modifier
           .fillMaxSize()
-          .padding(16.dp)
+          .padding(if (isMobile) 12.dp else 16.dp)
       ) {
         // Header
         Row(
@@ -179,10 +268,12 @@ fun FollowUpAlertsDialog(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Filter Chips
+        // Filter Chips (horizontally scrollable for mobile consistency)
         Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(4.dp)
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
           val filterOptions = listOf("Due Today / Overdue", "Upcoming", "All Active", "Reminded")
           filterOptions.forEach { filter ->
@@ -190,9 +281,9 @@ fun FollowUpAlertsDialog(
               selected = selectedFilter == filter,
               onClick = { selectedFilter = filter },
               label = {
-                Text(filter, fontSize = 10.5.sp)
+                Text(filter, fontSize = if (isMobile) 10.sp else 10.5.sp, maxLines = 1)
               },
-              modifier = Modifier.height(28.dp),
+              modifier = Modifier.height(30.dp),
               shape = RoundedCornerShape(6.dp)
             )
           }
@@ -271,6 +362,7 @@ fun FollowUpAlertsDialog(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FollowUpReminderCard(
   patient: Patient,
@@ -280,6 +372,7 @@ fun FollowUpReminderCard(
   onMarkReminded: () -> Unit,
   onQueue: () -> Unit
 ) {
+  val isMobile = LocalConfiguration.current.screenWidthDp < 600
   val dueDate = patient.followUpDueDate ?: ""
   val isOverdue = dueDate < todayStr
   val isDueToday = dueDate == todayStr
@@ -291,7 +384,37 @@ fun FollowUpReminderCard(
     border = BorderStroke(1.dp, if (isDueToday) Color(0xFFFF9800) else if (isOverdue) Color(0xFFEF5350) else BorderGrey)
   ) {
     Column(modifier = Modifier.padding(10.dp)) {
-      // Row 1: Patient Name, HN & Due Badge
+      val dueBadge: @Composable () -> Unit = {
+        Surface(
+          shape = RoundedCornerShape(4.dp),
+          color = when {
+            patient.isReminderSent -> Color(0xFFE8F5E9)
+            isDueToday -> Color(0xFFFFF3E0)
+            isOverdue -> Color(0xFFFFEBEE)
+            else -> Color(0xFFEDE7F6)
+          }
+        ) {
+          Text(
+            text = when {
+              patient.isReminderSent -> "Contacted / Reminded"
+              isDueToday -> "Due Today ($dueDate)"
+              isOverdue -> "Overdue ($dueDate)"
+              else -> "Due: $dueDate"
+            },
+            fontWeight = FontWeight.Bold,
+            fontSize = 9.5.sp,
+            color = when {
+              patient.isReminderSent -> MedicalGreenDark
+              isDueToday -> Color(0xFFE65100)
+              isOverdue -> Color(0xFFC62828)
+              else -> Color(0xFF5E35B1)
+            },
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
+          )
+        }
+      }
+
+      // Row 1: Patient Name, HN & Due Badge (Stacks cleanly on narrow mobile)
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -325,41 +448,22 @@ fun FollowUpReminderCard(
             Text(
               "${patient.hn} • ${patient.age}y • ${patient.gender.name} • ${patient.phone}",
               fontSize = 10.sp,
-              color = SlateMuted
+              color = SlateMuted,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
             )
           }
         }
 
-        Spacer(modifier = Modifier.width(6.dp))
-
-        // Due badge
-        Surface(
-          shape = RoundedCornerShape(4.dp),
-          color = when {
-            patient.isReminderSent -> Color(0xFFE8F5E9)
-            isDueToday -> Color(0xFFFFF3E0)
-            isOverdue -> Color(0xFFFFEBEE)
-            else -> Color(0xFFEDE7F6)
-          }
-        ) {
-          Text(
-            text = when {
-              patient.isReminderSent -> "Contacted / Reminded"
-              isDueToday -> "Due Today ($dueDate)"
-              isOverdue -> "Overdue ($dueDate)"
-              else -> "Due: $dueDate"
-            },
-            fontWeight = FontWeight.Bold,
-            fontSize = 9.5.sp,
-            color = when {
-              patient.isReminderSent -> MedicalGreenDark
-              isDueToday -> Color(0xFFE65100)
-              isOverdue -> Color(0xFFC62828)
-              else -> Color(0xFF5E35B1)
-            },
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
-          )
+        if (!isMobile) {
+          Spacer(modifier = Modifier.width(6.dp))
+          dueBadge()
         }
+      }
+
+      if (isMobile) {
+        Spacer(modifier = Modifier.height(4.dp))
+        dueBadge()
       }
 
       Spacer(modifier = Modifier.height(4.dp))
@@ -389,7 +493,7 @@ fun FollowUpReminderCard(
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             color = Color(0xFF4A148C),
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
           )
         }
@@ -397,64 +501,118 @@ fun FollowUpReminderCard(
 
       Spacer(modifier = Modifier.height(6.dp))
 
-      // Action Buttons: Call, SMS, Mark Contacted, Queue
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-          // Direct Phone Call
-          Button(
-            onClick = onCall,
-            colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
-            shape = RoundedCornerShape(4.dp),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-            modifier = Modifier.height(28.dp)
+      // Action Buttons: Responsive FlowRow on mobile, clean Row on tablet
+      if (isMobile) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
           ) {
-            Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(12.dp))
-            Spacer(modifier = Modifier.width(3.dp))
-            Text("Call", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-          }
-
-          // SMS Reminder
-          OutlinedButton(
-            onClick = onSms,
-            shape = RoundedCornerShape(4.dp),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-            modifier = Modifier.height(28.dp)
-          ) {
-            Icon(Icons.Default.Chat, contentDescription = null, tint = SlateDark, modifier = Modifier.size(12.dp))
-            Spacer(modifier = Modifier.width(3.dp))
-            Text("SMS", fontSize = 10.sp, color = SlateDark)
-          }
-
-          // Mark Reminded Check
-          if (!patient.isReminderSent) {
-            OutlinedButton(
-              onClick = onMarkReminded,
+            Button(
+              onClick = onCall,
+              colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
               shape = RoundedCornerShape(4.dp),
-              contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-              modifier = Modifier.height(28.dp)
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+              modifier = Modifier.height(30.dp)
             ) {
-              Icon(Icons.Default.Check, contentDescription = null, tint = MedicalGreenDark, modifier = Modifier.size(12.dp))
-              Spacer(modifier = Modifier.width(2.dp))
-              Text("Reminded", fontSize = 9.5.sp, color = MedicalGreenDark)
+              Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(12.dp))
+              Spacer(modifier = Modifier.width(3.dp))
+              Text("Call", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+
+            OutlinedButton(
+              onClick = onSms,
+              shape = RoundedCornerShape(4.dp),
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+              modifier = Modifier.height(30.dp)
+            ) {
+              Icon(Icons.Default.Chat, contentDescription = null, tint = SlateDark, modifier = Modifier.size(12.dp))
+              Spacer(modifier = Modifier.width(3.dp))
+              Text("SMS", fontSize = 10.sp, color = SlateDark)
+            }
+
+            if (!patient.isReminderSent) {
+              OutlinedButton(
+                onClick = onMarkReminded,
+                shape = RoundedCornerShape(4.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                modifier = Modifier.height(30.dp)
+              ) {
+                Icon(Icons.Default.Check, contentDescription = null, tint = MedicalGreenDark, modifier = Modifier.size(12.dp))
+                Spacer(modifier = Modifier.width(2.dp))
+                Text("Reminded", fontSize = 9.5.sp, color = MedicalGreenDark)
+              }
             }
           }
-        }
 
-        // Add to Queue
-        Button(
-          onClick = onQueue,
-          colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5E35B1)),
-          shape = RoundedCornerShape(4.dp),
-          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-          modifier = Modifier.height(28.dp)
+          Button(
+            onClick = onQueue,
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5E35B1)),
+            shape = RoundedCornerShape(4.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth().height(32.dp)
+          ) {
+            Icon(Icons.Default.Queue, contentDescription = null, modifier = Modifier.size(13.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Queue Today", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+          }
+        }
+      } else {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
         ) {
-          Icon(Icons.Default.Queue, contentDescription = null, modifier = Modifier.size(12.dp))
-          Spacer(modifier = Modifier.width(3.dp))
-          Text("Queue Today", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+          Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Button(
+              onClick = onCall,
+              colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
+              shape = RoundedCornerShape(4.dp),
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+              modifier = Modifier.height(28.dp)
+            ) {
+              Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(12.dp))
+              Spacer(modifier = Modifier.width(3.dp))
+              Text("Call", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+
+            OutlinedButton(
+              onClick = onSms,
+              shape = RoundedCornerShape(4.dp),
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+              modifier = Modifier.height(28.dp)
+            ) {
+              Icon(Icons.Default.Chat, contentDescription = null, tint = SlateDark, modifier = Modifier.size(12.dp))
+              Spacer(modifier = Modifier.width(3.dp))
+              Text("SMS", fontSize = 10.sp, color = SlateDark)
+            }
+
+            if (!patient.isReminderSent) {
+              OutlinedButton(
+                onClick = onMarkReminded,
+                shape = RoundedCornerShape(4.dp),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                modifier = Modifier.height(28.dp)
+              ) {
+                Icon(Icons.Default.Check, contentDescription = null, tint = MedicalGreenDark, modifier = Modifier.size(12.dp))
+                Spacer(modifier = Modifier.width(2.dp))
+                Text("Reminded", fontSize = 9.5.sp, color = MedicalGreenDark)
+              }
+            }
+          }
+
+          Button(
+            onClick = onQueue,
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5E35B1)),
+            shape = RoundedCornerShape(4.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.height(28.dp)
+          ) {
+            Icon(Icons.Default.Queue, contentDescription = null, modifier = Modifier.size(12.dp))
+            Spacer(modifier = Modifier.width(3.dp))
+            Text("Queue Today", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+          }
         }
       }
     }

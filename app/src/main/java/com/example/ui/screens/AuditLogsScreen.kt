@@ -70,9 +70,13 @@ fun AuditLogsScreen(
     calendar.timeInMillis
   }
 
-  // Filtered Logs
+  // Filtered Logs (Exclude routine Cashier payment checkouts; show only edits, returns, stock changes & deletions)
   val filteredLogs = remember(auditLogs, searchQuery, selectedModuleFilter, selectedDateFilter) {
     auditLogs.filter { log ->
+      val isRoutineInvoicePayment = log.module == AuditModule.BILLING.displayName &&
+        (log.reason.contains("ငွေကောက်ခံပြီးစီး") || log.details.startsWith("ငွေရှင်းပြီးစီးမှု"))
+      if (isRoutineInvoicePayment) return@filter false
+
       // Module filter
       val matchesModule = when (selectedModuleFilter) {
         "ALL" -> true
@@ -257,7 +261,7 @@ fun AuditLogsScreen(
             "ALL" to "အားလုံး (All)",
             "WASTAGE" to "ဆေးဝါးအသုံး/အလေအလွင့် (Wastage)",
             "INVENTORY" to "စတော့ (Inventory)",
-            "BILLING" to "ပြေစာ/ငွေစာရင်း (Billing)",
+            "BILLING" to "ပြေစာပြင်ဆင်မှု (Invoice Edits)",
             "PATIENT" to "လူနာမှတ်တမ်း (Patient)"
           )
 

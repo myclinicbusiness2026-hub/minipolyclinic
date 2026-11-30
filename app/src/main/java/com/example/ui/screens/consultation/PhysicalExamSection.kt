@@ -1157,11 +1157,14 @@ fun PhysicalExamSection(
         }
       }
 
-    // Documented Findings Summary Card
+    // Documented Findings Summary Card (compact by default so card never bloats)
     if (pinFindings.isNotEmpty() || typedNotes.isNotBlank()) {
+      var expandSummaryText by remember { mutableStateOf(false) }
       Spacer(modifier = Modifier.height(8.dp))
       Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .clickable { expandSummaryText = !expandSummaryText },
         shape = RoundedCornerShape(8.dp),
         color = Color(0xFFF1F8E9),
         border = BorderStroke(1.dp, Color(0xFFC8E6C9))
@@ -1178,12 +1181,20 @@ fun PhysicalExamSection(
               fontWeight = FontWeight.Bold,
               color = MedicalGreenDark
             )
-            TextButton(
-              onClick = { syncExamFindings() },
-              contentPadding = PaddingValues(horizontal = 4.dp, vertical = 1.dp),
-              modifier = Modifier.height(22.dp)
-            ) {
-              Text("Sync Record ✓", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text(
+                if (expandSummaryText) "Collapse ▴" else "Expand ▾",
+                fontSize = 8.5.sp,
+                color = SlateMedium,
+                modifier = Modifier.padding(end = 6.dp)
+              )
+              TextButton(
+                onClick = { syncExamFindings() },
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 1.dp),
+                modifier = Modifier.height(22.dp)
+              ) {
+                Text("Sync Record ✓", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
+              }
             }
           }
           Spacer(modifier = Modifier.height(4.dp))
@@ -1191,7 +1202,9 @@ fun PhysicalExamSection(
             typedNotes.ifBlank { "Exam documented and synchronized." },
             fontSize = 9.5.sp,
             color = DarkGrayText,
-            lineHeight = 13.sp
+            lineHeight = 13.sp,
+            maxLines = if (expandSummaryText) Int.MAX_VALUE else 3,
+            overflow = TextOverflow.Ellipsis
           )
         }
       }

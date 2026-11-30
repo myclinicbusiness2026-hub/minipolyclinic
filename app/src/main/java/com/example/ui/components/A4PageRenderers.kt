@@ -920,7 +920,9 @@ fun A4PageTwoContinuationHeader(
     verticalAlignment = Alignment.CenterVertically
   ) {
     Text(
-      text = printSettings.clinicNameEn.ifBlank { "Shwe Khit General Medicine Clinic" },
+      text = printSettings.clinicNameEn
+        .replace("General Clinic", "General Medicine Clinic")
+        .ifBlank { "Shwe Khit General Medicine Clinic" },
       fontWeight = FontWeight.Bold,
       fontSize = 11.sp,
       color = primaryColor

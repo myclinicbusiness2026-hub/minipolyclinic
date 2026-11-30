@@ -331,6 +331,17 @@ fun AddTreatmentOrderModal(
   }
   var searchQuery by remember { mutableStateOf("") }
   var splitVialMode by remember { mutableStateOf(false) }
+  var singleDrugQty by remember(initialCard) {
+    mutableStateOf(
+      when {
+        initialCard?.dosage?.contains("0.5") == true || initialCard?.dosage?.contains("½") == true || initialCard?.dosage?.contains("1/2") == true -> 0.5
+        initialCard?.dosage?.contains("1.5") == true -> 1.5
+        else -> 1.0
+      }
+    )
+  }
+  var singleDrugUnitPrice by remember(initialCard) { mutableStateOf(0.0) }
+  val cocktailBasePrices = remember(initialCard) { mutableStateMapOf<String, Double>() }
   var isPayPerVisit by remember(initialCard) { mutableStateOf(initialCard?.isPayPerVisit ?: true) }
 
   val filteredMedicines = remember(medicines, searchQuery) {
@@ -680,8 +691,9 @@ fun AddTreatmentOrderModal(
                             val gen = med.genericName.trim()
                             medicationName = if (gen.isNotBlank()) gen else med.name
                             selectedMedId = med.id
+                            singleDrugUnitPrice = med.sellingPrice
                             if (!isPatientSupplied) {
-                              medFeeText = med.sellingPrice.toInt().toString()
+                              medFeeText = (med.sellingPrice * singleDrugQty).toInt().toString()
                             }
                             if (med.standardDosage.isNotBlank()) {
                               dosage = med.standardDosage
@@ -726,22 +738,78 @@ fun AddTreatmentOrderModal(
                 }
               }
 
-              // Medication Name & Dosage
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              // Medication Name, Dosage & Amps Stepper (supports 0.5x Half Amp)
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+              ) {
                 ClinicOutlinedTextField(
                   value = medicationName,
                   onValueChange = { medicationName = it },
                   label = { Text("ဆေးအမည် (Medication Name)", fontSize = 11.sp) },
                   singleLine = true,
-                  modifier = Modifier.weight(1.4f)
+                  modifier = Modifier.weight(1.25f)
                 )
                 ClinicOutlinedTextField(
                   value = dosage,
                   onValueChange = { dosage = it },
                   label = { Text("ဆေးပမာဏ (Dosage)", fontSize = 11.sp) },
                   singleLine = true,
-                  modifier = Modifier.weight(0.8f)
+                  modifier = Modifier.weight(0.75f)
                 )
+                Surface(
+                  shape = RoundedCornerShape(8.dp),
+                  color = Color(0xFFF1F5F9),
+                  border = BorderStroke(1.dp, BorderGray),
+                  modifier = Modifier.weight(0.8f).height(56.dp)
+                ) {
+                  Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                  ) {
+                    Text("အလုံး (Amps)", fontSize = 8.5.sp, color = SlateMuted)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                      IconButton(
+                        onClick = {
+                          if (singleDrugQty > 0.5) {
+                            singleDrugQty = ((singleDrugQty - 0.5) * 2).toInt() / 2.0
+                            val qtyLabel = if (singleDrugQty % 1.0 == 0.0) singleDrugQty.toInt().toString() else singleDrugQty.toString()
+                            if (singleDrugQty == 0.5) dosage = "0.5 Amp" else if (singleDrugQty != 1.0) dosage = "$qtyLabel Amps"
+                            if (!isPatientSupplied && singleDrugUnitPrice > 0.0) {
+                              medFeeText = (singleDrugUnitPrice * singleDrugQty).toInt().toString()
+                            }
+                          }
+                        },
+                        modifier = Modifier.size(24.dp)
+                      ) {
+                        Icon(Icons.Default.Remove, contentDescription = "Minus 0.5", modifier = Modifier.size(12.dp), tint = SlateDark)
+                      }
+                      Text(
+                        if (singleDrugQty % 1.0 == 0.0) singleDrugQty.toInt().toString() else singleDrugQty.toString(),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = MedicalGreenDark,
+                        modifier = Modifier.padding(horizontal = 3.dp)
+                      )
+                      IconButton(
+                        onClick = {
+                          singleDrugQty = ((singleDrugQty + 0.5) * 2).toInt() / 2.0
+                          val qtyLabel = if (singleDrugQty % 1.0 == 0.0) singleDrugQty.toInt().toString() else singleDrugQty.toString()
+                          if (singleDrugQty == 1.0 && dosage == "0.5 Amp") dosage = "1 Amp"
+                          else if (singleDrugQty > 1.0) dosage = "$qtyLabel Amps"
+                          if (!isPatientSupplied && singleDrugUnitPrice > 0.0) {
+                            medFeeText = (singleDrugUnitPrice * singleDrugQty).toInt().toString()
+                          }
+                        },
+                        modifier = Modifier.size(24.dp)
+                      ) {
+                        Icon(Icons.Default.Add, contentDescription = "Plus 0.5", modifier = Modifier.size(12.dp), tint = MedicalGreenDark)
+                      }
+                    }
+                  }
+                }
               }
 
               // Dosage Quick Chips
@@ -751,9 +819,26 @@ fun AddTreatmentOrderModal(
                   .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
               ) {
-                listOf("30 mg", "75 mg", "300 mg", "500 mg", "1 g", "1.2 g", "1 Amp", "1 Vial", "1 Bottle").forEach { d ->
+                AssistChip(
+                  onClick = {
+                    singleDrugQty = 0.5
+                    dosage = "0.5 Amp"
+                    if (!isPatientSupplied && singleDrugUnitPrice > 0.0) {
+                      medFeeText = (singleDrugUnitPrice * 0.5).toInt().toString()
+                    }
+                  },
+                  label = { Text("½ Amp (0.5x)", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark) }
+                )
+                listOf("30 mg", "75 mg", "300 mg", "500 mg", "1 g", "1.2 g", "1 Amp", "1.5 Amps", "1 Vial", "1 Bottle").forEach { d ->
                   AssistChip(
-                    onClick = { dosage = d },
+                    onClick = {
+                      dosage = d
+                      val newQty = if (d == "1.5 Amps") 1.5 else 1.0
+                      singleDrugQty = newQty
+                      if (!isPatientSupplied && singleDrugUnitPrice > 0.0) {
+                        medFeeText = (singleDrugUnitPrice * newQty).toInt().toString()
+                      }
+                    },
                     label = { Text(d, fontSize = 9.5.sp) }
                   )
                 }
@@ -803,15 +888,15 @@ fun AddTreatmentOrderModal(
                           .clickable {
                             val gen = med.genericName.trim()
                             val cleanName = if (gen.isNotBlank()) gen else med.name
-                            cocktailItems.add(
-                              CocktailDrugItem(
-                                medicineId = med.id,
-                                name = cleanName,
-                                dosage = med.standardDosage.ifBlank { "1 amp" },
-                                quantity = 1,
-                                unitPrice = med.sellingPrice
-                              )
+                            val newCocktailItem = CocktailDrugItem(
+                              medicineId = med.id,
+                              name = cleanName,
+                              dosage = med.standardDosage.ifBlank { "1 amp" },
+                              quantity = 1,
+                              unitPrice = med.sellingPrice
                             )
+                            cocktailBasePrices[newCocktailItem.id] = med.sellingPrice
+                            cocktailItems.add(newCocktailItem)
                             if (!isPatientSupplied) {
                               medFeeText = cocktailItems.sumOf { it.totalPrice }.toInt().toString()
                             }
@@ -885,6 +970,25 @@ fun AddTreatmentOrderModal(
                             color = SlateMedium
                           )
                         }
+
+                        val isHalf = item.dosage.contains("0.5") || item.dosage.contains("½")
+                        FilterChip(
+                          selected = isHalf,
+                          onClick = {
+                            val basePrice = cocktailBasePrices[item.id] ?: if (isHalf) item.unitPrice * 2.0 else item.unitPrice
+                            cocktailBasePrices[item.id] = basePrice
+                            if (isHalf) {
+                              cocktailItems[idx] = item.copy(dosage = "1 Amp", unitPrice = basePrice)
+                            } else {
+                              cocktailItems[idx] = item.copy(dosage = "0.5 Amp", unitPrice = basePrice * 0.5)
+                            }
+                            if (!isPatientSupplied) {
+                              medFeeText = cocktailItems.sumOf { it.totalPrice }.toInt().toString()
+                            }
+                          },
+                          label = { Text(if (isHalf) "0.5x ✓" else "½ Amp", fontSize = 8.5.sp, fontWeight = FontWeight.Bold) },
+                          modifier = Modifier.height(26.dp).padding(end = 4.dp)
+                        )
 
                         IconButton(
                           onClick = {
@@ -1552,7 +1656,16 @@ fun AddTreatmentOrderModal(
                 }
                 TreatmentOrderMode.WOUND_DRESSING -> dosage.ifBlank { "Aseptic Clean Dressing" }
                 TreatmentOrderMode.NEBULIZATION -> dosage.ifBlank { "1 session" }
-                TreatmentOrderMode.SINGLE_DRUG -> dosage
+                TreatmentOrderMode.SINGLE_DRUG -> {
+                  val qtyLabel = if (singleDrugQty % 1.0 == 0.0) singleDrugQty.toInt().toString() else singleDrugQty.toString()
+                  when {
+                    singleDrugQty == 0.5 && !dosage.contains("0.5") && !dosage.contains("½") && !dosage.contains("1/2") ->
+                      if (dosage.isNotBlank()) "0.5 Amp ($dosage)" else "0.5 Amp"
+                    singleDrugQty > 1.0 && !dosage.contains(qtyLabel) ->
+                      if (dosage.isNotBlank()) "$qtyLabel Amps ($dosage)" else "$qtyLabel Amps"
+                    else -> dosage
+                  }
+                }
               }
 
               val sessions = TreatmentCardFactory.generateSessions(

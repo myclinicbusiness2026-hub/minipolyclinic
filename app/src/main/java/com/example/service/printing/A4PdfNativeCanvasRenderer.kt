@@ -1098,7 +1098,9 @@ object A4PdfNativeCanvasRenderer {
     paint.color = Color.rgb(0x1B, 0x5E, 0x20)
     paint.textSize = 10.5f
     paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    val clinicTitleEn = printSettings.clinicNameEn.ifBlank { "Shwe Khit General Medicine Clinic" }
+    val clinicTitleEn = printSettings.clinicNameEn
+      .replace("General Clinic", "General Medicine Clinic")
+      .ifBlank { "Shwe Khit General Medicine Clinic" }
     canvas.drawText(clinicTitleEn, 22f, 26f, paint)
 
     paint.textAlign = Paint.Align.RIGHT

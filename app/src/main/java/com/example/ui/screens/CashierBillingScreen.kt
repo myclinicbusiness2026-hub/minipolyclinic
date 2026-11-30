@@ -1049,6 +1049,12 @@ private fun BillingCheckoutPane(
     )
   }
 
+  var isDocFixedKs by remember(activeInvoice.id) { mutableStateOf(false) }
+  var docFixedKsText by remember(activeInvoice.id) { mutableStateOf("") }
+  var isPharmacyFixedKs by remember(activeInvoice.id) { mutableStateOf(false) }
+  var pharmacyFixedKsText by remember(activeInvoice.id) { mutableStateOf("") }
+  var isProcedureFixedKs by remember(activeInvoice.id) { mutableStateOf(false) }
+  var procedureFixedKsText by remember(activeInvoice.id) { mutableStateOf("") }
   var isOverallFixedKs by remember(activeInvoice.id) {
     mutableStateOf(
       activeInvoice.isPaid && activeInvoice.discountPercent == 0.0 &&
@@ -1073,9 +1079,21 @@ private fun BillingCheckoutPane(
   val procedureDiscountPct = (procedureDiscountPctText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)
   val overallDiscountPct = (discountPercentText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)
 
-  val docDiscountAmount = activeInvoice.consultationFee * (docDiscountPct / 100.0)
-  val pharmacyDiscountAmount = pharmacySubtotal * (pharmacyDiscountPct / 100.0)
-  val procedureDiscountAmount = procedureSubtotal * (procedureDiscountPct / 100.0)
+  val docDiscountAmount = if (isDocFixedKs) {
+    (docFixedKsText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, activeInvoice.consultationFee)
+  } else {
+    activeInvoice.consultationFee * (docDiscountPct / 100.0)
+  }
+  val pharmacyDiscountAmount = if (isPharmacyFixedKs) {
+    (pharmacyFixedKsText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, pharmacySubtotal)
+  } else {
+    pharmacySubtotal * (pharmacyDiscountPct / 100.0)
+  }
+  val procedureDiscountAmount = if (isProcedureFixedKs) {
+    (procedureFixedKsText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, procedureSubtotal)
+  } else {
+    procedureSubtotal * (procedureDiscountPct / 100.0)
+  }
   val totalGranularDiscount = docDiscountAmount + pharmacyDiscountAmount + procedureDiscountAmount
 
   val remainingForOverall = (activeInvoice.subTotal - totalGranularDiscount).coerceAtLeast(0.0)
@@ -1147,10 +1165,31 @@ private fun BillingCheckoutPane(
       currencyFmt = currencyFmt,
       docDiscountPctText = docDiscountPctText,
       onDocDiscountPctChange = { docDiscountPctText = it },
+      isDocFixedKs = isDocFixedKs,
+      onToggleDocFixedKs = { fixed ->
+        isDocFixedKs = fixed
+        if (fixed) docDiscountPctText = "0" else docFixedKsText = ""
+      },
+      docFixedKsText = docFixedKsText,
+      onDocFixedKsChange = { docFixedKsText = it },
       pharmacyDiscountPctText = pharmacyDiscountPctText,
       onPharmacyDiscountPctChange = { pharmacyDiscountPctText = it },
+      isPharmacyFixedKs = isPharmacyFixedKs,
+      onTogglePharmacyFixedKs = { fixed ->
+        isPharmacyFixedKs = fixed
+        if (fixed) pharmacyDiscountPctText = "0" else pharmacyFixedKsText = ""
+      },
+      pharmacyFixedKsText = pharmacyFixedKsText,
+      onPharmacyFixedKsChange = { pharmacyFixedKsText = it },
       procedureDiscountPctText = procedureDiscountPctText,
       onProcedureDiscountPctChange = { procedureDiscountPctText = it },
+      isProcedureFixedKs = isProcedureFixedKs,
+      onToggleProcedureFixedKs = { fixed ->
+        isProcedureFixedKs = fixed
+        if (fixed) procedureDiscountPctText = "0" else procedureFixedKsText = ""
+      },
+      procedureFixedKsText = procedureFixedKsText,
+      onProcedureFixedKsChange = { procedureFixedKsText = it },
       discountPercentText = discountPercentText,
       onDiscountChange = onDiscountChange,
       isOverallFixedKs = isOverallFixedKs,
@@ -1160,6 +1199,23 @@ private fun BillingCheckoutPane(
       },
       overallFixedKsText = overallFixedKsText,
       onOverallFixedKsChange = { overallFixedKsText = it },
+      onSwitchAllDiscountModes = { fixed ->
+        isDocFixedKs = fixed
+        isPharmacyFixedKs = fixed
+        isProcedureFixedKs = fixed
+        isOverallFixedKs = fixed
+        if (fixed) {
+          docDiscountPctText = "0"
+          pharmacyDiscountPctText = "0"
+          procedureDiscountPctText = "0"
+          onDiscountChange("0")
+        } else {
+          docFixedKsText = ""
+          pharmacyFixedKsText = ""
+          procedureFixedKsText = ""
+          overallFixedKsText = ""
+        }
+      },
       docDiscountAmount = docDiscountAmount,
       pharmacyDiscountAmount = pharmacyDiscountAmount,
       procedureDiscountAmount = procedureDiscountAmount,
@@ -1171,7 +1227,13 @@ private fun BillingCheckoutPane(
       onApplyDoctorFeeFoc = onApplyDoctorFeeFoc,
       onApplyAllFoc = onApplyAllFoc,
       onResetDiscounts = { inv ->
+        docFixedKsText = ""
+        pharmacyFixedKsText = ""
+        procedureFixedKsText = ""
         overallFixedKsText = ""
+        isDocFixedKs = false
+        isPharmacyFixedKs = false
+        isProcedureFixedKs = false
         isOverallFixedKs = false
         actualPaidText = ""
         onResetDiscounts(inv)
@@ -1707,16 +1769,29 @@ private fun BillingCostsAndDiscountsCard(
   currencyFmt: NumberFormat,
   docDiscountPctText: String,
   onDocDiscountPctChange: (String) -> Unit,
+  isDocFixedKs: Boolean,
+  onToggleDocFixedKs: (Boolean) -> Unit,
+  docFixedKsText: String,
+  onDocFixedKsChange: (String) -> Unit,
   pharmacyDiscountPctText: String,
   onPharmacyDiscountPctChange: (String) -> Unit,
+  isPharmacyFixedKs: Boolean,
+  onTogglePharmacyFixedKs: (Boolean) -> Unit,
+  pharmacyFixedKsText: String,
+  onPharmacyFixedKsChange: (String) -> Unit,
   procedureDiscountPctText: String,
   onProcedureDiscountPctChange: (String) -> Unit,
+  isProcedureFixedKs: Boolean,
+  onToggleProcedureFixedKs: (Boolean) -> Unit,
+  procedureFixedKsText: String,
+  onProcedureFixedKsChange: (String) -> Unit,
   discountPercentText: String,
   onDiscountChange: (String) -> Unit,
   isOverallFixedKs: Boolean,
   onToggleOverallFixedKs: (Boolean) -> Unit,
   overallFixedKsText: String,
   onOverallFixedKsChange: (String) -> Unit,
+  onSwitchAllDiscountModes: (Boolean) -> Unit,
   docDiscountAmount: Double,
   pharmacyDiscountAmount: Double,
   procedureDiscountAmount: Double,
@@ -1813,6 +1888,7 @@ private fun BillingCostsAndDiscountsCard(
   Spacer(modifier = Modifier.height(8.dp))
 
   // 2. Discounts & Deductions
+  val allInFixedKs = isDocFixedKs && isPharmacyFixedKs && isProcedureFixedKs && isOverallFixedKs
   Surface(
     modifier = Modifier.fillMaxWidth(),
     shape = RoundedCornerShape(6.dp),
@@ -1820,178 +1896,101 @@ private fun BillingCostsAndDiscountsCard(
     border = BorderStroke(1.dp, BorderGray)
   ) {
     Column(modifier = Modifier.padding(10.dp)) {
-      Text(
-        "လျှော့စျေးနှင့် ကင်းလွတ်ခွင့်များ (Discounts & Deductions):",
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        color = SlateDark
-      )
-      Spacer(modifier = Modifier.height(6.dp))
-
-      // Doctor Fee Discount Row
       Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(vertical = 3.dp),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text("ဆရာဝန်ပြသခ လျှော့စျေး (Dr Fee Disc):", fontSize = 10.sp, color = DarkGrayText)
-          Text("Max: ${currencyFmt.format(activeInvoice.consultationFee.toInt())} Ks", fontSize = 8.5.sp, color = SlateMedium)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          DiscountPercentInputField(
-            value = docDiscountPctText,
-            onValueChange = onDocDiscountPctChange,
-            enabled = !activeInvoice.isPaid,
-            modifier = Modifier.width(72.dp)
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(
-            if (docDiscountAmount > 0) "-${currencyFmt.format(docDiscountAmount.toInt())} Ks" else "0 Ks",
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (docDiscountAmount > 0) MedicalGreenDark else SlateMedium,
-            modifier = Modifier.width(78.dp),
-            textAlign = TextAlign.End
-          )
-        }
-      }
-
-      // Pharmacy Discount Row
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(vertical = 3.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text("ဆေးဖိုး လျှော့စျေး (Pharmacy Disc):", fontSize = 10.sp, color = DarkGrayText)
-          Text("Max: ${currencyFmt.format(pharmacySubtotal.toInt())} Ks", fontSize = 8.5.sp, color = SlateMedium)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          DiscountPercentInputField(
-            value = pharmacyDiscountPctText,
-            onValueChange = onPharmacyDiscountPctChange,
-            enabled = !activeInvoice.isPaid,
-            modifier = Modifier.width(72.dp)
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(
-            if (pharmacyDiscountAmount > 0) "-${currencyFmt.format(pharmacyDiscountAmount.toInt())} Ks" else "0 Ks",
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (pharmacyDiscountAmount > 0) MedicalGreenDark else SlateMedium,
-            modifier = Modifier.width(78.dp),
-            textAlign = TextAlign.End
-          )
-        }
-      }
-
-      // Procedure Discount Row
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(vertical = 3.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text("ကုသမှုစရိတ် လျှော့စျေး (Procedure Disc):", fontSize = 10.sp, color = DarkGrayText)
-          Text("Max: ${currencyFmt.format(procedureSubtotal.toInt())} Ks", fontSize = 8.5.sp, color = SlateMedium)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          DiscountPercentInputField(
-            value = procedureDiscountPctText,
-            onValueChange = onProcedureDiscountPctChange,
-            enabled = !activeInvoice.isPaid,
-            modifier = Modifier.width(72.dp)
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(
-            if (procedureDiscountAmount > 0) "-${currencyFmt.format(procedureDiscountAmount.toInt())} Ks" else "0 Ks",
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (procedureDiscountAmount > 0) MedicalGreenDark else SlateMedium,
-            modifier = Modifier.width(78.dp),
-            textAlign = TextAlign.End
-          )
-        }
-      }
-
-      // Overall Discount Row (% or Fixed Ks toggle)
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(vertical = 3.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text("ဘေလ်တစ်ခုလုံး လျှော့စျေး (Overall):", fontSize = 10.sp, color = DarkGrayText)
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Max: ${currencyFmt.format(remainingForOverall.toInt())} Ks", fontSize = 8.5.sp, color = SlateMedium)
-            if (!activeInvoice.isPaid) {
-              Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = Color(0xFFE2E8F0)
+        Text(
+          "လျှော့စျေး (Discounts & Deductions):",
+          fontSize = 11.sp,
+          fontWeight = FontWeight.Bold,
+          color = SlateDark,
+          modifier = Modifier.weight(1f)
+        )
+        if (!activeInvoice.isPaid) {
+          Surface(shape = RoundedCornerShape(5.dp), color = Color(0xFFE2E8F0)) {
+            Row(modifier = Modifier.padding(2.dp)) {
+              Box(
+                modifier = Modifier
+                  .clip(RoundedCornerShape(4.dp))
+                  .background(if (!allInFixedKs) MedicalGreen else Color.Transparent)
+                  .clickable { onSwitchAllDiscountModes(false) }
+                  .padding(horizontal = 7.dp, vertical = 2.dp)
               ) {
-                Row(modifier = Modifier.padding(2.dp)) {
-                  Box(
-                    modifier = Modifier
-                      .clip(RoundedCornerShape(3.dp))
-                      .background(if (!isOverallFixedKs) MedicalGreen else Color.Transparent)
-                      .clickable { onToggleOverallFixedKs(false) }
-                      .padding(horizontal = 6.dp, vertical = 1.dp)
-                  ) {
-                    Text("%", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = if (!isOverallFixedKs) PureWhite else DarkGrayText)
-                  }
-                  Box(
-                    modifier = Modifier
-                      .clip(RoundedCornerShape(3.dp))
-                      .background(if (isOverallFixedKs) MedicalGreen else Color.Transparent)
-                      .clickable { onToggleOverallFixedKs(true) }
-                      .padding(horizontal = 6.dp, vertical = 1.dp)
-                  ) {
-                    Text("Ks", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = if (isOverallFixedKs) PureWhite else DarkGrayText)
-                  }
-                }
+                Text("% အချိုး", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = if (!allInFixedKs) PureWhite else DarkGrayText)
+              }
+              Box(
+                modifier = Modifier
+                  .clip(RoundedCornerShape(4.dp))
+                  .background(if (allInFixedKs) MedicalGreen else Color.Transparent)
+                  .clickable { onSwitchAllDiscountModes(true) }
+                  .padding(horizontal = 7.dp, vertical = 2.dp)
+              ) {
+                Text("Ks ငွေသား", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = if (allInFixedKs) PureWhite else DarkGrayText)
               }
             }
           }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          if (isOverallFixedKs) {
-            DiscountPercentInputField(
-              value = overallFixedKsText,
-              onValueChange = onOverallFixedKsChange,
-              enabled = !activeInvoice.isPaid,
-              modifier = Modifier.width(86.dp),
-              maxValue = remainingForOverall,
-              suffixText = "Ks",
-              placeholderText = "0"
-            )
-          } else {
-            DiscountPercentInputField(
-              value = discountPercentText,
-              onValueChange = onDiscountChange,
-              enabled = !activeInvoice.isPaid,
-              modifier = Modifier.width(86.dp)
-            )
-          }
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(
-            if (overallDiscountAmount > 0) "-${currencyFmt.format(overallDiscountAmount.toInt())} Ks" else "0 Ks",
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (overallDiscountAmount > 0) MedicalGreenDark else SlateMedium,
-            modifier = Modifier.width(78.dp),
-            textAlign = TextAlign.End
-          )
-        }
       }
+      Spacer(modifier = Modifier.height(6.dp))
+
+      // Reusable row for Dr Fee / Pharmacy / Procedure / Overall (% or Direct Ks)
+      DiscountCategoryInputRow(
+        title = "ဆရာဝန်ပြသခ လျှော့စျေး (Dr Fee Disc):",
+        maxAmount = activeInvoice.consultationFee,
+        isPaid = activeInvoice.isPaid,
+        isFixedKs = isDocFixedKs,
+        onToggleFixedKs = onToggleDocFixedKs,
+        pctText = docDiscountPctText,
+        onPctChange = onDocDiscountPctChange,
+        fixedKsText = docFixedKsText,
+        onFixedKsChange = onDocFixedKsChange,
+        calculatedAmount = docDiscountAmount,
+        currencyFmt = currencyFmt
+      )
+
+      DiscountCategoryInputRow(
+        title = "ဆေးဖိုး လျှော့စျေး (Pharmacy Disc):",
+        maxAmount = pharmacySubtotal,
+        isPaid = activeInvoice.isPaid,
+        isFixedKs = isPharmacyFixedKs,
+        onToggleFixedKs = onTogglePharmacyFixedKs,
+        pctText = pharmacyDiscountPctText,
+        onPctChange = onPharmacyDiscountPctChange,
+        fixedKsText = pharmacyFixedKsText,
+        onFixedKsChange = onPharmacyFixedKsChange,
+        calculatedAmount = pharmacyDiscountAmount,
+        currencyFmt = currencyFmt
+      )
+
+      DiscountCategoryInputRow(
+        title = "ကုသမှုစရိတ် လျှော့စျေး (Procedure Disc):",
+        maxAmount = procedureSubtotal,
+        isPaid = activeInvoice.isPaid,
+        isFixedKs = isProcedureFixedKs,
+        onToggleFixedKs = onToggleProcedureFixedKs,
+        pctText = procedureDiscountPctText,
+        onPctChange = onProcedureDiscountPctChange,
+        fixedKsText = procedureFixedKsText,
+        onFixedKsChange = onProcedureFixedKsChange,
+        calculatedAmount = procedureDiscountAmount,
+        currencyFmt = currencyFmt
+      )
+
+      DiscountCategoryInputRow(
+        title = "ဘေလ်တစ်ခုလုံး လျှော့စျေး (Overall):",
+        maxAmount = remainingForOverall,
+        isPaid = activeInvoice.isPaid,
+        isFixedKs = isOverallFixedKs,
+        onToggleFixedKs = onToggleOverallFixedKs,
+        pctText = discountPercentText,
+        onPctChange = onDiscountChange,
+        fixedKsText = overallFixedKsText,
+        onFixedKsChange = onOverallFixedKsChange,
+        calculatedAmount = overallDiscountAmount,
+        currencyFmt = currencyFmt
+      )
 
       if (isOverallFixedKs && !activeInvoice.isPaid && remainingForOverall > 0) {
         val tailHundreds = (remainingForOverall.toInt() % 500).takeIf { it in 50 until 500 }
@@ -2041,6 +2040,7 @@ private fun BillingCostsAndDiscountsCard(
       ) {
         OutlinedButton(
           onClick = {
+            onToggleDocFixedKs(false)
             onDocDiscountPctChange("100")
             onApplyDoctorFeeFoc(activeInvoice)
           },
@@ -2105,6 +2105,89 @@ private fun BillingCostsAndDiscountsCard(
           Text("-${currencyFmt.format(calculatedDiscountAmount.toInt())} Ks", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = StatusSuccess)
         }
       }
+    }
+  }
+}
+
+@Composable
+private fun DiscountCategoryInputRow(
+  title: String,
+  maxAmount: Double,
+  isPaid: Boolean,
+  isFixedKs: Boolean,
+  onToggleFixedKs: (Boolean) -> Unit,
+  pctText: String,
+  onPctChange: (String) -> Unit,
+  fixedKsText: String,
+  onFixedKsChange: (String) -> Unit,
+  calculatedAmount: Double,
+  currencyFmt: NumberFormat
+) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(vertical = 3.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically
+  ) {
+    Column(modifier = Modifier.weight(1f)) {
+      Text(title, fontSize = 10.sp, color = DarkGrayText)
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Max: ${currencyFmt.format(maxAmount.toInt())} Ks", fontSize = 8.5.sp, color = SlateMedium)
+        if (!isPaid) {
+          Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFE2E8F0)) {
+            Row(modifier = Modifier.padding(2.dp)) {
+              Box(
+                modifier = Modifier
+                  .clip(RoundedCornerShape(3.dp))
+                  .background(if (!isFixedKs) MedicalGreen else Color.Transparent)
+                  .clickable { onToggleFixedKs(false) }
+                  .padding(horizontal = 5.dp, vertical = 1.dp)
+              ) {
+                Text("%", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = if (!isFixedKs) PureWhite else DarkGrayText)
+              }
+              Box(
+                modifier = Modifier
+                  .clip(RoundedCornerShape(3.dp))
+                  .background(if (isFixedKs) MedicalGreen else Color.Transparent)
+                  .clickable { onToggleFixedKs(true) }
+                  .padding(horizontal = 5.dp, vertical = 1.dp)
+              ) {
+                Text("Ks", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = if (isFixedKs) PureWhite else DarkGrayText)
+              }
+            }
+          }
+        }
+      }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      if (isFixedKs) {
+        DiscountPercentInputField(
+          value = fixedKsText,
+          onValueChange = onFixedKsChange,
+          enabled = !isPaid,
+          modifier = Modifier.width(86.dp),
+          maxValue = maxAmount,
+          suffixText = "Ks",
+          placeholderText = "0"
+        )
+      } else {
+        DiscountPercentInputField(
+          value = pctText,
+          onValueChange = onPctChange,
+          enabled = !isPaid,
+          modifier = Modifier.width(86.dp)
+        )
+      }
+      Spacer(modifier = Modifier.width(8.dp))
+      Text(
+        if (calculatedAmount > 0) "-${currencyFmt.format(calculatedAmount.toInt())} Ks" else "0 Ks",
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.Bold,
+        color = if (calculatedAmount > 0) MedicalGreenDark else SlateMedium,
+        modifier = Modifier.width(74.dp),
+        textAlign = TextAlign.End
+      )
     }
   }
 }

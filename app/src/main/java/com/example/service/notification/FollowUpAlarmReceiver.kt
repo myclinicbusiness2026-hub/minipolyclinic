@@ -20,18 +20,35 @@ class FollowUpAlarmReceiver : BroadcastReceiver() {
       val vaccines = ClinicDataPersistence.loadVaccines(context) ?: emptyList()
       val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
 
-      val dateRegex = Regex("""\b(\d{4}-\d{2}-\d{2})\b""")
+      fun parseDueIso(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isBlank() || trimmed.contains("Completed", ignoreCase = true) || trimmed.contains("အကြိမ်ပြည့်ပြီး")) return null
+        val norm = trimmed
+          .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
+          .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
+        Regex("""\b(\d{4}-\d{2}-\d{2})\b""").find(norm)?.groupValues?.getOrNull(1)?.let { return it }
+        val dmy = Regex("""\b(\d{1,2})/(\d{1,2})/(\d{4})\b""").find(norm) ?: return null
+        val d = dmy.groupValues[1].toIntOrNull()?.coerceIn(1, 31) ?: return null
+        val m = dmy.groupValues[2].toIntOrNull()?.coerceIn(1, 12) ?: return null
+        val y = dmy.groupValues[3].toIntOrNull() ?: return null
+        return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
+      }
+
+      val todayCheckedInHns = patients
+        .filter { it.registrationDate == todayStr && it.hn.isNotBlank() }
+        .map { it.hn.trim().lowercase(Locale.US) }
+        .toSet()
+
       val duePatients = patients.filter { p ->
-        val rawDue = p.followUpDueDate?.trim().orEmpty()
-        val isoDue = if (rawDue.contains("Completed", ignoreCase = true) || rawDue.contains("အကြိမ်ပြည့်ပြီး")) null
-                     else dateRegex.find(rawDue)?.groupValues?.getOrNull(1)
-        isoDue == todayStr && !p.isReminderSent
+        val isoDue = parseDueIso(p.followUpDueDate)
+        val alreadyCheckedIn = p.hn.isNotBlank() && p.hn.trim().lowercase(Locale.US) in todayCheckedInHns && p.registrationDate != todayStr
+        isoDue == todayStr && !p.isReminderSent && !alreadyCheckedIn
       }
       val dueVaccines = vaccines.filter { v ->
-        val rawNext = v.nextDueDate?.trim().orEmpty()
-        val isoNext = if (rawNext.contains("Completed", ignoreCase = true) || rawNext.contains("အကြိမ်ပြည့်ပြီး")) null
-                      else dateRegex.find(rawNext)?.groupValues?.getOrNull(1)
-        isoNext == todayStr && duePatients.none { p -> p.id == v.patientId }
+        val isoNext = parseDueIso(v.nextDueDate)
+        val linkedPat = patients.find { it.id == v.patientId }
+        val alreadyCheckedIn = linkedPat != null && linkedPat.hn.isNotBlank() && linkedPat.hn.trim().lowercase(Locale.US) in todayCheckedInHns && linkedPat.registrationDate != todayStr
+        isoNext == todayStr && !alreadyCheckedIn && duePatients.none { p -> p.id == v.patientId }
       }
 
       val totalDue = duePatients.size + dueVaccines.size
