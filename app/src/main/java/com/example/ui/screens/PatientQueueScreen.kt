@@ -55,6 +55,9 @@ fun PatientQueueScreen(
 ) {
   val patients by viewModel.patients.collectAsState()
   val vaccineRecords by viewModel.vaccineRecords.collectAsState()
+  val consultations by viewModel.consultations.collectAsState()
+  val treatmentCards by viewModel.treatmentCards.collectAsState()
+  val invoices by viewModel.invoices.collectAsState()
   val context = LocalContext.current
   var searchQuery by remember { mutableStateOf("") }
   var selectedStatusFilter by remember { mutableStateOf<QueueStatus?>(null) }
@@ -66,9 +69,10 @@ fun PatientQueueScreen(
   var selectedVaccinesPatient by remember { mutableStateOf<Patient?>(null) }
 
   val todayDateStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
-  val dueFollowUpCount = remember(patients, vaccineRecords, todayDateStr) {
-    com.example.ui.components.buildActiveFollowUpPatientsList(patients, vaccineRecords, todayDateStr)
-      .count { !it.isReminderSent }
+  val dueFollowUpCount = remember(patients, vaccineRecords, consultations, treatmentCards, invoices, todayDateStr) {
+    com.example.ui.components.buildActiveFollowUpPatientsList(
+      patients, vaccineRecords, todayDateStr, consultations, treatmentCards, invoices
+    ).count { !it.isReminderSent }
   }
 
   // Date Filter State
@@ -537,6 +541,9 @@ fun PatientQueueScreen(
     FollowUpAlertsDialog(
       patients = patients,
       vaccines = vaccineRecords,
+      consultations = consultations,
+      treatmentCards = treatmentCards,
+      invoices = invoices,
       onDismiss = { showFollowUpAlertsDialog = false },
       onMarkReminded = { patientId ->
         viewModel.markReminderSent(patientId)

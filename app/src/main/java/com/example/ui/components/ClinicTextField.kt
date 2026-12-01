@@ -54,7 +54,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.viewinterop.AndroidView
 
+private data class EditTextVisualConfig(
+  val singleLine: Boolean,
+  val isPassword: Boolean,
+  val inputType: Int,
+  val imeOptions: Int,
+  val minLines: Int,
+  val maxLines: Int,
+  val fontSizeSp: Float,
+  val isBold: Boolean,
+  val textColorArgb: Int,
+  val cursorColorArgb: Int,
+  val gravity: Int,
+  val enabled: Boolean
+)
+
 private class EditTextBridge(
+  var lastSeenPropValue: String,
   var lastEmittedText: String,
   var onValueChange: (String) -> Unit,
   var keyboardActions: KeyboardActions,
@@ -65,6 +81,7 @@ private class EditTextBridge(
   var isProgrammaticUpdate: Boolean = false
   val recentEmittedTexts: ArrayDeque<String> = ArrayDeque()
   var activeFocusInteraction: FocusInteraction.Focus? = null
+  var lastAppliedConfig: EditTextVisualConfig? = null
 }
 
 private fun resolveAndroidInputType(
@@ -115,8 +132,9 @@ private fun resolveAndroidImeOptions(imeAction: ImeAction, singleLine: Boolean):
   return actionFlag or EditorInfo.IME_FLAG_NO_EXTRACT_UI
 }
 
-private fun applyEditTextStyleAndConfig(
+private fun applyEditTextStyleAndConfigIfChanged(
   editText: EditText,
+  bridge: EditTextBridge,
   textStyle: TextStyle,
   textColor: Color,
   cursorColor: Color,
@@ -125,86 +143,114 @@ private fun applyEditTextStyleAndConfig(
   minLines: Int,
   maxLines: Int,
   keyboardOptions: KeyboardOptions,
-  isPassword: Boolean,
-  previousConfigTag: Pair<Boolean, Boolean>?
+  isPassword: Boolean
 ) {
-  val needSingleLineReset = previousConfigTag == null || previousConfigTag.first != singleLine
-  if (needSingleLineReset) {
-    editText.setSingleLine(singleLine)
-  }
-
+  val safeMin = if (singleLine) 1 else minLines.coerceAtLeast(1)
+  val safeMax = if (singleLine) 1 else maxLines.coerceAtLeast(safeMin)
   val targetInputType = resolveAndroidInputType(keyboardOptions, singleLine, isPassword)
-  if (editText.inputType != targetInputType) {
-    editText.inputType = targetInputType
-  }
   val targetImeOptions = resolveAndroidImeOptions(keyboardOptions.imeAction, singleLine)
-  if (editText.imeOptions != targetImeOptions) {
-    editText.imeOptions = targetImeOptions
-  }
-
-  if (previousConfigTag == null || previousConfigTag.second != isPassword) {
-    editText.transformationMethod = if (isPassword) PasswordTransformationMethod.getInstance() else null
-  }
-  editText.tag = singleLine to isPassword
-
-  editText.setHorizontallyScrolling(singleLine)
-  if (singleLine) {
-    editText.minLines = 1
-    editText.maxLines = 1
-    editText.isVerticalScrollBarEnabled = false
-  } else {
-    val safeMin = minLines.coerceAtLeast(1)
-    val safeMax = maxLines.coerceAtLeast(safeMin)
-    editText.minLines = safeMin
-    editText.maxLines = safeMax
-    editText.isVerticalScrollBarEnabled = safeMax < Int.MAX_VALUE
-  }
-
   val fontSizeSp = if (textStyle.fontSize.isSpecified) textStyle.fontSize.value else 14f
-  editText.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
-
   val isBold = (textStyle.fontWeight?.weight ?: FontWeight.Normal.weight) >= FontWeight.SemiBold.weight
-  val desiredStyle = if (isBold) Typeface.BOLD else Typeface.NORMAL
-  if (editText.typeface == null || editText.typeface.style != desiredStyle) {
-    editText.setTypeface(Typeface.DEFAULT, desiredStyle)
-  }
-
-  editText.setTextColor(textColor.toArgb())
-  editText.highlightColor = cursorColor.copy(alpha = 0.25f).toArgb()
-  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-    val cursorDrawable = GradientDrawable().apply {
-      setSize(4, 1)
-      setColor(cursorColor.toArgb())
-    }
-    editText.textCursorDrawable = cursorDrawable
-  }
-
+  val textColorArgb = textColor.toArgb()
+  val cursorColorArgb = cursorColor.toArgb()
   val horizGravity = when (textStyle.textAlign) {
     TextAlign.End, TextAlign.Right -> Gravity.END
     TextAlign.Center -> Gravity.CENTER_HORIZONTAL
     else -> Gravity.START
   }
   val vertGravity = if (singleLine) Gravity.CENTER_VERTICAL else Gravity.TOP
-  editText.gravity = horizGravity or vertGravity
+  val targetGravity = horizGravity or vertGravity
 
-  editText.isEnabled = enabled
-  editText.isFocusable = enabled
-  editText.isFocusableInTouchMode = enabled
-  editText.isCursorVisible = enabled
+  val newConfig = EditTextVisualConfig(
+    singleLine = singleLine,
+    isPassword = isPassword,
+    inputType = targetInputType,
+    imeOptions = targetImeOptions,
+    minLines = safeMin,
+    maxLines = safeMax,
+    fontSizeSp = fontSizeSp,
+    isBold = isBold,
+    textColorArgb = textColorArgb,
+    cursorColorArgb = cursorColorArgb,
+    gravity = targetGravity,
+    enabled = enabled
+  )
+
+  val prev = bridge.lastAppliedConfig
+  if (prev == newConfig) return
+
+  // Only invoke TextView setters whose values actually changed so Android Editor/DynamicLayout
+  // and active IME composition/cursor are NEVER disturbed while typing.
+  if (prev == null || prev.singleLine != singleLine) {
+    editText.setSingleLine(singleLine)
+    editText.setHorizontallyScrolling(singleLine)
+    editText.isVerticalScrollBarEnabled = !singleLine && safeMax < Int.MAX_VALUE
+  }
+  if (prev == null || prev.singleLine != singleLine || prev.inputType != targetInputType) {
+    editText.inputType = targetInputType
+  }
+  if (prev == null || prev.singleLine != singleLine || prev.imeOptions != targetImeOptions) {
+    editText.imeOptions = targetImeOptions
+  }
+  if (prev == null || prev.singleLine != singleLine || prev.isPassword != isPassword) {
+    editText.transformationMethod = if (isPassword) PasswordTransformationMethod.getInstance() else null
+  }
+  if (prev == null || prev.singleLine != singleLine || prev.minLines != safeMin || prev.maxLines != safeMax) {
+    editText.minLines = safeMin
+    editText.maxLines = safeMax
+    editText.isVerticalScrollBarEnabled = !singleLine && safeMax < Int.MAX_VALUE
+  }
+  if (prev == null || prev.fontSizeSp != fontSizeSp) {
+    editText.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
+  }
+  if (prev == null || prev.isBold != isBold || prev.isPassword != isPassword) {
+    editText.setTypeface(Typeface.DEFAULT, if (isBold) Typeface.BOLD else Typeface.NORMAL)
+  }
+  if (prev == null || prev.textColorArgb != textColorArgb) {
+    editText.setTextColor(textColorArgb)
+  }
+  if (prev == null || prev.cursorColorArgb != cursorColorArgb) {
+    editText.highlightColor = cursorColor.copy(alpha = 0.25f).toArgb()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      val cursorDrawable = GradientDrawable().apply {
+        setSize(4, 1)
+        setColor(cursorColorArgb)
+      }
+      editText.textCursorDrawable = cursorDrawable
+    }
+  }
+  if (prev == null || prev.gravity != targetGravity) {
+    editText.gravity = targetGravity
+  }
+  if (prev == null || prev.enabled != enabled) {
+    editText.isEnabled = enabled
+    editText.isFocusable = enabled
+    editText.isFocusableInTouchMode = enabled
+    editText.isCursorVisible = enabled
+  }
+  bridge.lastAppliedConfig = newConfig
 }
 
 private fun syncExternalValueToEditText(
   editText: EditText,
   value: String,
   bridge: EditTextBridge,
-  onLocalTextUpdated: (String) -> Unit
+  onEmptyChanged: (Boolean) -> Unit
 ) {
+  // CRITICAL: If parent recomposed with the exact same `value` prop it previously passed
+  // while the user is typing ahead inside EditText, NEVER touch EditText.
+  if (value == bridge.lastSeenPropValue) {
+    return
+  }
+  bridge.lastSeenPropValue = value
+
   val currentBuffer = editText.text?.toString() ?: ""
   if (value == currentBuffer) {
     bridge.lastEmittedText = value
-    onLocalTextUpdated(value)
+    onEmptyChanged(value.isEmpty())
     return
   }
+
   val echoIndex = bridge.recentEmittedTexts.lastIndexOf(value)
   if (editText.hasFocus() && echoIndex >= 0 && value.isNotEmpty()) {
     repeat(echoIndex + 1) {
@@ -226,7 +272,7 @@ private fun syncExternalValueToEditText(
     editText.setSelection(targetSel.coerceIn(0, editText.text?.length ?: 0))
     bridge.recentEmittedTexts.clear()
     bridge.lastEmittedText = value
-    onLocalTextUpdated(value)
+    onEmptyChanged(value.isEmpty())
   } finally {
     bridge.isProgrammaticUpdate = false
   }
@@ -269,7 +315,9 @@ fun ClinicOutlinedTextField(
   val actualInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
   val isFocused by actualInteractionSource.collectIsFocusedAsState()
   val isPassword = visualTransformation is PasswordVisualTransformation
-  var localText by remember { mutableStateOf(value) }
+  // Only recompose DecorationBox when field transitions between empty <-> non-empty,
+  // avoiding per-keystroke Compose layout churn while typing!
+  var isFieldEmpty by remember { mutableStateOf(value.isEmpty()) }
   val latestOnValueChange by rememberUpdatedState(onValueChange)
   val latestKeyboardActions by rememberUpdatedState(keyboardActions)
   val latestImeAction by rememberUpdatedState(keyboardOptions.imeAction)
@@ -278,6 +326,7 @@ fun ClinicOutlinedTextField(
 
   val bridge = remember {
     EditTextBridge(
+      lastSeenPropValue = value,
       lastEmittedText = value,
       onValueChange = latestOnValueChange,
       keyboardActions = latestKeyboardActions,
@@ -311,8 +360,7 @@ fun ClinicOutlinedTextField(
     )
 
   var editTextRef by remember { mutableStateOf<EditText?>(null) }
-
-  val decorationDisplayValue = if (readOnly || !enabled) value else localText
+  val decorationDisplayValue = if (readOnly || !enabled) value else if (isFieldEmpty) "" else " "
 
   Box(
     modifier = fieldModifier.then(
@@ -363,8 +411,9 @@ fun ClinicOutlinedTextField(
                 minWidth = 0
                 minimumWidth = 0
 
-                applyEditTextStyleAndConfig(
+                applyEditTextStyleAndConfigIfChanged(
                   editText = this,
+                  bridge = bridge,
                   textStyle = mergedTextStyle,
                   textColor = resolvedTextColor,
                   cursorColor = cursorColor,
@@ -373,13 +422,15 @@ fun ClinicOutlinedTextField(
                   minLines = minLines,
                   maxLines = maxLines,
                   keyboardOptions = keyboardOptions,
-                  isPassword = isPassword,
-                  previousConfigTag = null
+                  isPassword = isPassword
                 )
 
                 bridge.isProgrammaticUpdate = true
                 setText(value)
                 setSelection(value.length)
+                bridge.lastSeenPropValue = value
+                bridge.lastEmittedText = value
+                isFieldEmpty = value.isEmpty()
                 bridge.isProgrammaticUpdate = false
 
                 addTextChangedListener(object : TextWatcher {
@@ -394,7 +445,10 @@ fun ClinicOutlinedTextField(
                       while (bridge.recentEmittedTexts.size > 24) {
                         bridge.recentEmittedTexts.removeFirst()
                       }
-                      localText = currentText
+                      val nowEmpty = currentText.isEmpty()
+                      if (isFieldEmpty != nowEmpty) {
+                        isFieldEmpty = nowEmpty
+                      }
                       bridge.onValueChange(currentText)
                     }
                   }
@@ -480,10 +534,9 @@ fun ClinicOutlinedTextField(
             },
             update = { editText ->
               editTextRef = editText
-              @Suppress("UNCHECKED_CAST")
-              val prevTag = editText.tag as? Pair<Boolean, Boolean>
-              applyEditTextStyleAndConfig(
+              applyEditTextStyleAndConfigIfChanged(
                 editText = editText,
+                bridge = bridge,
                 textStyle = mergedTextStyle,
                 textColor = resolvedTextColor,
                 cursorColor = cursorColor,
@@ -492,14 +545,15 @@ fun ClinicOutlinedTextField(
                 minLines = minLines,
                 maxLines = maxLines,
                 keyboardOptions = keyboardOptions,
-                isPassword = isPassword,
-                previousConfigTag = prevTag
+                isPassword = isPassword
               )
               syncExternalValueToEditText(
                 editText = editText,
                 value = value,
                 bridge = bridge,
-                onLocalTextUpdated = { localText = it }
+                onEmptyChanged = { nowEmpty ->
+                  if (isFieldEmpty != nowEmpty) isFieldEmpty = nowEmpty
+                }
               )
             }
           )
@@ -545,8 +599,10 @@ fun ClinicInlineTextField(
   placeholder: @Composable (() -> Unit)? = null
 ) {
   val latestOnValueChange by rememberUpdatedState(onValueChange)
+  var isFieldEmpty by remember { mutableStateOf(value.isEmpty()) }
   val bridge = remember {
     EditTextBridge(
+      lastSeenPropValue = value,
       lastEmittedText = value,
       onValueChange = latestOnValueChange,
       keyboardActions = KeyboardActions.Default,
@@ -559,7 +615,7 @@ fun ClinicInlineTextField(
 
   val textColor = textStyle.color.takeOrElse { Color(0xFF0F172A) }
   Box(modifier = modifier, contentAlignment = Alignment.CenterEnd) {
-    if (value.isEmpty() && placeholder != null) {
+    if (isFieldEmpty && placeholder != null) {
       placeholder()
     }
     if (!enabled) {
@@ -585,8 +641,9 @@ fun ClinicInlineTextField(
             minimumHeight = 0
             minWidth = 0
             minimumWidth = 0
-            applyEditTextStyleAndConfig(
+            applyEditTextStyleAndConfigIfChanged(
               editText = this,
+              bridge = bridge,
               textStyle = textStyle,
               textColor = textColor,
               cursorColor = Color(0xFF0F766E),
@@ -595,12 +652,14 @@ fun ClinicInlineTextField(
               minLines = 1,
               maxLines = 1,
               keyboardOptions = keyboardOptions,
-              isPassword = false,
-              previousConfigTag = null
+              isPassword = false
             )
             bridge.isProgrammaticUpdate = true
             setText(value)
             setSelection(value.length)
+            bridge.lastSeenPropValue = value
+            bridge.lastEmittedText = value
+            isFieldEmpty = value.isEmpty()
             bridge.isProgrammaticUpdate = false
 
             addTextChangedListener(object : TextWatcher {
@@ -615,6 +674,10 @@ fun ClinicInlineTextField(
                   while (bridge.recentEmittedTexts.size > 24) {
                     bridge.recentEmittedTexts.removeFirst()
                   }
+                  val nowEmpty = currentText.isEmpty()
+                  if (isFieldEmpty != nowEmpty) {
+                    isFieldEmpty = nowEmpty
+                  }
                   bridge.onValueChange(currentText)
                 }
               }
@@ -622,10 +685,9 @@ fun ClinicInlineTextField(
           }
         },
         update = { editText ->
-          @Suppress("UNCHECKED_CAST")
-          val prevTag = editText.tag as? Pair<Boolean, Boolean>
-          applyEditTextStyleAndConfig(
+          applyEditTextStyleAndConfigIfChanged(
             editText = editText,
+            bridge = bridge,
             textStyle = textStyle,
             textColor = textColor,
             cursorColor = Color(0xFF0F766E),
@@ -634,14 +696,15 @@ fun ClinicInlineTextField(
             minLines = 1,
             maxLines = 1,
             keyboardOptions = keyboardOptions,
-            isPassword = false,
-            previousConfigTag = prevTag
+            isPassword = false
           )
           syncExternalValueToEditText(
             editText = editText,
             value = value,
             bridge = bridge,
-            onLocalTextUpdated = {}
+            onEmptyChanged = { nowEmpty ->
+              if (isFieldEmpty != nowEmpty) isFieldEmpty = nowEmpty
+            }
           )
         }
       )

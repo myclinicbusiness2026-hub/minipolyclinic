@@ -553,20 +553,22 @@ fun ClinicalHistorySection(
 
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         activeComplaints.forEachIndexed { index, complaint ->
-          ComplaintDetailCard(
-            index = index,
-            complaint = complaint,
-            isCardExpanded = expandedComplaintId == complaint.id,
-            onToggleExpand = {
-              expandedComplaintId = if (expandedComplaintId == complaint.id) null else complaint.id
-            },
-            onSync = { syncHistory() },
-            onRemove = {
-              if (expandedComplaintId == complaint.id) expandedComplaintId = null
-              activeComplaints.removeAt(index)
-              syncHistory()
-            }
-          )
+          key(complaint.id) {
+            ComplaintDetailCard(
+              index = index,
+              complaint = complaint,
+              isCardExpanded = expandedComplaintId == complaint.id,
+              onToggleExpand = {
+                expandedComplaintId = if (expandedComplaintId == complaint.id) null else complaint.id
+              },
+              onSync = { syncHistory() },
+              onRemove = {
+                if (expandedComplaintId == complaint.id) expandedComplaintId = null
+                activeComplaints.removeAt(index)
+                syncHistory()
+              }
+            )
+          }
         }
       }
     }
@@ -604,7 +606,7 @@ fun ClinicalHistorySection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
           ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
               Box(
                 modifier = Modifier
                   .size(26.dp)
@@ -636,6 +638,7 @@ fun ClinicalHistorySection(
             }
 
             if (bgCount > 0) {
+              Spacer(modifier = Modifier.width(6.dp))
               Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = Color(0xFFE3F2FD),
@@ -646,6 +649,8 @@ fun ClinicalHistorySection(
                   fontSize = 9.5.sp,
                   fontWeight = FontWeight.Bold,
                   color = Color(0xFF1565C0),
+                  maxLines = 1,
+                  softWrap = false,
                   modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                 )
               }

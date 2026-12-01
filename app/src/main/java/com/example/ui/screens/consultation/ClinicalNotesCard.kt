@@ -266,15 +266,34 @@ fun ClinicalNotesCard(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+          ) {
             Icon(Icons.Default.HistoryEdu, contentDescription = null, tint = MedicalGreenDark, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("၁။ ရောဂါရာဇဝင်နှင့် မေးမြန်းစစ်ဆေးချက် (Chief Complaints & Clinical History)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
+            Text(
+              "၁။ ရောဂါရာဇဝင်နှင့် မေးမြန်းစစ်ဆေးချက် (Chief Complaints & Clinical History)",
+              fontSize = 11.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = MedicalGreenDark
+            )
           }
-          Row(verticalAlignment = Alignment.CenterVertically) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 6.dp)
+          ) {
             if (hasHistory) {
               Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFFDCFCE7)) {
-                Text(if (historyCount > 0) "✓ $historyCount Complaints" else "✓ Documented", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                Text(
+                  if (historyCount > 0) "✓ $historyCount Complaints" else "✓ Documented",
+                  fontSize = 8.5.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = MedicalGreenDark,
+                  maxLines = 1,
+                  softWrap = false,
+                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
               }
               Spacer(modifier = Modifier.width(4.dp))
             }
@@ -314,15 +333,34 @@ fun ClinicalNotesCard(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+          ) {
             Icon(Icons.Default.AccessibilityNew, contentDescription = null, tint = Color(0xFF0288D1), modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("၂။ စနစ်တကျ ခန္ဓာကိုယ် စမ်းသပ်စစ်ဆေးချက် (Physical Examination)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0277BD))
+            Text(
+              "၂။ စနစ်တကျ ခန္ဓာကိုယ် စမ်းသပ်စစ်ဆေးချက် (Physical Examination)",
+              fontSize = 11.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = Color(0xFF0277BD)
+            )
           }
-          Row(verticalAlignment = Alignment.CenterVertically) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 6.dp)
+          ) {
             if (hasExam) {
               Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFFE0F2FE)) {
-                Text(if (examPinCount > 0) "✓ $examPinCount Pins" else "✓ Documented", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0277BD), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                Text(
+                  if (examPinCount > 0) "✓ $examPinCount Pins" else "✓ Documented",
+                  fontSize = 8.5.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = Color(0xFF0277BD),
+                  maxLines = 1,
+                  softWrap = false,
+                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
               }
               Spacer(modifier = Modifier.width(4.dp))
             }

@@ -537,6 +537,7 @@ data class SyncDataPayload(
         put("givenBy", v.givenBy)
         put("remarks", v.remarks)
         put("regimeName", v.regimeName)
+        put("isReminderSent", v.isReminderSent)
       }
       vacArr.put(vo)
     }

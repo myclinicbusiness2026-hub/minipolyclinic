@@ -773,7 +773,12 @@ class LocalWifiSyncManager(
           .toMutableMap()
         incomingVaccines.forEach { rv ->
           if (!allDeletedPatientIds.contains(rv.patientId)) {
-            vacMap[rv.id] = rv
+            val existingVac = vacMap[rv.id]
+            vacMap[rv.id] = if (existingVac != null && (existingVac.isReminderSent || rv.isReminderSent)) {
+              rv.copy(isReminderSent = existingVac.isReminderSent || rv.isReminderSent)
+            } else {
+              rv
+            }
           }
         }
         ClinicDataPersistence.saveVaccines(context, vacMap.values.toList())

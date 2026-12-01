@@ -74,7 +74,8 @@ fun ConsultationClinicalRecordPane(
   canvasNotesState: String,
   onOpenFullscreenCanvas: () -> Unit,
   onEditRecord: ((ConsultationRecord) -> Unit)? = null,
-  isReadOnly: Boolean = false
+  isReadOnly: Boolean = false,
+  isRecallEditMode: Boolean = false
 ) {
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     // 1. Patient Banner Card with Allergies Alert
@@ -101,8 +102,8 @@ fun ConsultationClinicalRecordPane(
       attachmentsCount = attachmentsState.size
     )
 
-    // 1.5. Past Consultation History (EMR) for Follow-up & 2nd Visit Patients
-    if (pastConsultations.isNotEmpty() || patient.isFollowUp) {
+    // 1.5. Past Consultation History (EMR) for Follow-up & 2nd Visit Patients (suppressed when editing recalled record)
+    if (!isRecallEditMode && (pastConsultations.isNotEmpty() || patient.isFollowUp)) {
       PastConsultationHistoryCard(
         pastRecords = pastConsultations,
         onRepeatPrescriptions = { pastDrugs ->

@@ -73,7 +73,26 @@ class FollowUpAlarmReceiver : BroadcastReceiver() {
         val alreadyCheckedIn = p.hn.isNotBlank() && p.hn.trim().lowercase(Locale.US) in todayCheckedInHns && p.registrationDate != todayStr
         isoDue == todayStr && !p.isReminderSent && !alreadyCheckedIn
       }
-      val dueVaccines = vaccines.filter { v ->
+      val patientById = patients.associateBy { it.id }
+      val latestVaccines = vaccines
+        .mapIndexed { idx, v ->
+          val linked = patientById[v.patientId]
+            ?: patients.filter { it.name.equals(v.patientName, ignoreCase = true) }.maxByOrNull { it.registrationDate }
+          val hnKey = linked?.hn?.trim()?.lowercase(Locale.US).orEmpty()
+          val patKey = if (hnKey.isNotBlank() && hnKey != "walk-in") "hn:$hnKey" else "id:${v.patientId}"
+          val vacNameKey = v.vaccineName.trim().lowercase(Locale.US).substringBefore("(").trim()
+          val givenIso = parseDueIso(v.dateAdministered.ifBlank { v.givenDate }) ?: (linked?.registrationDate ?: "")
+          val doseOrd = Regex("""(\d+)""").find(v.doseNumber)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+          Triple(patKey to vacNameKey, v, Triple(givenIso, doseOrd, idx))
+        }
+        .groupBy { it.first }
+        .values
+        .mapNotNull { grp ->
+          grp.maxWithOrNull(compareBy({ it.third.first }, { it.third.second }, { it.third.third }))?.second
+        }
+
+      val dueVaccines = latestVaccines.filter { v ->
+        if (v.isReminderSent) return@filter false
         val effectiveGiven = v.dateAdministered.ifBlank { v.givenDate }
         val isoNext = parseDueIso(v.nextDueDate, effectiveGiven)
         val vacGivenIso = parseDueIso(effectiveGiven) ?: ""

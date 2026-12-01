@@ -616,7 +616,8 @@ object SyncPayloadParser {
           batchNumber = o.optString("batchNumber").ifBlank { o.optString("batchLotNumber") },
           givenBy = o.optString("givenBy", "Nurse"),
           remarks = o.optString("remarks"),
-          regimeName = o.optString("regimeName")
+          regimeName = o.optString("regimeName"),
+          isReminderSent = o.optBoolean("isReminderSent", false)
         )
       )
     }

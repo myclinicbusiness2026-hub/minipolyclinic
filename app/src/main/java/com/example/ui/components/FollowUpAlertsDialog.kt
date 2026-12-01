@@ -31,8 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.model.ConsultationRecord
+import com.example.model.Invoice
 import com.example.model.Patient
 import com.example.model.VaccineRecord
+import com.example.ui.screens.treatment.TreatmentCard
+import com.example.ui.screens.treatment.TreatmentStatus
 import com.example.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -81,16 +85,58 @@ internal fun parseFollowUpDueIso(raw: String?, baseDateStr: String? = null): Str
   return null
 }
 
+private fun extractDoseOrder(doseNumber: String): Int {
+  val norm = doseNumber
+    .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
+    .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
+  val num = Regex("""(\d+)""").find(norm)?.groupValues?.getOrNull(1)?.toIntOrNull()
+  if (num != null) return num
+  val lower = norm.lowercase(Locale.US)
+  return when {
+    lower.contains("booster") || lower.contains("annual") -> 99
+    else -> 0
+  }
+}
+
+private fun isVaccineFollowUpReason(reason: String): Boolean {
+  return reason.contains("ကာကွယ်ဆေး") ||
+    reason.contains("Vaccine", ignoreCase = true) ||
+    Regex("""\bDose\s*\d""", RegexOption.IGNORE_CASE).containsMatchIn(reason)
+}
+
 /**
- * Merges Patient follow-up due dates and VaccineRecord pending schedules,
- * while automatically excluding patients who already arrived/registered strictly after the schedule was created.
+ * Merges Patient follow-up due dates and the LATEST VaccineRecord schedule per patient+vaccine,
+ * preserving Reminded state and automatically excluding patients who already returned/completed visits.
  */
 fun buildActiveFollowUpPatientsList(
   patients: List<Patient>,
   vaccines: List<VaccineRecord>,
-  todayStr: String
+  todayStr: String,
+  consultations: List<ConsultationRecord> = emptyList(),
+  treatmentCards: List<TreatmentCard> = emptyList(),
+  invoices: List<Invoice> = emptyList()
 ): List<Patient> {
-  // Identify latest registration date per HN / name+phone so arrived follow-ups auto-hide
+  fun sameIdentity(a: Patient, b: Patient): Boolean {
+    if (a.id == b.id) return true
+    val hnA = a.hn.trim().lowercase(Locale.US)
+    val hnB = b.hn.trim().lowercase(Locale.US)
+    if (hnA.isNotBlank() && hnA != "walk-in" && hnA == hnB) return true
+    if (a.phone.isNotBlank() && b.phone.isNotBlank() && a.phone.trim() == b.phone.trim() && a.name.equals(b.name, true)) return true
+    return false
+  }
+
+  val hnByPatientId = patients.associate { it.id to it.hn.trim().lowercase(Locale.US) }
+
+  fun matchesRecord(p: Patient, recPatientId: String, recHn: String, recName: String): Boolean {
+    if (recPatientId.isNotBlank() && recPatientId == p.id) return true
+    val pHn = p.hn.trim().lowercase(Locale.US)
+    val rHn = recHn.ifBlank { hnByPatientId[recPatientId] ?: "" }.trim().lowercase(Locale.US)
+    if (pHn.isNotBlank() && pHn != "walk-in" && rHn.isNotBlank() && rHn != "walk-in" && pHn == rHn) return true
+    val cleanRecName = recName.substringBefore("(").trim()
+    return cleanRecName.isNotBlank() && p.name.trim().equals(cleanRecName, ignoreCase = true)
+  }
+
+  // Patients who registered today for a new visit / direct injection without a new follow-up due date
   val arrivedTodayHns = patients
     .filter { it.registrationDate >= todayStr && it.followUpDueDate.isNullOrBlank() && it.hn.isNotBlank() && !it.hn.equals("WALK-IN", true) }
     .map { it.hn.trim().lowercase(Locale.US) }
@@ -98,14 +144,38 @@ fun buildActiveFollowUpPatientsList(
 
   fun hasAlreadyArrived(p: Patient, dueIso: String, anchorDate: String = p.registrationDate): Boolean {
     val hnKey = p.hn.trim().lowercase(Locale.US)
+    // 1. Any newer patient registration row strictly after the schedule anchor date (including early returns)
     val newerVisitExists = patients.any { other ->
-      if (other.id == p.id) return@any false
-      val samePatient = (hnKey.isNotBlank() && hnKey != "walk-in" && other.hn.trim().lowercase(Locale.US) == hnKey) ||
-        (p.phone.isNotBlank() && other.phone.trim() == p.phone.trim() && other.name.equals(p.name, true))
-      samePatient && other.registrationDate >= dueIso && other.registrationDate > anchorDate
+      other.id != p.id && sameIdentity(p, other) && other.registrationDate > anchorDate
     }
     if (newerVisitExists) return true
-    if (dueIso <= todayStr && hnKey.isNotBlank() && hnKey in arrivedTodayHns && anchorDate != todayStr) return true
+
+    // 2. Checked in today for an active/non-follow-up visit
+    if (dueIso <= todayStr && hnKey.isNotBlank() && hnKey in arrivedTodayHns && anchorDate < todayStr) return true
+
+    // 3. Consultation completed strictly after the schedule was created
+    val hasNewerCons = consultations.any { c ->
+      val cDate = c.timestamp.take(10)
+      cDate.length == 10 && cDate > anchorDate && matchesRecord(p, c.patientId, c.patientHn, c.patientName)
+    }
+    if (hasNewerCons) return true
+
+    // 4. Treatment/Injection dose administered strictly after the schedule was created
+    val hasNewerTreatment = treatmentCards.any { card ->
+      matchesRecord(p, card.patientId, card.patientHn, card.patientName) &&
+        card.sessions.any { s ->
+          s.status == TreatmentStatus.COMPLETED &&
+            (s.administeredAt?.take(10) ?: "") > anchorDate
+        }
+    }
+    if (hasNewerTreatment) return true
+
+    // 5. Invoice billed strictly after the schedule was created
+    val hasNewerInvoice = invoices.any { inv ->
+      inv.dateString > anchorDate && matchesRecord(p, inv.patientId, "", inv.patientName)
+    }
+    if (hasNewerInvoice) return true
+
     return false
   }
 
@@ -115,17 +185,10 @@ fun buildActiveFollowUpPatientsList(
     if (p.followUpDueDate != isoDue) p.copy(followUpDueDate = isoDue) else p
   }.toMutableList()
 
-  // Only let active (un-reminded) entries suppress duplicate vaccine alerts for the same patient/HN
-  val coveredPatientIds = baseList.filter { !it.isReminderSent }.map { it.id }.toMutableSet()
-  val coveredHns = baseList
-    .filter { !it.isReminderSent }
-    .mapNotNull { it.hn.trim().lowercase(Locale.US).takeIf { h -> h.isNotBlank() && h != "walk-in" } }
-    .toMutableSet()
-
-  vaccines.forEach { vac ->
-    val effectiveGivenDate = vac.dateAdministered.ifBlank { vac.givenDate }
-    val vacDueIso = parseFollowUpDueIso(vac.nextDueDate, effectiveGivenDate) ?: return@forEach
-    val linkedPatient = patients.find { it.id == vac.patientId }
+  // Group vaccines by Patient/HN + Vaccine Name and keep ONLY the latest administered dose per course!
+  val patientById = patients.associateBy { it.id }
+  val groupedVaccines = vaccines.mapIndexed { idx, vac ->
+    val linked = patientById[vac.patientId]
       ?: patients.filter { it.name.equals(vac.patientName, ignoreCase = true) }.maxByOrNull { it.registrationDate }
       ?: Patient(
         id = vac.patientId.ifBlank { "VAC-${vac.id}" },
@@ -133,20 +196,51 @@ fun buildActiveFollowUpPatientsList(
         name = vac.patientName,
         age = 0
       )
-    val linkedHn = linkedPatient.hn.trim().lowercase(Locale.US)
-    val vacGivenIso = parseFollowUpDueIso(effectiveGivenDate) ?: linkedPatient.registrationDate
-    val alreadyListed = linkedPatient.id in coveredPatientIds || (linkedHn.isNotBlank() && linkedHn != "walk-in" && linkedHn in coveredHns)
-    if (!alreadyListed && !hasAlreadyArrived(linkedPatient, vacDueIso, vacGivenIso)) {
+    val linkedHn = linked.hn.trim().lowercase(Locale.US)
+    val patKey = if (linkedHn.isNotBlank() && linkedHn != "walk-in") "hn:$linkedHn" else "id:${linked.id}"
+    val vacNameKey = vac.vaccineName.trim().lowercase(Locale.US).substringBefore("(").trim().ifBlank { "vaccine" }
+    val givenIso = parseFollowUpDueIso(vac.dateAdministered.ifBlank { vac.givenDate }) ?: linked.registrationDate
+    Triple(patKey to vacNameKey, Triple(vac, linked, givenIso), extractDoseOrder(vac.doseNumber) to idx)
+  }.groupBy { it.first }
+
+  groupedVaccines.forEach { (_, entries) ->
+    val latestEntry = entries.maxWithOrNull(
+      compareBy<Triple<Pair<String, String>, Triple<VaccineRecord, Patient, String>, Pair<Int, Int>>>(
+        { it.second.third },       // givenIso
+        { it.third.first },        // dose order (e.g. Dose 3 > Dose 2 > Dose 1)
+        { it.third.second }        // original insertion index
+      )
+    ) ?: return@forEach
+
+    val latestVac = latestEntry.second.first
+    val linkedPatient = latestEntry.second.second
+    val vacGivenIso = latestEntry.second.third
+    val vacDueIso = parseFollowUpDueIso(latestVac.nextDueDate, latestVac.dateAdministered.ifBlank { latestVac.givenDate })
+
+    // Check if user already clicked Reminded on the matching Patient row for this exact due date
+    val matchingRowRemindedSameDue = baseList.any {
+      sameIdentity(it, linkedPatient) && it.followUpDueDate == vacDueIso && it.isReminderSent
+    }
+
+    // Remove any stale Dose 1/Dose 2 vaccine rows from baseList for this patient so only latest dose counts
+    val shortVacName = latestVac.vaccineName.trim().substringBefore("(").trim()
+    baseList.removeAll { row ->
+      sameIdentity(row, linkedPatient) &&
+        isVaccineFollowUpReason(row.followUpReason) &&
+        (shortVacName.isBlank() || row.followUpReason.contains(shortVacName, ignoreCase = true) || !row.followUpReason.contains("ကာကွယ်ဆေး"))
+    }
+
+    // If latest dose completed the course (vacDueIso == null), do NOT emit any older dose alert!
+    if (vacDueIso == null) return@forEach
+
+    if (!hasAlreadyArrived(linkedPatient, vacDueIso, vacGivenIso)) {
       if (vacDueIso >= vacGivenIso || vacDueIso <= todayStr) {
-        coveredPatientIds.add(linkedPatient.id)
-        if (linkedHn.isNotBlank() && linkedHn != "walk-in") coveredHns.add(linkedHn)
-        // If this patient existed as a reminded old follow-up row, replace/add active vaccine follow-up cleanly
-        baseList.removeAll { it.isReminderSent && (it.id == linkedPatient.id || (linkedHn.isNotBlank() && linkedHn != "walk-in" && it.hn.equals(linkedPatient.hn, true))) }
+        val isReminded = latestVac.isReminderSent || matchingRowRemindedSameDue
         baseList.add(
           linkedPatient.copy(
             followUpDueDate = vacDueIso,
-            followUpReason = "💉 ကာကွယ်ဆေး (${vac.vaccineName} - ${vac.doseNumber} အပြီး နောက်အကြိမ်)",
-            isReminderSent = false
+            followUpReason = "💉 ကာကွယ်ဆေး (${latestVac.vaccineName} - ${latestVac.doseNumber} အပြီး နောက်အကြိမ်)",
+            isReminderSent = isReminded
           )
         )
       }
@@ -167,6 +261,9 @@ fun buildActiveFollowUpPatientsList(
 fun FollowUpAlertsDialog(
   patients: List<Patient>,
   vaccines: List<VaccineRecord> = emptyList(),
+  consultations: List<ConsultationRecord> = emptyList(),
+  treatmentCards: List<TreatmentCard> = emptyList(),
+  invoices: List<Invoice> = emptyList(),
   onDismiss: () -> Unit,
   onMarkReminded: (patientId: String) -> Unit,
   onQueuePatient: (patient: Patient) -> Unit
@@ -175,9 +272,9 @@ fun FollowUpAlertsDialog(
   val isMobile = LocalConfiguration.current.screenWidthDp < 600
   val todayStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
 
-  // Patients with follow-up due dates + synced Vaccination schedules (excluding arrived patients)
-  val followUpPatients = remember(patients, vaccines, todayStr) {
-    buildActiveFollowUpPatientsList(patients, vaccines, todayStr)
+  // Patients with follow-up due dates + latest Vaccination schedules (excluding arrived patients)
+  val followUpPatients = remember(patients, vaccines, consultations, treatmentCards, invoices, todayStr) {
+    buildActiveFollowUpPatientsList(patients, vaccines, todayStr, consultations, treatmentCards, invoices)
   }
 
   val activeFollowUps = remember(followUpPatients) {

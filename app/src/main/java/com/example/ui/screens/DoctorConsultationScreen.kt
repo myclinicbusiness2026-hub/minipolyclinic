@@ -272,11 +272,15 @@ fun DoctorConsultationScreen(
   // Restore in-progress active draft for active patient if currently being edited today
   val draftConsultations by viewModel.draftConsultations.collectAsState()
   val consultations by viewModel.consultations.collectAsState()
-  LaunchedEffect(patientId) {
+  val recallingPatients by viewModel.recallingPatients.collectAsState()
+  val recalledConsId = activePatient?.id?.let { recallingPatients[it] }
+  val isRecallEditMode = activePatient != null && recallingPatients.containsKey(activePatient.id)
+  LaunchedEffect(patientId, recalledConsId) {
     if (activePatient != null) {
       val draft = viewModel.getDraftConsultation(activePatient.id)
+      val recalledRecord = if (!recalledConsId.isNullOrBlank()) consultations.find { it.id == recalledConsId } else null
       val lastCompleted = consultations.filter { it.patientId == activePatient.id }.maxByOrNull { it.timestamp }
-      val targetRecord = draft ?: lastCompleted
+      val targetRecord = draft ?: recalledRecord ?: lastCompleted
       if (targetRecord != null) {
         val draft = targetRecord
         if (draft.subjective.isNotBlank()) subjective = draft.subjective
@@ -316,6 +320,16 @@ fun DoctorConsultationScreen(
         }
         if (draft.draftTreatmentCards.isNotEmpty() && orderedTreatmentCards.isEmpty()) {
           orderedTreatmentCards.addAll(draft.draftTreatmentCards)
+        }
+        // Fallback for recalled completed consultations whose injections are stored as invoice-linked TreatmentCards
+        if (orderedTreatmentCards.isEmpty()) {
+          val linkedInvId = invoices.find { it.consultationId == targetRecord.id }?.id
+          if (!linkedInvId.isNullOrBlank()) {
+            val linkedCards = viewModel.treatmentCards.value.filter { it.consultationInvoiceId == linkedInvId }
+            if (linkedCards.isNotEmpty()) {
+              orderedTreatmentCards.addAll(linkedCards)
+            }
+          }
         }
       }
       val pendingCards = viewModel.treatmentCards.value.filter {
@@ -368,15 +382,21 @@ fun DoctorConsultationScreen(
         doctorNameOverride = effectiveDoctor.first,
         doctorDegreeOverride = effectiveDoctor.second,
         doctorSamaOverride = effectiveDoctor.third,
-        treatmentOrders = orderedTreatmentCards.toList()
+        treatmentOrders = orderedTreatmentCards.toList(),
+        hasExplicitTreatmentOrders = true
       )
     }
   }
 
-  // Past consultations for 2nd visit / follow-up review
-  val pastConsultations = remember(patientId, patientHn) {
+  // Past consultations for 2nd visit / follow-up review (exclude the record currently being edited in Recall mode)
+  val pastConsultations = remember(patientId, patientHn, isRecallEditMode, recalledConsId) {
     if (activePatient != null) {
-      viewModel.getPatientConsultationHistory(activePatient.id, activePatient.hn)
+      val allHistory = viewModel.getPatientConsultationHistory(activePatient.id, activePatient.hn)
+      if (isRecallEditMode && !recalledConsId.isNullOrBlank()) {
+        allHistory.filterNot { it.id == recalledConsId }
+      } else {
+        allHistory
+      }
     } else {
       emptyList()
     }
@@ -899,6 +919,48 @@ fun DoctorConsultationScreen(
           }
         }
 
+        // Recall Edit Mode Banner with Cancel Edit button
+        if (activePatient != null && isRecallEditMode) {
+          Surface(
+            shape = RoundedCornerShape(4.dp),
+            color = Color(0xFFFEF3C7),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF59E0B)),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp)
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.EditNote, contentDescription = null, tint = Color(0xFFB45309), modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                  "✏️ မှတ်တမ်းပြင်ဆင်နေဆဲ (Recall Edit — မှားယွင်းမှုပြင်ရန်သာ • ထပ်လာပြခြင်းမဟုတ်ပါ)",
+                  fontSize = 10.sp,
+                  color = Color(0xFF92400E),
+                  fontWeight = FontWeight.Bold
+                )
+              }
+              Spacer(modifier = Modifier.width(6.dp))
+              OutlinedButton(
+                onClick = {
+                  viewModel.cancelRecallPatientConsultation(activePatient.id)
+                  Toast.makeText(context, "ပြင်ဆင်မှု ပယ်ဖျက်ပြီး မူလနေရာသို့ ပြန်ပို့ပြီးပါပြီ", Toast.LENGTH_SHORT).show()
+                },
+                shape = RoundedCornerShape(4.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFD97706)),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                modifier = Modifier.height(25.dp)
+              ) {
+                Icon(Icons.Default.Close, contentDescription = null, tint = Color(0xFF92400E), modifier = Modifier.size(12.dp))
+                Spacer(modifier = Modifier.width(3.dp))
+                Text("Cancel Edit (မပြင်တော့ပါ)", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF92400E))
+              }
+            }
+          }
+        }
+
         // Sticky Allergy Alert Banner (Always visible in Header!)
         if (activePatient != null && activePatient.effectiveAllergies.isNotEmpty()) {
           Surface(
@@ -1214,7 +1276,8 @@ fun DoctorConsultationScreen(
                 canvasNotesState = canvasNotesState,
                 onOpenFullscreenCanvas = { showScribbleExpanded = true },
                 onEditRecord = { record -> if (!isReadOnly) editingConsultation = record },
-                isReadOnly = isReadOnly
+                isReadOnly = isReadOnly,
+                isRecallEditMode = isRecallEditMode
               )
 
               val patientLabOrders = remember(activePatient, labOrders) {
@@ -1329,7 +1392,8 @@ fun DoctorConsultationScreen(
               canvasNotesState = canvasNotesState,
               onOpenFullscreenCanvas = { showScribbleExpanded = true },
               onEditRecord = { record -> if (!isReadOnly) editingConsultation = record },
-              isReadOnly = isReadOnly
+              isReadOnly = isReadOnly,
+              isRecallEditMode = isRecallEditMode
             )
 
             val mobilePatientLabOrders = remember(activePatient, labOrders) {
@@ -1801,13 +1865,13 @@ fun DoctorConsultationScreen(
       onAddVaccine = { rec ->
         viewModel.addVaccineRecord(rec)
         if (!rec.nextDueDate.isNullOrBlank()) {
-          followUpAppointmentText = rec.nextDueDate
+          followUpAppointmentText = "ကာကွယ်ဆေး (${rec.vaccineName} - ${rec.doseNumber}): ${rec.nextDueDate}"
         }
       },
       onUpdateVaccine = { rec ->
         viewModel.saveOrUpdateVaccineRecord(rec)
         if (!rec.nextDueDate.isNullOrBlank()) {
-          followUpAppointmentText = rec.nextDueDate
+          followUpAppointmentText = "ကာကွယ်ဆေး (${rec.vaccineName} - ${rec.doseNumber}): ${rec.nextDueDate}"
         }
       },
       onDeleteVaccine = { id -> viewModel.deleteVaccineRecord(id) }

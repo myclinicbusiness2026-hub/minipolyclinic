@@ -663,7 +663,8 @@ data class VaccineRecord(
   val batchLotNumber: String = batchNumber,
   val givenBy: String = "Nurse",
   val remarks: String = "",
-  val regimeName: String = vaccineName
+  val regimeName: String = vaccineName,
+  val isReminderSent: Boolean = false
 ) {
   constructor(
     id: String = UUID.randomUUID().toString(),
