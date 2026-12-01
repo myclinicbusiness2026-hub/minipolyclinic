@@ -538,7 +538,9 @@ fun formatDosageAndDirection(drug: PrescribedDrug): String {
     return "-"
   }
   val freqRaw = drug.frequency.trim()
+  val isTapering = freqRaw.contains("→") || freqRaw.contains("->")
   val cleanFreq = when {
+    isTapering -> freqRaw.removeSurrounding("(", ")").trim()
     freqRaw.contains("1-1-1-1") || freqRaw.contains("qid", ignoreCase = true) || freqRaw.contains("qds", ignoreCase = true) || freqRaw.contains("Four times", ignoreCase = true) -> "1-1-1-1"
     freqRaw.contains("1-1-1") || freqRaw.contains("tds", ignoreCase = true) || freqRaw.contains("tid", ignoreCase = true) || freqRaw.contains("Thrice daily", ignoreCase = true) || freqRaw.contains("Three times", ignoreCase = true) -> "1-1-1"
     freqRaw.contains("1-0-1") || freqRaw.contains("bid", ignoreCase = true) || freqRaw.contains("bd", ignoreCase = true) || freqRaw.contains("Twice daily", ignoreCase = true) -> "1-0-1"
@@ -570,7 +572,7 @@ fun formatDosageAndDirection(drug: PrescribedDrug): String {
   }
 
   val parts = mutableListOf<String>()
-  if (cleanFreq.isNotBlank()) parts.add("($cleanFreq)")
+  if (cleanFreq.isNotBlank()) parts.add(if (isTapering) cleanFreq else "($cleanFreq)")
   if (cleanTiming.isNotBlank()) parts.add(cleanTiming)
   return parts.joinToString(" ")
 }

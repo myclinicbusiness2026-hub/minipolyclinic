@@ -53,6 +53,13 @@ fun DrugPickerModal(
   var duration by remember { mutableStateOf("5 Days") }
   var quantityText by remember { mutableStateOf("10") }
   var instructions by remember { mutableStateOf("") }
+  var isTaperingMode by remember { mutableStateOf(false) }
+  val taperSteps = remember {
+    mutableStateListOf(
+      Pair("2-2-2", 3),
+      Pair("1-1-1", 3)
+    )
+  }
 
   // State for Non-Store External Rx Tab
   var extDrugName by remember { mutableStateOf("") }
@@ -69,6 +76,13 @@ fun DrugPickerModal(
   var extQuantityText by remember { mutableStateOf("10") }
   var extInstructions by remember { mutableStateOf("") }
   var extNotes by remember { mutableStateOf("") }
+  var isExtTaperingMode by remember { mutableStateOf(false) }
+  val extTaperSteps = remember {
+    mutableStateListOf(
+      Pair("2-2-2", 3),
+      Pair("1-1-1", 3)
+    )
+  }
 
   // Stock warning dialog state
   var showOutOfStockDialog by remember { mutableStateOf(false) }
@@ -103,11 +117,70 @@ fun DrugPickerModal(
     return keywords.any { kw -> name.contains(kw) || df.contains(kw) || ut.contains(kw) }
   }
 
+  fun parseDoseToken(rawToken: String): Double {
+    val clean = rawToken.trim().lowercase()
+      .replace("tabs", "")
+      .replace("tab", "")
+      .replace("caps", "")
+      .replace("cap", "")
+      .trim()
+    return when (clean) {
+      "½", "1/2" -> 0.5
+      "¼", "1/4" -> 0.25
+      "¾", "3/4" -> 0.75
+      "1½", "1 1/2" -> 1.5
+      "2½", "2 1/2" -> 2.5
+      "3½", "3 1/2" -> 3.5
+      else -> {
+        if (clean.endsWith("½")) {
+          (clean.dropLast(1).toDoubleOrNull() ?: 0.0) + 0.5
+        } else {
+          clean.toDoubleOrNull() ?: 0.0
+        }
+      }
+    }
+  }
+
+  fun parseDosesPerDayFromPattern(freq: String): Double {
+    val trimmed = freq.trim()
+    if (trimmed.isBlank()) return 2.0
+    // Match multi-part dash schedules: e.g. 4-4-4, 2-2-2, 1-0-1, 1½-1½-1½, ½-0-½, 1-1-1-1
+    val dashMatch = Regex("""([0-9½¼¾./]+(?:\s*-\s*[0-9½¼¾./]+){1,3})""").find(trimmed)
+    if (dashMatch != null) {
+      val sum = dashMatch.groupValues[1]
+        .split("-")
+        .sumOf { part -> parseDoseToken(part) }
+      if (sum > 0.0) return sum
+    }
+    val leadingNum = Regex("""^\s*([0-9½¼¾./]+)""").find(trimmed)?.groupValues?.getOrNull(1)?.let { parseDoseToken(it) } ?: 1.0
+    val lower = trimmed.lowercase()
+    return when {
+      lower.contains("qid") || lower.contains("qds") || lower.contains("four") -> leadingNum * 4.0
+      lower.contains("tds") || lower.contains("tid") || lower.contains("three") || lower.contains("thrice") -> leadingNum * 3.0
+      lower.contains("bd") || lower.contains("bid") || lower.contains("twice") -> leadingNum * 2.0
+      lower.contains("od") || lower.contains("hs") || lower.contains("stat") || lower.contains("once") || lower.contains("night") -> leadingNum * 1.0
+      leadingNum > 0.0 && trimmed.matches(Regex("""^\s*[0-9½¼¾./]+\s*$""")) -> leadingNum
+      else -> 2.0
+    }
+  }
+
   // Calculation helper to auto-estimate recommended quantity based on frequency and duration
   fun calculateAutoQty(freq: String, durNum: Int, unit: String, isLiquid: Boolean = false): Int {
     if (isLiquid) return 1 // Syrups, creams, inhalers default to 1 bottle/tube!
     if (unit == "ပုံမှန်သောက်ရန်" || unit == "Regular") {
       return (durNum * 30).coerceAtLeast(30)
+    }
+    // Support tapering schedule string e.g. "2-2-2 (3d) → 1-1-1 (3d)"
+    if (freq.contains("→") || freq.contains("->")) {
+      val segments = freq.split("→", "->").map { it.trim() }.filter { it.isNotEmpty() }
+      val totalTaper = segments.sumOf { seg ->
+        val segDays = Regex("""\((\d+)\s*d""").find(seg)?.groupValues?.getOrNull(1)?.toIntOrNull()
+          ?: Regex("""x\s*(\d+)\s*(?:d|day)""", RegexOption.IGNORE_CASE).find(seg)?.groupValues?.getOrNull(1)?.toIntOrNull()
+          ?: 1
+        val segPerDay = parseDosesPerDayFromPattern(seg.substringBefore("("))
+        kotlin.math.ceil(segPerDay * segDays).toInt()
+      }
+      if (totalTaper > 0) return totalTaper
     }
     val days = when (unit) {
       "Weeks" -> durNum * 7
@@ -115,29 +188,49 @@ fun DrugPickerModal(
       "Stat" -> 1
       else -> durNum
     }
-    val dosesPerDay: Double = when {
-      freq.contains("1-1-1-1") || freq.contains("2-2-2-2") -> {
-        val mult = if (freq.startsWith("2")) 2.0 else if (freq.startsWith("½") || freq.startsWith("1/2")) 0.5 else 1.0
-        4.0 * mult
-      }
-      freq.contains("1-1-1") || freq.contains("2-2-2") -> {
-        val mult = if (freq.startsWith("2")) 2.0 else if (freq.startsWith("½") || freq.startsWith("1/2")) 0.5 else 1.0
-        3.0 * mult
-      }
-      freq.contains("1-0-1") || freq.contains("2-0-2") -> {
-        val mult = if (freq.startsWith("2")) 2.0 else if (freq.startsWith("½") || freq.startsWith("1/2")) 0.5 else 1.0
-        2.0 * mult
-      }
-      freq.contains("1-0-0") || freq.contains("0-0-1") || freq.contains("0-1-0") || freq.contains("2-0-0") || freq.contains("0-0-2") -> {
-        val mult = if (freq.startsWith("2")) 2.0 else if (freq.startsWith("½") || freq.startsWith("1/2")) 0.5 else 1.0
-        1.0 * mult
-      }
-      freq.contains("½-0-½") -> 1.0
-      freq.contains("½-0-0") || freq.contains("0-0-½") -> 0.5
-      else -> 2.0
-    }
+    val dosesPerDay = parseDosesPerDayFromPattern(freq)
     val total = kotlin.math.ceil(dosesPerDay * days).toInt()
     return total.coerceAtLeast(1)
+  }
+
+  fun parseDurationString(rawDur: String, fallbackNum: Int, fallbackUnit: String): Pair<Int, String> {
+    val trimmed = rawDur.trim()
+    val num = Regex("""(\d+)""").find(trimmed)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: fallbackNum
+    val lower = trimmed.lowercase()
+    val unit = when {
+      lower.contains("ပုံမှန်") || lower.contains("regular") -> "ပုံမှန်သောက်ရန်"
+      lower.contains("month") || trimmed.contains("လ") -> "Months"
+      lower.contains("week") || trimmed.contains("ပတ်") -> "Weeks"
+      lower.contains("stat") -> "Stat"
+      else -> if (trimmed.contains("day", true) || trimmed.contains("ရက်")) "Days" else fallbackUnit
+    }
+    return num.coerceAtLeast(1) to unit
+  }
+
+  fun computeTaperSummary(steps: List<Pair<String, Int>>): Triple<String, String, Int> {
+    val valid = steps.filter { it.first.isNotBlank() && it.second > 0 }
+    if (valid.isEmpty()) return Triple("1-0-1", "3 Days", 6)
+    val freqStr = valid.joinToString(" → ") { (pat, d) -> "${pat.trim()} (${d}d)" }
+    val totalDays = valid.sumOf { it.second }.coerceAtLeast(1)
+    val totalQty = valid.sumOf { (pat, d) -> calculateAutoQty(pat, d, "Days", isLiquid = false) }.coerceAtLeast(1)
+    return Triple(freqStr, "$totalDays Days", totalQty)
+  }
+
+  fun extractBasePattern(currentFreq: String): String {
+    if (currentFreq.contains("လိုအပ်ပါက")) return "လိုအပ်ပါက"
+    val dash = Regex("""([0-9½¼¾./]+(?:\s*-\s*[0-9½¼¾./]+){1,3})""").find(currentFreq)?.groupValues?.getOrNull(1)
+    if (dash != null) {
+      val parts = dash.split("-").map { it.trim() }
+      return when {
+        parts.size == 4 -> "1-1-1-1"
+        parts.size == 3 && parts[0] == "0" && parts[1] == "0" -> "0-0-1"
+        parts.size == 3 && parts[1] == "0" && parts[2] == "0" -> "1-0-0"
+        parts.size == 3 && parts[1] != "0" -> "1-1-1"
+        parts.size == 3 -> "1-0-1"
+        else -> "1-0-1"
+      }
+    }
+    return "1-0-1"
   }
 
   fun applyDoseToFreq(dose: String, basePattern: String): String {
@@ -598,9 +691,11 @@ fun DrugPickerModal(
                     onClick = {
                       isCustomDose = !isCustomDose
                       if (isCustomDose && customDoseText.isNotBlank()) {
+                        isTaperingMode = false
                         dosePerTime = customDoseText
-                        val base = "1-0-1"
+                        val base = extractBasePattern(frequency)
                         frequency = applyDoseToFreq(customDoseText, base)
+                        quantityText = calculateAutoQty(frequency, durationNum, durationUnit, isLiquid = isLiquid).toString()
                       }
                     },
                     label = { Text("+ စိတ်ကြိုက် (Custom)", fontSize = 9.sp, fontWeight = if (isCustomDose) FontWeight.Bold else FontWeight.Normal) },
@@ -618,8 +713,9 @@ fun DrugPickerModal(
                     customDoseText = it
                     dosePerTime = it
                     if (it.isNotBlank()) {
-                      val base = if (frequency.contains("-")) frequency.replace(Regex("""^[^\(]*\("""), "").replace(")", "").trim() else "1-0-1"
-                      frequency = applyDoseToFreq(it, if (base.isNotBlank()) base else "1-0-1")
+                      isTaperingMode = false
+                      val base = extractBasePattern(frequency)
+                      frequency = applyDoseToFreq(it, base)
                       quantityText = calculateAutoQty(frequency, durationNum, durationUnit, isLiquid = isLiquid).toString()
                     }
                   },
@@ -678,34 +774,201 @@ fun DrugPickerModal(
 
               // Custom Frequency Chip
               FilterChip(
-                selected = isCustomFreq,
+                selected = isCustomFreq && !isTaperingMode,
                 onClick = {
+                  isTaperingMode = false
                   isCustomFreq = !isCustomFreq
                   if (isCustomFreq && customFrequencyText.isNotBlank()) {
                     frequency = customFrequencyText
+                    quantityText = calculateAutoQty(customFrequencyText, durationNum, durationUnit, isLiquid = isLiquid).toString()
                   }
                 },
-                label = { Text("+ စိတ်ကြိုက် (Custom)", fontSize = 9.sp, fontWeight = if (isCustomFreq) FontWeight.Bold else FontWeight.Normal) },
+                label = { Text("+ စိတ်ကြိုက် (Custom)", fontSize = 9.sp, fontWeight = if (isCustomFreq && !isTaperingMode) FontWeight.Bold else FontWeight.Normal) },
                 shape = RoundedCornerShape(4.dp),
                 modifier = Modifier.height(26.dp)
               )
+
+              if (!isTopical && !isLiquid) {
+                FilterChip(
+                  selected = isTaperingMode,
+                  onClick = {
+                    isTaperingMode = !isTaperingMode
+                    if (isTaperingMode) {
+                      isCustomFreq = false
+                      val (tFreq, tDur, tQty) = computeTaperSummary(taperSteps)
+                      frequency = tFreq
+                      duration = tDur
+                      quantityText = tQty.toString()
+                    } else {
+                      val base = extractBasePattern(frequency)
+                      frequency = applyDoseToFreq(dosePerTime, base)
+                      duration = "$durationNum $durationUnit"
+                      quantityText = calculateAutoQty(frequency, durationNum, durationUnit, isLiquid = isLiquid).toString()
+                    }
+                  },
+                  label = { Text("↘ Tapering (ဆေးလျှော့သောက်)", fontSize = 9.sp, fontWeight = FontWeight.Bold) },
+                  shape = RoundedCornerShape(4.dp),
+                  modifier = Modifier.height(26.dp),
+                  colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = Color(0xFFEDE9FE),
+                    selectedLabelColor = Color(0xFF6D28D9)
+                  )
+                )
+              }
             }
 
-            if (isCustomFreq) {
+            if (isCustomFreq && !isTaperingMode) {
               Spacer(modifier = Modifier.height(4.dp))
               ClinicOutlinedTextField(
                 value = customFrequencyText,
                 onValueChange = {
                   customFrequencyText = it
                   frequency = it
+                  if (it.isNotBlank()) {
+                    quantityText = calculateAutoQty(it, durationNum, durationUnit, isLiquid = isLiquid).toString()
+                  }
                 },
-                label = { Text("စိတ်ကြိုက် ကြိမ်နှုန်းရိုက်ထည့်ပါ (e.g. 1/2 tab bd, 2 tabs stat)", fontSize = 9.5.sp) },
+                label = { Text("စိတ်ကြိုက် ကြိမ်နှုန်းရိုက်ထည့်ပါ (e.g. 4-4-4, 1/2 tab bd, 2 tabs stat)", fontSize = 9.5.sp) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(6.dp),
                 colors = clinicTextFieldColors(),
                 textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, color = DarkGrayText)
               )
+            }
+
+            if (isTaperingMode && !isTopical && !isLiquid) {
+              Spacer(modifier = Modifier.height(6.dp))
+              Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color(0xFFF5F3FF),
+                border = BorderStroke(1.dp, Color(0xFFDDD6FE)),
+                modifier = Modifier.fillMaxWidth()
+              ) {
+                Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Text(
+                      "Tapering Schedule (အဆင့်လိုက် ဆေးလျှော့သောက်စနစ်)",
+                      fontSize = 10.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = Color(0xFF6D28D9)
+                    )
+                    Text(
+                      "Total: $quantityText tabs • $duration",
+                      fontSize = 9.5.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = MedicalGreenDark
+                    )
+                  }
+                  FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(
+                      "2-2-2 (3d) → 1-1-1 (3d)" to listOf("2-2-2" to 3, "1-1-1" to 3),
+                      "2-2-2 → 1-1-1 → 1-0-0 (3d each)" to listOf("2-2-2" to 3, "1-1-1" to 3, "1-0-0" to 3),
+                      "2-2-2 → 1-1-1 → ½-½-½ (3d each)" to listOf("2-2-2" to 3, "1-1-1" to 3, "½-½-½" to 3)
+                    ).forEach { (presetLabel, presetSteps) ->
+                      Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = PureWhite,
+                        border = BorderStroke(0.6.dp, Color(0xFFC4B5FD)),
+                        modifier = Modifier.clickable {
+                          taperSteps.clear()
+                          taperSteps.addAll(presetSteps)
+                          val (tFreq, tDur, tQty) = computeTaperSummary(taperSteps)
+                          frequency = tFreq; duration = tDur; quantityText = tQty.toString()
+                        }
+                      ) {
+                        Text(presetLabel, fontSize = 8.5.sp, color = Color(0xFF5B21B6), modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
+                      }
+                    }
+                  }
+                  taperSteps.forEachIndexed { sIdx, (pat, dCount) ->
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                      Text("Step ${sIdx + 1}:", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
+                      ClinicOutlinedTextField(
+                        value = pat,
+                        onValueChange = { newPat ->
+                          taperSteps[sIdx] = newPat to dCount
+                          val (tFreq, tDur, tQty) = computeTaperSummary(taperSteps)
+                          frequency = tFreq; duration = tDur; quantityText = tQty.toString()
+                        },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(5.dp),
+                        textStyle = LocalTextStyle.current.copy(fontSize = 10.5.sp, color = DarkGrayText)
+                      )
+                      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Surface(
+                          shape = RoundedCornerShape(4.dp),
+                          color = PureWhite,
+                          border = BorderStroke(0.6.dp, BorderGray),
+                          modifier = Modifier.clickable {
+                            if (dCount > 1) {
+                              taperSteps[sIdx] = pat to (dCount - 1)
+                              val (tFreq, tDur, tQty) = computeTaperSummary(taperSteps)
+                              frequency = tFreq; duration = tDur; quantityText = tQty.toString()
+                            }
+                          }
+                        ) { Text("-", fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) }
+                        Text("${dCount}d", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+                        Surface(
+                          shape = RoundedCornerShape(4.dp),
+                          color = PureWhite,
+                          border = BorderStroke(0.6.dp, BorderGray),
+                          modifier = Modifier.clickable {
+                            taperSteps[sIdx] = pat to (dCount + 1)
+                            val (tFreq, tDur, tQty) = computeTaperSummary(taperSteps)
+                            frequency = tFreq; duration = tDur; quantityText = tQty.toString()
+                          }
+                        ) { Text("+", fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) }
+                      }
+                      val stepQty = calculateAutoQty(pat, dCount, "Days", isLiquid = false)
+                      Text("=${stepQty}", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = SkyBluePrimary)
+                      if (taperSteps.size > 1) {
+                        IconButton(
+                          onClick = {
+                            taperSteps.removeAt(sIdx)
+                            val (tFreq, tDur, tQty) = computeTaperSummary(taperSteps)
+                            frequency = tFreq; duration = tDur; quantityText = tQty.toString()
+                          },
+                          modifier = Modifier.size(20.dp)
+                        ) {
+                          Icon(Icons.Default.Close, contentDescription = "Remove step", tint = StatusCritical, modifier = Modifier.size(13.dp))
+                        }
+                      }
+                    }
+                  }
+                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(frequency, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF5B21B6), modifier = Modifier.weight(1f))
+                    TextButton(
+                      onClick = {
+                        val lastPat = taperSteps.lastOrNull()?.first ?: "1-1-1"
+                        val nextPat = when {
+                          lastPat.contains("2-2-2") -> "1-1-1"
+                          lastPat.contains("1-1-1") -> "½-½-½"
+                          else -> "1-0-0"
+                        }
+                        taperSteps.add(nextPat to 3)
+                        val (tFreq, tDur, tQty) = computeTaperSummary(taperSteps)
+                        frequency = tFreq; duration = tDur; quantityText = tQty.toString()
+                      },
+                      contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                      modifier = Modifier.height(24.dp)
+                    ) {
+                      Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color(0xFF6D28D9))
+                      Spacer(modifier = Modifier.width(2.dp))
+                      Text("Add Next Step", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6D28D9))
+                    }
+                  }
+                }
+              }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -923,7 +1186,15 @@ fun DrugPickerModal(
               )
               ClinicOutlinedTextField(
                 value = duration,
-                onValueChange = { duration = it },
+                onValueChange = { newDur ->
+                  duration = newDur
+                  if (!isTaperingMode && newDur.isNotBlank()) {
+                    val (parsedNum, parsedUnit) = parseDurationString(newDur, durationNum, durationUnit)
+                    durationNum = parsedNum
+                    durationUnit = parsedUnit
+                    quantityText = calculateAutoQty(frequency, parsedNum, parsedUnit, isLiquid = isLiquid).toString()
+                  }
+                },
                 label = { Text("Duration (ရက်)", fontSize = 10.sp) },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(6.dp),
@@ -1171,38 +1442,34 @@ fun DrugPickerModal(
                 selected = isExtCustomDose,
                 onClick = {
                   isExtCustomDose = !isExtCustomDose
-                  if (isExtCustomDose && extCustomDoseText.isNotBlank()) {
-                    extDosePerTime = extCustomDoseText
-                    val base = when {
-                      extFrequency.contains("-0-") && extFrequency.endsWith("-0") -> "1-0-0"
-                      extFrequency.startsWith("0-0-") -> "0-0-1"
-                      extFrequency.split("-").size == 4 -> "1-1-1-1"
-                      extFrequency.split("-").size == 3 && !extFrequency.contains("0") -> "1-1-1"
-                      else -> "1-0-1"
-                    }
-                    extFrequency = applyDoseToFreq(extCustomDoseText, base)
-                    extQuantityText = calculateAutoQty(extFrequency, extDurationNum, extDurationUnit, isLiquid = isExtLiquid || isExtTopical).toString()
-                  }
-                },
-                label = { Text("+ စိတ်ကြိုက်", fontSize = 9.sp, fontWeight = if (isExtCustomDose) FontWeight.Bold else FontWeight.Normal) },
-                shape = RoundedCornerShape(4.dp),
-                modifier = Modifier.height(24.dp)
-              )
-            }
+                      if (isExtCustomDose && extCustomDoseText.isNotBlank()) {
+                        isExtTaperingMode = false
+                        extDosePerTime = extCustomDoseText
+                        val base = extractBasePattern(extFrequency)
+                        extFrequency = applyDoseToFreq(extCustomDoseText, base)
+                        extQuantityText = calculateAutoQty(extFrequency, extDurationNum, extDurationUnit, isLiquid = isExtLiquid || isExtTopical).toString()
+                      }
+                    },
+                    label = { Text("+ စိတ်ကြိုက်", fontSize = 9.sp, fontWeight = if (isExtCustomDose) FontWeight.Bold else FontWeight.Normal) },
+                    shape = RoundedCornerShape(4.dp),
+                    modifier = Modifier.height(24.dp)
+                  )
+                }
 
-            if (isExtCustomDose) {
-              Spacer(modifier = Modifier.height(4.dp))
-              ClinicOutlinedTextField(
-                value = extCustomDoseText,
-                onValueChange = {
-                  extCustomDoseText = it
-                  extDosePerTime = it
-                  if (it.isNotBlank()) {
-                    val base = if (extFrequency.contains("-")) extFrequency.replace(Regex("""^[^\(]*\("""), "").replace(")", "").trim() else "1-0-1"
-                    extFrequency = applyDoseToFreq(it, if (base.isNotBlank()) base else "1-0-1")
-                    extQuantityText = calculateAutoQty(extFrequency, extDurationNum, extDurationUnit, isLiquid = isExtLiquid || isExtTopical).toString()
-                  }
-                },
+                if (isExtCustomDose) {
+                  Spacer(modifier = Modifier.height(4.dp))
+                  ClinicOutlinedTextField(
+                    value = extCustomDoseText,
+                    onValueChange = {
+                      extCustomDoseText = it
+                      extDosePerTime = it
+                      if (it.isNotBlank()) {
+                        isExtTaperingMode = false
+                        val base = extractBasePattern(extFrequency)
+                        extFrequency = applyDoseToFreq(it, base)
+                        extQuantityText = calculateAutoQty(extFrequency, extDurationNum, extDurationUnit, isLiquid = isExtLiquid || isExtTopical).toString()
+                      }
+                    },
                 label = { Text("စိတ်ကြိုက် Dose ရိုက်ထည့်ပါ (e.g. 1/4 tab, 1½ tab, 7.5 ml, 1 drop, 1 puff)", fontSize = 9.5.sp) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -1258,34 +1525,147 @@ fun DrugPickerModal(
 
             // Custom Frequency Chip
             FilterChip(
-              selected = isExtCustomFreq,
+              selected = isExtCustomFreq && !isExtTaperingMode,
               onClick = {
+                isExtTaperingMode = false
                 isExtCustomFreq = !isExtCustomFreq
                 if (isExtCustomFreq && extCustomFrequencyText.isNotBlank()) {
                   extFrequency = extCustomFrequencyText
+                  extQuantityText = calculateAutoQty(extCustomFrequencyText, extDurationNum, extDurationUnit, isLiquid = isExtLiquid || isExtTopical).toString()
                 }
               },
-              label = { Text("+ စိတ်ကြိုက် (Custom)", fontSize = 9.sp, fontWeight = if (isExtCustomFreq) FontWeight.Bold else FontWeight.Normal) },
+              label = { Text("+ စိတ်ကြိုက် (Custom)", fontSize = 9.sp, fontWeight = if (isExtCustomFreq && !isExtTaperingMode) FontWeight.Bold else FontWeight.Normal) },
               shape = RoundedCornerShape(4.dp),
               modifier = Modifier.height(26.dp)
             )
+
+            if (!isExtTopical && !isExtLiquid) {
+              FilterChip(
+                selected = isExtTaperingMode,
+                onClick = {
+                  isExtTaperingMode = !isExtTaperingMode
+                  if (isExtTaperingMode) {
+                    isExtCustomFreq = false
+                    val (tFreq, tDur, tQty) = computeTaperSummary(extTaperSteps)
+                    extFrequency = tFreq; extDuration = tDur; extQuantityText = tQty.toString()
+                  } else {
+                    val base = extractBasePattern(extFrequency)
+                    extFrequency = applyDoseToFreq(extDosePerTime, base)
+                    extDuration = "$extDurationNum $extDurationUnit"
+                    extQuantityText = calculateAutoQty(extFrequency, extDurationNum, extDurationUnit, isLiquid = isExtLiquid).toString()
+                  }
+                },
+                label = { Text("↘ Tapering", fontSize = 9.sp, fontWeight = FontWeight.Bold) },
+                shape = RoundedCornerShape(4.dp),
+                modifier = Modifier.height(26.dp),
+                colors = FilterChipDefaults.filterChipColors(
+                  selectedContainerColor = Color(0xFFEDE9FE),
+                  selectedLabelColor = Color(0xFF6D28D9)
+                )
+              )
+            }
           }
 
-          if (isExtCustomFreq) {
+          if (isExtCustomFreq && !isExtTaperingMode) {
             Spacer(modifier = Modifier.height(4.dp))
             ClinicOutlinedTextField(
               value = extCustomFrequencyText,
               onValueChange = {
                 extCustomFrequencyText = it
                 extFrequency = it
+                if (it.isNotBlank()) {
+                  extQuantityText = calculateAutoQty(it, extDurationNum, extDurationUnit, isLiquid = isExtLiquid || isExtTopical).toString()
+                }
               },
-              label = { Text("စိတ်ကြိုက် ကြိမ်နှုန်းရိုက်ထည့်ပါ (e.g. 1/2 tab bd, 2 tabs stat)", fontSize = 9.5.sp) },
+              label = { Text("စိတ်ကြိုက် ကြိမ်နှုန်းရိုက်ထည့်ပါ (e.g. 4-4-4, 1/2 tab bd, 2 tabs stat)", fontSize = 9.5.sp) },
               singleLine = true,
               modifier = Modifier.fillMaxWidth(),
               shape = RoundedCornerShape(6.dp),
               colors = clinicTextFieldColors(),
               textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, color = DarkGrayText)
             )
+          }
+
+          if (isExtTaperingMode && !isExtTopical && !isExtLiquid) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = Color(0xFFF5F3FF),
+              border = BorderStroke(1.dp, Color(0xFFDDD6FE)),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                  Text("Tapering Schedule (အဆင့်လိုက် ဆေးလျှော့သောက်စနစ်)", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6D28D9))
+                  Text("Total: $extQuantityText tabs • $extDuration", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
+                }
+                extTaperSteps.forEachIndexed { sIdx, (pat, dCount) ->
+                  Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Step ${sIdx + 1}:", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
+                    ClinicOutlinedTextField(
+                      value = pat,
+                      onValueChange = { newPat ->
+                        extTaperSteps[sIdx] = newPat to dCount
+                        val (tFreq, tDur, tQty) = computeTaperSummary(extTaperSteps)
+                        extFrequency = tFreq; extDuration = tDur; extQuantityText = tQty.toString()
+                      },
+                      singleLine = true,
+                      modifier = Modifier.weight(1f),
+                      shape = RoundedCornerShape(5.dp),
+                      textStyle = LocalTextStyle.current.copy(fontSize = 10.5.sp, color = DarkGrayText)
+                    )
+                    Surface(
+                      shape = RoundedCornerShape(4.dp), color = PureWhite, border = BorderStroke(0.6.dp, BorderGray),
+                      modifier = Modifier.clickable {
+                        if (dCount > 1) {
+                          extTaperSteps[sIdx] = pat to (dCount - 1)
+                          val (tFreq, tDur, tQty) = computeTaperSummary(extTaperSteps)
+                          extFrequency = tFreq; extDuration = tDur; extQuantityText = tQty.toString()
+                        }
+                      }
+                    ) { Text("-", fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) }
+                    Text("${dCount}d", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+                    Surface(
+                      shape = RoundedCornerShape(4.dp), color = PureWhite, border = BorderStroke(0.6.dp, BorderGray),
+                      modifier = Modifier.clickable {
+                        extTaperSteps[sIdx] = pat to (dCount + 1)
+                        val (tFreq, tDur, tQty) = computeTaperSummary(extTaperSteps)
+                        extFrequency = tFreq; extDuration = tDur; extQuantityText = tQty.toString()
+                      }
+                    ) { Text("+", fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) }
+                    Text("=${calculateAutoQty(pat, dCount, "Days", false)}", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = SkyBluePrimary)
+                    if (extTaperSteps.size > 1) {
+                      IconButton(
+                        onClick = {
+                          extTaperSteps.removeAt(sIdx)
+                          val (tFreq, tDur, tQty) = computeTaperSummary(extTaperSteps)
+                          extFrequency = tFreq; extDuration = tDur; extQuantityText = tQty.toString()
+                        },
+                        modifier = Modifier.size(20.dp)
+                      ) { Icon(Icons.Default.Close, contentDescription = "Remove step", tint = StatusCritical, modifier = Modifier.size(13.dp)) }
+                    }
+                  }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                  Text(extFrequency, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF5B21B6), modifier = Modifier.weight(1f))
+                  TextButton(
+                    onClick = {
+                      val lastPat = extTaperSteps.lastOrNull()?.first ?: "1-1-1"
+                      val nextPat = when {
+                        lastPat.contains("2-2-2") -> "1-1-1"
+                        lastPat.contains("1-1-1") -> "½-½-½"
+                        else -> "1-0-0"
+                      }
+                      extTaperSteps.add(nextPat to 3)
+                      val (tFreq, tDur, tQty) = computeTaperSummary(extTaperSteps)
+                      extFrequency = tFreq; extDuration = tDur; extQuantityText = tQty.toString()
+                    },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                    modifier = Modifier.height(24.dp)
+                  ) { Text("+ Add Next Step", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6D28D9)) }
+                }
+              }
+            }
           }
 
           Spacer(modifier = Modifier.height(6.dp))
@@ -1494,7 +1874,15 @@ fun DrugPickerModal(
             )
             ClinicOutlinedTextField(
               value = extDuration,
-              onValueChange = { extDuration = it },
+              onValueChange = { newDur ->
+                extDuration = newDur
+                if (!isExtTaperingMode && newDur.isNotBlank()) {
+                  val (parsedNum, parsedUnit) = parseDurationString(newDur, extDurationNum, extDurationUnit)
+                  extDurationNum = parsedNum
+                  extDurationUnit = parsedUnit
+                  extQuantityText = calculateAutoQty(extFrequency, parsedNum, parsedUnit, isLiquid = isExtLiquid || isExtTopical).toString()
+                }
+              },
               label = { Text("Duration (ရက်)", fontSize = 10.sp) },
               placeholder = { Text("e.g. 7 Days, 1 Month", fontSize = 10.sp) },
               modifier = Modifier.weight(1f),

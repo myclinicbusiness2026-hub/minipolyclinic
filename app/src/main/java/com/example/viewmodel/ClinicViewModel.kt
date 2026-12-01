@@ -225,6 +225,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     _expenses.value = ClinicDataPersistence.loadExpenses(ctx) ?: ClinicInitialDataSeeder.getSeedExpenses()
     _auditLogs.value = ClinicDataPersistence.loadAuditLogs(ctx) ?: emptyList()
     _vaccines.value = ClinicDataPersistence.loadVaccines(ctx) ?: ClinicInitialDataSeeder.getSeedVaccines()
+    backfillVaccineFollowUps()
     val loadedSuppliers = ClinicDataPersistence.loadSuppliers(ctx) ?: ClinicInitialDataSeeder.getSeedSuppliers()
     val cleanedSuppliers = loadedSuppliers.filterNot { 
       it.id.startsWith("SUP-0") || 
@@ -1526,12 +1527,13 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
     // 1. Direct yyyy-MM-dd
     Regex("""\b(\d{4}-\d{2}-\d{2})\b""").find(normalized)?.groupValues?.getOrNull(1)?.let { return it }
-    // 2. BurmeseDateUtils dd/MM/yyyy -> yyyy-MM-dd
-    val dmy = Regex("""\b(\d{1,2})/(\d{1,2})/(\d{4})\b""").find(normalized)
+    // 2. BurmeseDateUtils dd/MM/yyyy or dd-MM-yyyy or dd.MM.yyyy -> yyyy-MM-dd
+    val dmy = Regex("""\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})\b""").find(normalized)
     if (dmy != null) {
       val d = dmy.groupValues[1].toIntOrNull()?.coerceIn(1, 31) ?: return null
       val m = dmy.groupValues[2].toIntOrNull()?.coerceIn(1, 12) ?: return null
-      val y = dmy.groupValues[3].toIntOrNull() ?: return null
+      val rawY = dmy.groupValues[3].toIntOrNull() ?: return null
+      val y = if (rawY < 100) 2000 + rawY else rawY
       return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
     }
     // 3. Relative Burmese/English intervals (e.g. "၃ ရက်အကြာ", "3 days", "Day 7", "1 week", "1 month")
@@ -1595,11 +1597,15 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         val pHn = p.hn.trim().lowercase(Locale.US)
         val combinedVacs = (vaccinesByPatientId[p.id].orEmpty() + vaccinesByHn[pHn].orEmpty()).distinctBy { it.id }
         val latestPendingVac = combinedVacs
-          .mapNotNull { vac -> extractVaccineDueIsoDate(vac.nextDueDate, vac.dateAdministered)?.let { iso -> vac to iso } }
+          .mapNotNull { vac ->
+            val effGiven = vac.dateAdministered.ifBlank { vac.givenDate }
+            extractVaccineDueIsoDate(vac.nextDueDate, effGiven)?.let { iso -> vac to iso }
+          }
           .maxByOrNull { it.second }
         if (latestPendingVac != null) {
           val (vac, iso) = latestPendingVac
-          val vacGivenIso = extractVaccineDueIsoDate(vac.dateAdministered) ?: p.registrationDate
+          val effGiven = vac.dateAdministered.ifBlank { vac.givenDate }
+          val vacGivenIso = extractVaccineDueIsoDate(effGiven) ?: p.registrationDate
           val hasNewerVisit = _patients.value.any { other ->
             other.id != p.id &&
               ((pHn.isNotBlank() && pHn != "walk-in" && other.hn.trim().lowercase(Locale.US) == pHn) ||
@@ -1626,14 +1632,17 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
 
   private fun syncPatientFollowUpForVaccine(record: VaccineRecord) {
     val ctx = getApplication<Application>()
-    val nextDue = extractVaccineDueIsoDate(record.nextDueDate, record.dateAdministered)
+    val effectiveGiven = record.dateAdministered.ifBlank { record.givenDate }
+    val nextDue = extractVaccineDueIsoDate(record.nextDueDate, effectiveGiven)
     val sourcePatient = _patients.value.find { it.id == record.patientId }
     val targetHn = sourcePatient?.hn?.trim().orEmpty()
     // Target latest row if multiple rows share HN (or exact ID if unique)
     val matchingIds = _patients.value.filter { p ->
       p.id == record.patientId || (targetHn.isNotBlank() && !targetHn.equals("WALK-IN", true) && p.hn.equals(targetHn, true))
     }
-    val preferredTargetId = matchingIds.maxByOrNull { it.registrationDate }?.id ?: record.patientId
+    val preferredTargetId = matchingIds
+      .sortedWith(compareBy<Patient> { it.registrationDate }.thenBy { it.tokenNumber })
+      .lastOrNull()?.id ?: record.patientId
 
     val updatedPatients = _patients.value.map { p ->
       val isMatching = p.id == record.patientId || (targetHn.isNotBlank() && !targetHn.equals("WALK-IN", true) && p.hn.equals(targetHn, true))

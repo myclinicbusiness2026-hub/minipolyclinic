@@ -27,11 +27,12 @@ class FollowUpAlarmReceiver : BroadcastReceiver() {
           .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
           .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
         Regex("""\b(\d{4}-\d{2}-\d{2})\b""").find(norm)?.groupValues?.getOrNull(1)?.let { return it }
-        val dmy = Regex("""\b(\d{1,2})/(\d{1,2})/(\d{4})\b""").find(norm)
+        val dmy = Regex("""\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})\b""").find(norm)
         if (dmy != null) {
           val d = dmy.groupValues[1].toIntOrNull()?.coerceIn(1, 31) ?: return null
           val m = dmy.groupValues[2].toIntOrNull()?.coerceIn(1, 12) ?: return null
-          val y = dmy.groupValues[3].toIntOrNull() ?: return null
+          val rawY = dmy.groupValues[3].toIntOrNull() ?: return null
+          val y = if (rawY < 100) 2000 + rawY else rawY
           return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
         }
         val numMatch = Regex("""(\d+)""").find(norm)?.groupValues?.getOrNull(1)?.toIntOrNull()
@@ -73,8 +74,9 @@ class FollowUpAlarmReceiver : BroadcastReceiver() {
         isoDue == todayStr && !p.isReminderSent && !alreadyCheckedIn
       }
       val dueVaccines = vaccines.filter { v ->
-        val isoNext = parseDueIso(v.nextDueDate, v.dateAdministered)
-        val vacGivenIso = parseDueIso(v.dateAdministered) ?: ""
+        val effectiveGiven = v.dateAdministered.ifBlank { v.givenDate }
+        val isoNext = parseDueIso(v.nextDueDate, effectiveGiven)
+        val vacGivenIso = parseDueIso(effectiveGiven) ?: ""
         val linkedPat = patients.find { it.id == v.patientId }
         val alreadyCheckedIn = linkedPat != null && linkedPat.hn.isNotBlank() &&
           linkedPat.hn.trim().lowercase(Locale.US) in todayCheckedInHns &&

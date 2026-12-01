@@ -41,6 +41,31 @@ data class VitalSigns(
   val temperatureFahrenheit: Double get() = if (temperatureCelsius > 50.0) temperatureCelsius else (temperatureCelsius * 9.0 / 5.0) + 32.0
 }
 
+/**
+ * Shared clinical thresholds for highlighting abnormal vital signs in UI and A4 print/PDF.
+ */
+object VitalSignThresholds {
+  fun parseBp(bpRaw: String): Pair<Int, Int>? {
+    val m = Regex("""(\d{2,3})\s*/\s*(\d{2,3})""").find(bpRaw) ?: return null
+    val sys = m.groupValues[1].toIntOrNull() ?: return null
+    val dia = m.groupValues[2].toIntOrNull() ?: return null
+    return sys to dia
+  }
+
+  fun isBpAbnormal(bpRaw: String): Boolean {
+    val (sys, dia) = parseBp(bpRaw) ?: return false
+    return sys >= 140 || sys < 90 || dia >= 90 || dia < 60
+  }
+
+  fun isPulseAbnormal(pulseRate: Int): Boolean = pulseRate > 0 && (pulseRate > 100 || pulseRate < 60)
+
+  fun isTempAbnormal(tempFahrenheit: Double): Boolean = tempFahrenheit > 0.0 && (tempFahrenheit >= 99.5 || tempFahrenheit < 95.0)
+
+  fun isSpo2Abnormal(spo2: Int): Boolean = spo2 in 1..94
+
+  fun isRbsAbnormal(rbs: Double?): Boolean = rbs != null && rbs > 0.0 && (rbs >= 200.0 || rbs < 70.0)
+}
+
 data class Patient(
   val id: String = UUID.randomUUID().toString(),
   val tokenNumber: Int = 1,

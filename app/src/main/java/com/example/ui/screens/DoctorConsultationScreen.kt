@@ -582,54 +582,69 @@ fun DoctorConsultationScreen(
 
                 Spacer(modifier = Modifier.width(6.dp))
 
-                Text(
-                  activePatient.name,
-                  fontWeight = FontWeight.Bold,
-                  fontSize = 13.5.sp,
-                  color = DarkGrayText,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.width(4.dp))
-
-                Text(
-                  "• ${activePatient.hn} • ${activePatient.age}y/${activePatient.gender.name.first()}",
-                  fontSize = 11.sp,
-                  color = SlateMuted,
-                  maxLines = 1
-                )
-
-                if (activePatient.phone.isNotBlank()) {
-                  Spacer(modifier = Modifier.width(6.dp))
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                      .clip(RoundedCornerShape(4.dp))
-                      .clickable {
-                        try {
-                          val cleanPhone = activePatient.phone.replace(Regex("[^0-9+]"), "")
-                          context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$cleanPhone")))
-                        } catch (e: Exception) {
-                          Toast.makeText(context, "Could not open dialer: ${e.message}", Toast.LENGTH_SHORT).show()
-                        }
-                      }
-                      .padding(horizontal = 2.dp, vertical = 1.dp)
-                  ) {
-                    Icon(
-                      Icons.Default.Phone,
-                      contentDescription = "Direct Call ${activePatient.phone}",
-                      tint = MedicalGreenDark,
-                      modifier = Modifier.size(11.dp)
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                      activePatient.phone,
+                      activePatient.name,
+                      fontWeight = FontWeight.Bold,
+                      fontSize = 13.5.sp,
+                      color = DarkGrayText,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      modifier = Modifier.weight(1f, fill = false)
+                    )
+
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    Text(
+                      "• ${activePatient.hn} • ${activePatient.age}y/${activePatient.gender.name.first()}",
                       fontSize = 11.sp,
-                      fontWeight = FontWeight.SemiBold,
-                      color = MedicalGreenDark,
-                      textDecoration = TextDecoration.Underline,
+                      color = SlateMuted,
                       maxLines = 1
+                    )
+
+                    if (activePatient.phone.isNotBlank()) {
+                      Spacer(modifier = Modifier.width(6.dp))
+                      Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                          .clip(RoundedCornerShape(4.dp))
+                          .clickable {
+                            try {
+                              val cleanPhone = activePatient.phone.replace(Regex("[^0-9+]"), "")
+                              context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$cleanPhone")))
+                            } catch (e: Exception) {
+                              Toast.makeText(context, "Could not open dialer: ${e.message}", Toast.LENGTH_SHORT).show()
+                            }
+                          }
+                          .padding(horizontal = 2.dp, vertical = 1.dp)
+                      ) {
+                        Icon(
+                          Icons.Default.Phone,
+                          contentDescription = "Direct Call ${activePatient.phone}",
+                          tint = MedicalGreenDark,
+                          modifier = Modifier.size(11.dp)
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(
+                          activePatient.phone,
+                          fontSize = 11.sp,
+                          fontWeight = FontWeight.SemiBold,
+                          color = MedicalGreenDark,
+                          textDecoration = TextDecoration.Underline,
+                          maxLines = 1
+                        )
+                      }
+                    }
+                  }
+                  if (activePatient.address.isNotBlank()) {
+                    Text(
+                      "🏠 ${activePatient.address}",
+                      fontSize = 10.sp,
+                      color = Color(0xFF0D9488),
+                      fontWeight = FontWeight.Medium,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
                     )
                   }
                 }
@@ -928,17 +943,37 @@ fun DoctorConsultationScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
               ) {
+                val abnormalRed = Color(0xFFDC2626)
+                val normalDark = Color(0xFF0F172A)
+                val normalSlate = Color(0xFF334155)
+                val bpAbnormal = VitalSignThresholds.isBpAbnormal(bpText)
+                val prVal = pulseText.toIntOrNull() ?: activePatient.vitals.pulseRate
+                val prAbnormal = VitalSignThresholds.isPulseAbnormal(prVal)
+                val tempRaw = tempText.toDoubleOrNull() ?: activePatient.vitals.temperatureFahrenheit
+                val tempFVal = if (tempRaw in 1.0..50.0) (tempRaw * 9.0 / 5.0) + 32.0 else tempRaw
+                val tempAbnormal = VitalSignThresholds.isTempAbnormal(tempFVal)
+                val spo2Val = spo2Text.toIntOrNull() ?: activePatient.vitals.oxygenSaturation
+                val spo2Abnormal = VitalSignThresholds.isSpo2Abnormal(spo2Val)
+                val rbsVal = rbsText.toDoubleOrNull()
+                val rbsAbnormal = VitalSignThresholds.isRbsAbnormal(rbsVal)
+
                 Surface(shape = RoundedCornerShape(3.dp), color = Color(0xFFE2E8F0)) {
                   Text("Vitals", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569), modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
                 }
-                Text("BP: $bpText", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                Text("PR: $pulseText bpm", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF334155))
-                Text("Temp: ${tempText}°F", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF334155))
-                Text("SpO2: $spo2Text%", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF334155))
-                Text("Wt: ${weightText}kg", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF334155))
-                if (rbsText.isNotBlank() && (rbsText.toDoubleOrNull() ?: 0.0) > 0) {
-                  Surface(shape = RoundedCornerShape(3.dp), color = Color(0xFFFEF3C7)) {
-                    Text("RBS: $rbsText mg/dL", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309), modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
+                Text("BP: $bpText", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (bpAbnormal) abnormalRed else normalDark)
+                Text("PR: $pulseText bpm", fontSize = 9.5.sp, fontWeight = if (prAbnormal) FontWeight.Bold else FontWeight.SemiBold, color = if (prAbnormal) abnormalRed else normalSlate)
+                Text("Temp: ${tempText}°F", fontSize = 9.5.sp, fontWeight = if (tempAbnormal) FontWeight.Bold else FontWeight.SemiBold, color = if (tempAbnormal) abnormalRed else normalSlate)
+                Text("SpO2: $spo2Text%", fontSize = 9.5.sp, fontWeight = if (spo2Abnormal) FontWeight.Bold else FontWeight.SemiBold, color = if (spo2Abnormal) abnormalRed else normalSlate)
+                Text("Wt: ${weightText}kg", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = normalSlate)
+                if (rbsText.isNotBlank() && (rbsVal ?: 0.0) > 0) {
+                  Surface(shape = RoundedCornerShape(3.dp), color = if (rbsAbnormal) Color(0xFFFEE2E2) else Color(0xFFFEF3C7)) {
+                    Text(
+                      "RBS: $rbsText mg/dL",
+                      fontSize = 9.5.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = if (rbsAbnormal) abnormalRed else Color(0xFFB45309),
+                      modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                    )
                   }
                 }
               }

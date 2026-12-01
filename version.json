@@ -1,12 +1,12 @@
 {
-  "versionCode": 92,
-  "versionName": "1.5.68",
+  "versionCode": 93,
+  "versionName": "1.5.69",
   "minSupportedVersion": 1,
-  "releaseNotes": "• Direct-Visit Vaccination -> Follow-Up Alerts & Alarms: Added Burmese/English relative schedule parsing (days/weeks/months), fixed same-day arrival & HN-matched vaccine sync across Queue/Treatment Room/WiFi sync, sorted vaccine patient picker newest-first, and showed Upcoming/Due counts with smart default filter.\n• Audit & Logs Per-Patient Itemized Usage Tab: Added dedicated 'လူနာတစ်ဦးချင်း အသုံးစာရင်း' tab inside Audit & Logs showing every patient's consumables (syringes, scalp vein, cannula, WFI, etc.), injection/IV drugs, oral & topical prescriptions, and procedures with date/search/category filters and monetary totals.",
-  "releaseNotesMm": "• ဆရာဝန်မကြည့်ဘဲ တိုက်ရိုက်ဆေးထိုး/ကာကွယ်ဆေးထိုးလူနာများ၏ Vaccination Schedule များ Follow-Up Alert နှင့် Alarm ထဲသို့ အလိုအလျောက် ဝင်ရောက်စေခြင်း (ရက်/ပတ်/လ စာသားပါ ဖတ်ရှုနိုင်ခြင်း၊ Queue/Treatment Room မှ HN တူမှတ်တမ်းများ ချိတ်ဆက်ခြင်း)\n• Audit & Logs ထဲတွင် 'လူနာတစ်ဦးချင်း အသုံးစာရင်း' Tab အသစ်ထည့်သွင်းပြီး Syringe, Scalp Vein, ထိုးဆေး, သောက်ဆေး, လိမ်းဆေး, Procedure အသုံးအားလုံးနှင့် ငွေပမာဏကို နေ့စွဲ/အမျိုးအစားအလိုက် ကြည့်ရှုနိုင်ခြင်း",
+  "releaseNotes": "• Native EditText Cursor Stability (EN & MM): Upgraded ClinicOutlinedTextField & inline numeric fields to Android native EditText inside Material3 DecorationBox so mid-string typing/deletion never jumps cursor across English or Myanmar Unicode.\n• Consultation Layout & Pinned Address: Kept Physical Examination always expanded, collapsed Background History & saved complaint cards by default, and added Patient Address to the pinned header bar.\n• Abnormal Vitals Highlighted Red: Highlighted abnormal BP, Pulse, Temp, SpO2, and RBS in red across Consultation UI, A4 Preview, and A4 PDF Print.\n• Custom Rx Qty & Tapering Builder: Fixed custom dash-pattern qty calculations (e.g. 4-4-4) and added multi-step Tapering Regimen builder (e.g. Prednisolone 2-2-2 x 3d -> 1-1-1 x 3d) with multi-line A4 PDF rendering.\n• Vaccination -> Follow-Up Alerts Fix: Fixed vaccine dateAdministered/batch persistence & sync, defaulted Follow-Up Alerts to All Active so upcoming vaccine dates appear immediately, and prevented reminded entries from hiding new vaccine alerts.",
+  "releaseNotesMm": "• အင်္ဂလိပ်နှင့် မြန်မာစာ Cursor ခုန်ကျော်ခြင်း လုံးဝကင်းစင်စေရန် App တစ်ခုလုံး၏ Text Box များကို Android Native EditText Engine ဖြင့် ပြောင်းလဲပြင်ဆင်ခြင်း\n• Consultation တွင် Physical Examination ကို အမြဲဖွင့်ထားခြင်း၊ ထိပ်ဆုံး Patient Header တွင် လိပ်စာထည့်သွင်းခြင်း နှင့် Complaint & History ကဒ် မကြီးသွားစေရန် ကျစ်လစ်စေခြင်း\n• Vital Signs (BP, PR, Temp, SpO2, RBS) မကောင်းပါက Consultation UI နှင့် A4 Print/PDF ၂ ခုလုံးတွင် မှင်နီဖြင့် ထင်ရှားစွာ ပြသပေးခြင်း\n• Custom Dose (ဥပမာ 4-4-4) အတွက် Total Qty အလိုအလျောက် တွက်ချက်ပေးခြင်း နှင့် Prednisolone လို Tapering (2-2-2 x 3d -> 1-1-1 x 3d) စနစ် ထည့်သွင်းခြင်း\n• Vaccination Record သိမ်းဆည်းမှုနှင့် Sync ကို ပြင်ဆင်ပြီး Follow-up Alert တွင် Upcoming Vaccine လူနာများ တန်းပေါ်စေရန် ပြုပြင်ခြင်း",
   "downloadUrl": "https://raw.githubusercontent.com/myclinicbusiness2026-hub/minipolyclinic/main/ShweKhitClinic-debug.apk",
   "publishedAt": "2026-12-01",
   "apkSizeBytes": 15064673,
   "commitSha": "HEAD",
-  "updatedAt": "2026-12-01T02:00:00.000Z"
+  "updatedAt": "2026-12-01T13:45:00.000Z"
 }

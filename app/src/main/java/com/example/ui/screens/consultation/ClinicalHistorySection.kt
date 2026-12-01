@@ -35,13 +35,14 @@ fun ClinicalHistorySection(
 
   // 1. History State & Cascading Complaints
   val activeComplaints = remember(patientId) { mutableStateListOf<ComplaintItem>() }
+  var expandedComplaintId by remember(patientId) { mutableStateOf<String?>(null) }
   var historyRemarks by remember(patientId) { mutableStateOf("") }
   var showHistoryRemarksPopup by remember { mutableStateOf(false) }
   var tempHistoryRemarksPopupText by remember { mutableStateOf("") }
   var showAddCustomComplaintDialog by remember { mutableStateOf(false) }
 
-  // Background Histories State
-  var showBackgroundSection by remember { mutableStateOf(true) }
+  // Background Histories State (collapsed by default to keep Complaint & History card compact)
+  var showBackgroundSection by remember(patientId) { mutableStateOf(false) }
   val pastMedicalHistory = remember(patientId) { mutableStateListOf<String>() }
   var customPmhx by remember(patientId) { mutableStateOf("") }
 
@@ -498,13 +499,16 @@ fun ClinicalHistorySection(
             onClick = {
               if (isSelected) {
                 activeComplaints.removeAll { it.name.equals(symName, ignoreCase = true) }
+                if (expandedComplaintId != null && activeComplaints.none { it.id == expandedComplaintId }) {
+                  expandedComplaintId = null
+                }
               } else {
-                activeComplaints.add(
-                  ComplaintItem(
-                    id = "sym_${System.currentTimeMillis()}_${symName.hashCode()}",
-                    name = symName
-                  )
+                val newItem = ComplaintItem(
+                  id = "sym_${System.currentTimeMillis()}_${symName.hashCode()}",
+                  name = symName
                 )
+                activeComplaints.add(newItem)
+                expandedComplaintId = newItem.id
               }
               syncHistory()
             },
@@ -547,13 +551,18 @@ fun ClinicalHistorySection(
       }
       Spacer(modifier = Modifier.height(6.dp))
 
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         activeComplaints.forEachIndexed { index, complaint ->
           ComplaintDetailCard(
             index = index,
             complaint = complaint,
+            isCardExpanded = expandedComplaintId == complaint.id,
+            onToggleExpand = {
+              expandedComplaintId = if (expandedComplaintId == complaint.id) null else complaint.id
+            },
             onSync = { syncHistory() },
             onRemove = {
+              if (expandedComplaintId == complaint.id) expandedComplaintId = null
               activeComplaints.removeAt(index)
               syncHistory()
             }
@@ -1653,7 +1662,10 @@ fun ClinicalHistorySection(
       }
 
       Button(
-        onClick = { syncHistory(showSavedBadge = true) },
+        onClick = {
+          expandedComplaintId = null
+          syncHistory(showSavedBadge = true)
+        },
         colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
         shape = RoundedCornerShape(6.dp),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -1671,15 +1683,15 @@ fun ClinicalHistorySection(
     AddCustomComplaintDialog(
       onDismiss = { showAddCustomComplaintDialog = false },
       onAddComplaint = { name, dur, sev ->
-        activeComplaints.add(
-          ComplaintItem(
-            id = "custom_${System.currentTimeMillis()}",
-            name = name,
-            duration = dur,
-            severity = sev,
-            isCustom = true
-          )
+        val customItem = ComplaintItem(
+          id = "custom_${System.currentTimeMillis()}",
+          name = name,
+          duration = dur,
+          severity = sev,
+          isCustom = true
         )
+        activeComplaints.add(customItem)
+        expandedComplaintId = customItem.id
         syncHistory()
       }
     )
@@ -1691,6 +1703,8 @@ fun ClinicalHistorySection(
 private fun ComplaintDetailCard(
   index: Int,
   complaint: ComplaintItem,
+  isCardExpanded: Boolean,
+  onToggleExpand: () -> Unit,
   onSync: () -> Unit,
   onRemove: () -> Unit
 ) {
@@ -1709,7 +1723,6 @@ private fun ComplaintDetailCard(
   var localAggravating by remember(complaint.id) { mutableStateOf(complaint.customAggravating) }
   var localAssociated by remember(complaint.id) { mutableStateOf(complaint.customAssociated) }
   var localNotes by remember(complaint.id) { mutableStateOf(complaint.notes) }
-  var isCardExpanded by remember(complaint.id) { mutableStateOf(true) }
   var isFactorsExpanded by remember(complaint.id) { mutableStateOf(false) }
   var showNotesPopup by remember { mutableStateOf(false) }
   var tempNotesPopupText by remember { mutableStateOf("") }
@@ -1735,7 +1748,7 @@ private fun ComplaintDetailCard(
         modifier = Modifier
           .fillMaxWidth()
           .clip(RoundedCornerShape(6.dp))
-          .clickable { isCardExpanded = !isCardExpanded },
+          .clickable { onToggleExpand() },
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {

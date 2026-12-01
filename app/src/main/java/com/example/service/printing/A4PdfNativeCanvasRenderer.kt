@@ -1247,35 +1247,36 @@ object A4PdfNativeCanvasRenderer {
     val numBoxes = 6
     val boxW = (totalW - (spacing * (numBoxes - 1))) / numBoxes
 
+    val bpStr = vitals.bloodPressure.ifBlank { "120/80" }
     val vitalsList = listOf(
-      "BLOOD PRESSURE" to vitals.bloodPressure.ifBlank { "120/80" },
-      "PULSE RATE" to "${vitals.pulseRate} bpm",
-      "TEMPERATURE" to "${String.format(java.util.Locale.US, "%.1f", vitals.temperatureFahrenheit)} °F",
-      "SPO2" to "${vitals.oxygenSaturation}%",
-      "WEIGHT" to "${String.format(java.util.Locale.US, "%.1f", vitals.weightKg)} kg",
-      "RBS" to (vitals.rbs?.let { if (it > 0) "${it.toInt()} mg/dL" else "-" } ?: "-")
+      Triple("BLOOD PRESSURE", bpStr, com.example.model.VitalSignThresholds.isBpAbnormal(bpStr)),
+      Triple("PULSE RATE", "${vitals.pulseRate} bpm", com.example.model.VitalSignThresholds.isPulseAbnormal(vitals.pulseRate)),
+      Triple("TEMPERATURE", "${String.format(java.util.Locale.US, "%.1f", vitals.temperatureFahrenheit)} °F", com.example.model.VitalSignThresholds.isTempAbnormal(vitals.temperatureFahrenheit)),
+      Triple("SPO2", "${vitals.oxygenSaturation}%", com.example.model.VitalSignThresholds.isSpo2Abnormal(vitals.oxygenSaturation)),
+      Triple("WEIGHT", "${String.format(java.util.Locale.US, "%.1f", vitals.weightKg)} kg", false),
+      Triple("RBS", (vitals.rbs?.let { if (it > 0) "${it.toInt()} mg/dL" else "-" } ?: "-"), com.example.model.VitalSignThresholds.isRbsAbnormal(vitals.rbs))
     )
 
-    vitalsList.forEachIndexed { idx, pair ->
+    vitalsList.forEachIndexed { idx, (label, valStr, isAbnormal) ->
       val x = 20f + idx * (boxW + spacing)
-      paint.color = Color.rgb(0xF4, 0xF6, 0xF8)
+      paint.color = if (isAbnormal) Color.rgb(0xFE, 0xF2, 0xF2) else Color.rgb(0xF4, 0xF6, 0xF8)
       canvas.drawRoundRect(x, topY, x + boxW, topY + boxH, 4f, 4f, paint)
-      paint.color = Color.rgb(0xE2, 0xE8, 0xF0)
+      paint.color = if (isAbnormal) Color.rgb(0xFC, 0xA5, 0xA5) else Color.rgb(0xE2, 0xE8, 0xF0)
       paint.style = Paint.Style.STROKE
-      paint.strokeWidth = 0.6f
+      paint.strokeWidth = if (isAbnormal) 0.9f else 0.6f
       canvas.drawRoundRect(x, topY, x + boxW, topY + boxH, 4f, 4f, paint)
       paint.style = Paint.Style.FILL
 
       paint.textAlign = Paint.Align.CENTER
       paint.textSize = 7f
       paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-      paint.color = Color.rgb(0x78, 0x90, 0x9C)
-      canvas.drawText(pair.first, x + boxW / 2f, topY + 10f, paint)
+      paint.color = if (isAbnormal) Color.rgb(0xB9, 0x1C, 0x1C) else Color.rgb(0x78, 0x90, 0x9C)
+      canvas.drawText(label, x + boxW / 2f, topY + 10f, paint)
 
       paint.textSize = 9.5f
       paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-      paint.color = Color.rgb(0x1B, 0x5E, 0x20)
-      canvas.drawText(pair.second, x + boxW / 2f, topY + 23f, paint)
+      paint.color = if (isAbnormal) Color.rgb(0xDC, 0x26, 0x26) else Color.rgb(0x1B, 0x5E, 0x20)
+      canvas.drawText(valStr, x + boxW / 2f, topY + 23f, paint)
     }
     paint.textAlign = Paint.Align.LEFT
 
@@ -1636,7 +1637,44 @@ object A4PdfNativeCanvasRenderer {
     // Rows
     prescriptions.forEachIndexed { i, rx ->
       val idx = startIndex + i
-      val rowH = 18f
+      val isCst = rx.isCst || rx.medicineId.startsWith("CST-") || rx.medicineId == "EXT-CST" || rx.name.startsWith("CST") || rx.name.contains("သောက်နေကြဆေး") || rx.instructions.contains("သောက်လက်စ")
+      val medName = rx.fullDisplayName
+      val hasSpecificName = rx.name.isNotBlank() &&
+        !rx.name.contains("သောက်နေကြဆေးများပုံမှန်သောက်ရန်") &&
+        rx.name != "CST (Continue Same Treatment)" &&
+        rx.name != "(သောက်နေကြဆေးများပုံမှန်သောက်ရန်)"
+
+      val rawDirection = if (isCst && !hasSpecificName) "ပုံမှန်အတိုင်း" else formatDosageAndDirection(rx)
+      val directionText = rawDirection
+        .replace("ပြင်ပဆေးဆိုင်တွင် ဝယ်ယူရန်", "")
+        .replace("(ပြင်ပဆေးဆိုင်တွင် ဝယ်ယူရန်)", "")
+        .replace("သောက်လက်စသောက်ဆေးများ ပုံမှန်အတိုင်းဆက်သောက်ရန်", "")
+        .trim()
+        .ifBlank { if (isCst) "ပုံမှန်အတိုင်း" else "-" }
+
+      val maxDirWidth = (width - 66f) - 380f
+      paint.textSize = 8.5f
+      paint.typeface = Typeface.DEFAULT
+      val dirLines = mutableListOf<String>()
+      if (paint.measureText(directionText) <= maxDirWidth) {
+        dirLines.add(directionText)
+      } else {
+        // Wrap tapering steps or long directions cleanly without truncating
+        val words = directionText.split(" ")
+        var line = ""
+        for (w in words) {
+          val candidate = if (line.isEmpty()) w else "$line $w"
+          if (paint.measureText(candidate) <= maxDirWidth) {
+            line = candidate
+          } else {
+            if (line.isNotEmpty()) dirLines.add(line)
+            line = w
+          }
+        }
+        if (line.isNotEmpty()) dirLines.add(line)
+      }
+
+      val rowH = maxOf(18f, dirLines.size * 10.5f + 7f)
       paint.color = if (i % 2 == 0) Color.WHITE else Color.rgb(0xF8, 0xFA, 0xFC)
       canvas.drawRect(20f, currentY, width - 20f, currentY + rowH, paint)
 
@@ -1647,14 +1685,6 @@ object A4PdfNativeCanvasRenderer {
       // #
       paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
       canvas.drawText("${idx + 1}", 28f, textRowY, paint)
-
-      // Drug Name & Strength (With [External] or CST tag)
-      val medName = rx.fullDisplayName
-      val isCst = rx.isCst || rx.medicineId.startsWith("CST-") || rx.medicineId == "EXT-CST" || rx.name.startsWith("CST") || rx.name.contains("သောက်နေကြဆေး") || rx.instructions.contains("သောက်လက်စ")
-      val hasSpecificName = rx.name.isNotBlank() &&
-        !rx.name.contains("သောက်နေကြဆေးများပုံမှန်သောက်ရန်") &&
-        rx.name != "CST (Continue Same Treatment)" &&
-        rx.name != "(သောက်နေကြဆေးများပုံမှန်သောက်ရန်)"
 
       val baseDrug = if (rx.dosage.isNotBlank() && rx.dosage != "-" && !medName.contains(rx.dosage)) "$medName (${rx.dosage})" else medName
 
@@ -1674,27 +1704,11 @@ object A4PdfNativeCanvasRenderer {
         paint.typeface = if (isCst) Typeface.create(Typeface.DEFAULT, Typeface.BOLD) else Typeface.DEFAULT
         canvas.drawText(fullDrug.take(55), 52f, textRowY, paint)
 
-        // Dosage & Direction (Include doctor's notes if external)
+        // Dosage & Direction (multi-line safe for tapering)
         paint.typeface = Typeface.DEFAULT
-        val rawDirection = formatDosageAndDirection(rx)
-        val directionText = rawDirection
-          .replace("ပြင်ပဆေးဆိုင်တွင် ဝယ်ယူရန်", "")
-          .replace("(ပြင်ပဆေးဆိုင်တွင် ဝယ်ယူရန်)", "")
-          .replace("သောက်လက်စသောက်ဆေးများ ပုံမှန်အတိုင်းဆက်သောက်ရန်", "")
-          .trim()
-          .ifBlank { if (isCst) "ပုံမှန်အတိုင်း" else "-" }
-
-        val maxDirWidth = (width - 66f) - 380f
-        val fittedDir = if (paint.measureText(directionText) > maxDirWidth) {
-          var trimmed = directionText
-          while (trimmed.isNotEmpty() && paint.measureText("$trimmed...") > maxDirWidth) {
-            trimmed = trimmed.dropLast(1)
-          }
-          "$trimmed..."
-        } else {
-          directionText
+        dirLines.forEachIndexed { lIdx, lText ->
+          canvas.drawText(lText, 380f, textRowY + lIdx * 10.5f, paint)
         }
-        canvas.drawText(fittedDir, 380f, textRowY, paint)
 
         // Duration (guaranteed to fit within 40pt column width without border overflow)
         val durationText = if (isCst || rx.duration.contains("Continuous", ignoreCase = true) || rx.duration.contains("ပုံမှန်")) {

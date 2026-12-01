@@ -45,11 +45,12 @@ internal fun parseFollowUpDueIso(raw: String?, baseDateStr: String? = null): Str
     .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
     .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
   Regex("""\b(\d{4}-\d{2}-\d{2})\b""").find(norm)?.groupValues?.getOrNull(1)?.let { return it }
-  val dmy = Regex("""\b(\d{1,2})/(\d{1,2})/(\d{4})\b""").find(norm)
+  val dmy = Regex("""\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})\b""").find(norm)
   if (dmy != null) {
     val d = dmy.groupValues[1].toIntOrNull()?.coerceIn(1, 31) ?: return null
     val m = dmy.groupValues[2].toIntOrNull()?.coerceIn(1, 12) ?: return null
-    val y = dmy.groupValues[3].toIntOrNull() ?: return null
+    val rawY = dmy.groupValues[3].toIntOrNull() ?: return null
+    val y = if (rawY < 100) 2000 + rawY else rawY
     return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
   }
   val numMatch = Regex("""(\d+)""").find(norm)?.groupValues?.getOrNull(1)?.toIntOrNull()
@@ -114,12 +115,16 @@ fun buildActiveFollowUpPatientsList(
     if (p.followUpDueDate != isoDue) p.copy(followUpDueDate = isoDue) else p
   }.toMutableList()
 
-  // Also ensure any pending VaccineRecord (direct or consultation) appears cleanly in alerts
-  val coveredPatientIds = baseList.map { it.id }.toMutableSet()
-  val coveredHns = baseList.mapNotNull { it.hn.trim().lowercase(Locale.US).takeIf { h -> h.isNotBlank() && h != "walk-in" } }.toMutableSet()
+  // Only let active (un-reminded) entries suppress duplicate vaccine alerts for the same patient/HN
+  val coveredPatientIds = baseList.filter { !it.isReminderSent }.map { it.id }.toMutableSet()
+  val coveredHns = baseList
+    .filter { !it.isReminderSent }
+    .mapNotNull { it.hn.trim().lowercase(Locale.US).takeIf { h -> h.isNotBlank() && h != "walk-in" } }
+    .toMutableSet()
 
   vaccines.forEach { vac ->
-    val vacDueIso = parseFollowUpDueIso(vac.nextDueDate, vac.dateAdministered) ?: return@forEach
+    val effectiveGivenDate = vac.dateAdministered.ifBlank { vac.givenDate }
+    val vacDueIso = parseFollowUpDueIso(vac.nextDueDate, effectiveGivenDate) ?: return@forEach
     val linkedPatient = patients.find { it.id == vac.patientId }
       ?: patients.filter { it.name.equals(vac.patientName, ignoreCase = true) }.maxByOrNull { it.registrationDate }
       ?: Patient(
@@ -129,12 +134,14 @@ fun buildActiveFollowUpPatientsList(
         age = 0
       )
     val linkedHn = linkedPatient.hn.trim().lowercase(Locale.US)
-    val vacGivenIso = parseFollowUpDueIso(vac.dateAdministered) ?: linkedPatient.registrationDate
+    val vacGivenIso = parseFollowUpDueIso(effectiveGivenDate) ?: linkedPatient.registrationDate
     val alreadyListed = linkedPatient.id in coveredPatientIds || (linkedHn.isNotBlank() && linkedHn != "walk-in" && linkedHn in coveredHns)
     if (!alreadyListed && !hasAlreadyArrived(linkedPatient, vacDueIso, vacGivenIso)) {
       if (vacDueIso >= vacGivenIso || vacDueIso <= todayStr) {
         coveredPatientIds.add(linkedPatient.id)
         if (linkedHn.isNotBlank() && linkedHn != "walk-in") coveredHns.add(linkedHn)
+        // If this patient existed as a reminded old follow-up row, replace/add active vaccine follow-up cleanly
+        baseList.removeAll { it.isReminderSent && (it.id == linkedPatient.id || (linkedHn.isNotBlank() && linkedHn != "walk-in" && it.hn.equals(linkedPatient.hn, true))) }
         baseList.add(
           linkedPatient.copy(
             followUpDueDate = vacDueIso,
@@ -188,7 +195,7 @@ fun FollowUpAlertsDialog(
   }
 
   var selectedFilter by remember {
-    mutableStateOf(if (dueTodayCount > 0) "Due Today / Overdue" else "All Active")
+    mutableStateOf("All Active")
   } // "Due Today / Overdue", "Upcoming", "All Active", "Reminded"
   var searchQuery by remember { mutableStateOf("") }
 

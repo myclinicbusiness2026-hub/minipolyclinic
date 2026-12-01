@@ -1584,9 +1584,9 @@ object ClinicDataPersistence {
         put("patientName", v.patientName)
         put("vaccineName", v.vaccineName)
         put("doseNumber", v.doseNumber)
-        put("givenDate", v.givenDate)
+        put("givenDate", v.givenDate.ifBlank { v.dateAdministered })
         put("nextDueDate", v.nextDueDate ?: "")
-        put("batchNumber", v.batchNumber)
+        put("batchNumber", v.batchNumber.ifBlank { v.batchLotNumber })
         put("givenBy", v.givenBy)
         put("remarks", v.remarks)
         put("regimeName", v.regimeName)
@@ -1610,9 +1610,9 @@ object ClinicDataPersistence {
             patientName = o.optString("patientName", "Patient"),
             vaccineName = o.optString("vaccineName"),
             doseNumber = o.optString("doseNumber", "Dose 1"),
-            givenDate = o.optString("givenDate"),
+            givenDate = o.optString("givenDate").ifBlank { o.optString("dateAdministered") },
             nextDueDate = if (o.has("nextDueDate") && o.getString("nextDueDate").isNotBlank()) o.getString("nextDueDate") else null,
-            batchNumber = o.optString("batchNumber"),
+            batchNumber = o.optString("batchNumber").ifBlank { o.optString("batchLotNumber") },
             givenBy = o.optString("givenBy", "Nurse"),
             remarks = o.optString("remarks"),
             regimeName = o.optString("regimeName")

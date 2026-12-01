@@ -243,13 +243,19 @@ fun PatientBannerCard(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
               verticalAlignment = Alignment.CenterVertically
             ) {
-              Text("BP: ${v.bloodPressure}", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = DarkGrayText)
-              Text("PR: ${v.pulseRate}", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = DarkGrayText)
-              Text("Temp: ${v.formattedTemperatureF}", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = DarkGrayText)
-              Text("SpO2: ${v.oxygenSaturation}%", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = DarkGrayText)
+              val abnormalRed = Color(0xFFDC2626)
+              val bpAbn = com.example.model.VitalSignThresholds.isBpAbnormal(v.bloodPressure)
+              val prAbn = com.example.model.VitalSignThresholds.isPulseAbnormal(v.pulseRate)
+              val tempAbn = com.example.model.VitalSignThresholds.isTempAbnormal(v.temperatureFahrenheit)
+              val spo2Abn = com.example.model.VitalSignThresholds.isSpo2Abnormal(v.oxygenSaturation)
+              val rbsAbn = com.example.model.VitalSignThresholds.isRbsAbnormal(v.rbs)
+              Text("BP: ${v.bloodPressure}", fontSize = 9.5.sp, fontWeight = if (bpAbn) FontWeight.Bold else FontWeight.SemiBold, color = if (bpAbn) abnormalRed else DarkGrayText)
+              Text("PR: ${v.pulseRate}", fontSize = 9.5.sp, fontWeight = if (prAbn) FontWeight.Bold else FontWeight.SemiBold, color = if (prAbn) abnormalRed else DarkGrayText)
+              Text("Temp: ${v.formattedTemperatureF}", fontSize = 9.5.sp, fontWeight = if (tempAbn) FontWeight.Bold else FontWeight.SemiBold, color = if (tempAbn) abnormalRed else DarkGrayText)
+              Text("SpO2: ${v.oxygenSaturation}%", fontSize = 9.5.sp, fontWeight = if (spo2Abn) FontWeight.Bold else FontWeight.SemiBold, color = if (spo2Abn) abnormalRed else DarkGrayText)
               Text("Wt: ${v.weightKg}kg", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = DarkGrayText)
               if ((v.rbs ?: 0.0) > 0) {
-                Text("RBS: ${v.rbs?.toInt()} mg/dL", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = DarkGrayText)
+                Text("RBS: ${v.rbs?.toInt()} mg/dL", fontSize = 9.5.sp, fontWeight = if (rbsAbn) FontWeight.Bold else FontWeight.SemiBold, color = if (rbsAbn) abnormalRed else DarkGrayText)
               }
             }
 

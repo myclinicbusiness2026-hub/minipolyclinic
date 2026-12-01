@@ -129,8 +129,8 @@ fun A4PatientDemographicsAndVitalsTable(
   patient: Patient?,
   consultation: ConsultationRecord
 ) {
-  val vitals = patient?.vitals
-  val rawBp = vitals?.bloodPressure ?: "120/80"
+  val vitals = if (consultation.vitals != VitalSigns()) consultation.vitals else (patient?.vitals ?: consultation.vitals)
+  val rawBp = vitals.bloodPressure.ifBlank { "120/80" }
   val cleanBp = rawBp.replace("(?i)\\s*mmhg".toRegex(), "").trim() + " mmHg"
 
   Column(
@@ -184,6 +184,15 @@ fun A4PatientDemographicsAndVitalsTable(
     HorizontalDivider(thickness = 0.8.dp, color = BorderGray)
 
     // Row 2: Compact Vital Signs Strip (single line ribbon to save vertical space)
+    val abnormalRed = Color(0xFFDC2626)
+    val bpAbn = VitalSignThresholds.isBpAbnormal(cleanBp)
+    val prAbn = VitalSignThresholds.isPulseAbnormal(vitals.pulseRate)
+    val tempF = vitals.temperatureFahrenheit
+    val tempStr = String.format(java.util.Locale.US, "%.1f °F", tempF)
+    val tempAbn = VitalSignThresholds.isTempAbnormal(tempF)
+    val spo2Abn = VitalSignThresholds.isSpo2Abnormal(vitals.oxygenSaturation)
+    val rbsAbn = VitalSignThresholds.isRbsAbnormal(vitals.rbs)
+
     Row(
       modifier = Modifier
         .fillMaxWidth()
@@ -193,37 +202,34 @@ fun A4PatientDemographicsAndVitalsTable(
       verticalAlignment = Alignment.CenterVertically
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("BP: ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateMedium)
-        Text(cleanBp, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+        Text("BP: ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (bpAbn) abnormalRed else SlateMedium)
+        Text(cleanBp, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = if (bpAbn) abnormalRed else DarkGrayText)
       }
       Text("•", fontSize = 8.sp, color = BorderGray)
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Pulse: ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateMedium)
-        Text("${vitals?.pulseRate ?: 76} bpm", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+        Text("Pulse: ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (prAbn) abnormalRed else SlateMedium)
+        Text("${vitals.pulseRate} bpm", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = if (prAbn) abnormalRed else DarkGrayText)
       }
       Text("•", fontSize = 8.sp, color = BorderGray)
       Row(verticalAlignment = Alignment.CenterVertically) {
-        val rawTemp = vitals?.temperatureCelsius ?: 36.8
-        val tempF = if (rawTemp < 50.0) (rawTemp * 9.0 / 5.0 + 32.0) else rawTemp
-        val tempStr = String.format(java.util.Locale.US, "%.1f °F", tempF)
-        Text("Temp: ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateMedium)
-        Text(tempStr, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+        Text("Temp: ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (tempAbn) abnormalRed else SlateMedium)
+        Text(tempStr, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = if (tempAbn) abnormalRed else DarkGrayText)
       }
       Text("•", fontSize = 8.sp, color = BorderGray)
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("SpO2: ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateMedium)
-        Text("${vitals?.oxygenSaturation ?: 98}%", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+        Text("SpO2: ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (spo2Abn) abnormalRed else SlateMedium)
+        Text("${vitals.oxygenSaturation}%", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = if (spo2Abn) abnormalRed else DarkGrayText)
       }
       Text("•", fontSize = 8.sp, color = BorderGray)
       Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Weight: ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateMedium)
-        Text("${vitals?.weightKg ?: 62.5} kg", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+        Text("${vitals.weightKg} kg", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
       }
-      if (vitals?.rbs != null) {
+      if (vitals.rbs != null) {
         Text("•", fontSize = 8.sp, color = BorderGray)
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Text("RBS: ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateMedium)
-          Text("${vitals?.rbs?.toInt() ?: "-"} mg/dL", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+          Text("RBS: ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (rbsAbn) abnormalRed else SlateMedium)
+          Text("${vitals.rbs.toInt()} mg/dL", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = if (rbsAbn) abnormalRed else DarkGrayText)
         }
       }
     }

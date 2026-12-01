@@ -893,48 +893,42 @@ private fun DiscountPercentInputField(
   suffixText: String = "%",
   placeholderText: String = "0"
 ) {
-  BasicTextField(
-    value = value,
-    onValueChange = { newVal ->
-      val digits = newVal.filter { it.isDigit() }
-      val num = digits.toDoubleOrNull() ?: 0.0
-      if (digits.isEmpty() || maxValue == null || num <= maxValue) {
-        onValueChange(digits)
-      }
-    },
-    enabled = enabled,
-    singleLine = true,
-    textStyle = TextStyle(
-      fontSize = 11.sp,
-      fontWeight = FontWeight.Bold,
-      color = DarkGrayText,
-      textAlign = TextAlign.End
-    ),
-    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-    modifier = modifier,
-    decorationBox = { innerTextField ->
-      Row(
-        modifier = Modifier
-          .border(
-            1.dp,
-            if (value.isNotEmpty() && value != "0") MedicalGreen else BorderGray,
-            RoundedCornerShape(4.dp)
-          )
-          .background(if (enabled) PureWhite else Color(0xFFF1F5F9), RoundedCornerShape(4.dp))
-          .padding(horizontal = 6.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-          if (value.isEmpty()) {
-            Text(placeholderText, fontSize = 11.sp, color = SlateMuted, textAlign = TextAlign.End)
-          }
-          innerTextField()
+  Row(
+    modifier = modifier
+      .border(
+        1.dp,
+        if (value.isNotEmpty() && value != "0") MedicalGreen else BorderGray,
+        RoundedCornerShape(4.dp)
+      )
+      .background(if (enabled) PureWhite else Color(0xFFF1F5F9), RoundedCornerShape(4.dp))
+      .padding(horizontal = 6.dp, vertical = 4.dp),
+    verticalAlignment = Alignment.CenterVertically
+  ) {
+    com.example.ui.components.ClinicInlineTextField(
+      value = value,
+      onValueChange = { newVal ->
+        val digits = newVal.filter { it.isDigit() }
+        val num = digits.toDoubleOrNull() ?: 0.0
+        if (digits.isEmpty() || maxValue == null || num <= maxValue) {
+          onValueChange(digits)
         }
-        Spacer(modifier = Modifier.width(3.dp))
-        Text(suffixText, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SlateMedium)
+      },
+      enabled = enabled,
+      textStyle = TextStyle(
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        color = DarkGrayText,
+        textAlign = TextAlign.End
+      ),
+      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+      modifier = Modifier.weight(1f),
+      placeholder = {
+        Text(placeholderText, fontSize = 11.sp, color = SlateMuted, textAlign = TextAlign.End)
       }
-    }
-  )
+    )
+    Spacer(modifier = Modifier.width(3.dp))
+    Text(suffixText, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SlateMedium)
+  }
 }
 
 /**
