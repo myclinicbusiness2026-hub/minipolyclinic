@@ -888,8 +888,11 @@ fun TreatmentScreen(
   if (showVaccinePatientPicker) {
     var vaccineSearchQuery by remember { mutableStateOf("") }
     val filteredVaccinePatients = remember(patients, vaccineSearchQuery) {
-      if (vaccineSearchQuery.isBlank()) patients.take(30)
-      else patients.filter {
+      val sortedLatestFirst = patients
+        .sortedWith(compareByDescending<Patient> { it.registrationDate }.thenByDescending { it.tokenNumber })
+        .distinctBy { if (it.hn.isNotBlank() && !it.hn.equals("WALK-IN", true)) it.hn.lowercase() else it.id }
+      if (vaccineSearchQuery.isBlank()) sortedLatestFirst.take(30)
+      else sortedLatestFirst.filter {
         it.name.contains(vaccineSearchQuery, ignoreCase = true) ||
         it.phone.contains(vaccineSearchQuery, ignoreCase = true) ||
         it.hn.contains(vaccineSearchQuery, ignoreCase = true)
@@ -962,8 +965,14 @@ fun TreatmentScreen(
   }
 
   selectedVaccinePatient?.let { p ->
-    val patientVaccines = remember(vaccineRecords, p.id) {
-      vaccineRecords.filter { it.patientId == p.id }
+    val matchingIds = remember(patients, p.id, p.hn) {
+      val hn = p.hn.trim()
+      if (hn.isNotBlank() && !hn.equals("WALK-IN", true)) {
+        patients.filter { it.id == p.id || it.hn.equals(hn, true) }.map { it.id }.toSet()
+      } else setOf(p.id)
+    }
+    val patientVaccines = remember(vaccineRecords, matchingIds) {
+      vaccineRecords.filter { it.patientId in matchingIds }
     }
     VaccinationTrackerDialog(
       patient = p,

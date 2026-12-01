@@ -1,12 +1,12 @@
 {
-  "versionCode": 91,
-  "versionName": "1.5.67",
+  "versionCode": 92,
+  "versionName": "1.5.68",
   "minSupportedVersion": 1,
-  "releaseNotes": "• Vaccination <-> Follow-Up Alert & Auto-Hide Arrived: Fixed dd/MM/yyyy + yyyy-MM-dd parsing across Vaccination Tracker, Follow-Up Alerts, and Alarm Receiver; arriving/queued patients now clear all pending alerts automatically, with responsive mobile layout.\n• Myanmar Cursor Jump Fix: Eliminated the TextFieldState echo race condition during rapid IME edits/deletions.\n• Half-Ampule (0.5x) Injections: Supported 0.5 Amp (½ Amp) steps & 0.5x editable pricing in both Consultation Treatment Orders and Day-Care Treatment Room (Single Drug & Cocktail).\n• A4 Print Page 2 Header: Normalized Page 2 letterhead in both PDF export and Print Preview to 'Shwe Khit General Medicine Clinic'.\n• Cashier % / Direct Ks Discounts: Enabled direct Kyat amount & % discount toggling on all rows (Dr Fee, Pharmacy, Procedure, and Overall).\n• Consultation Compact Card & Presets: Collapsed Physical Exam section & Preset Complaint chips until needed while keeping added Complaint detail cards open.\n• Clean Audit & Logs + Full Patient EMR Details: Filtered routine Cashier checkouts out of Audit Logs and added full Patient Billing + Itemized Medicines/Consumables/Invoices view in Medical Records.",
-  "releaseNotesMm": "• ကာကွယ်ဆေး (Vaccination Tracker) နှင့် Follow-up Alert ချိတ်ဆက်မှု + ရောက်ရှိပြီးလူနာ အလိုအလျောက်ဖျောက်ပေးခြင်း နှင့် Mobile Alert UI ညှိပေးခြင်း\n• မြန်မာစာ Cursor မခုန်စေရန် TextFieldState IME echo race condition ကို ရှင်းလင်းပြင်ဆင်ခြင်း\n• Tramadol/Diazepam စသည့် ထိုးဆေးများတွင် ½ Amp (0.5 Amp) ရွေးချယ်၍ ဆေးဖိုး 0.5x (စိတ်ကြိုက်ပြင်ခွင့်ပါ) နှင့် Stock 0.5 နှုတ်နိုင်ခြင်း\n• A4 Print နှင့် Preview Page 2 Head Letter ကို Shwe Khit General Medicine Clinic အဖြစ် မှန်ကန်စွာ ပြသခြင်း\n• Cashier Discount တွင် Dr Fee, Pharmacy, Procedure နှင့် Overall အားလုံး % အပြင် ငွေသား (Ks) တိုက်ရိုက်ရိုက်နှုတ်နိုင်ခြင်း\n• Consultation Preset Complaints ကို လိုမှဖော်ပြီး ထည့်ပြီးသား Complaint ကို တန်းဖွင့်ပေးခြင်း နှင့် Card အပေါ်ပိုင်း ကျစ်လစ်စေခြင်း\n• Audit & Logs တွင် ပုံမှန် Invoice များဖယ်၍ ပြင်ဆင်မှု/Stock Change များသာ ပြသခြင်း နှင့် Medical Records တွင် လူနာတစ်ဦးချင်းစီ ငွေပမာဏ + ဆေး/ပစ္စည်းအသုံး Details အပြည့်အစုံ ကြည့်ရှုနိုင်ခြင်း",
+  "releaseNotes": "• Direct-Visit Vaccination -> Follow-Up Alerts & Alarms: Added Burmese/English relative schedule parsing (days/weeks/months), fixed same-day arrival & HN-matched vaccine sync across Queue/Treatment Room/WiFi sync, sorted vaccine patient picker newest-first, and showed Upcoming/Due counts with smart default filter.\n• Audit & Logs Per-Patient Itemized Usage Tab: Added dedicated 'လူနာတစ်ဦးချင်း အသုံးစာရင်း' tab inside Audit & Logs showing every patient's consumables (syringes, scalp vein, cannula, WFI, etc.), injection/IV drugs, oral & topical prescriptions, and procedures with date/search/category filters and monetary totals.",
+  "releaseNotesMm": "• ဆရာဝန်မကြည့်ဘဲ တိုက်ရိုက်ဆေးထိုး/ကာကွယ်ဆေးထိုးလူနာများ၏ Vaccination Schedule များ Follow-Up Alert နှင့် Alarm ထဲသို့ အလိုအလျောက် ဝင်ရောက်စေခြင်း (ရက်/ပတ်/လ စာသားပါ ဖတ်ရှုနိုင်ခြင်း၊ Queue/Treatment Room မှ HN တူမှတ်တမ်းများ ချိတ်ဆက်ခြင်း)\n• Audit & Logs ထဲတွင် 'လူနာတစ်ဦးချင်း အသုံးစာရင်း' Tab အသစ်ထည့်သွင်းပြီး Syringe, Scalp Vein, ထိုးဆေး, သောက်ဆေး, လိမ်းဆေး, Procedure အသုံးအားလုံးနှင့် ငွေပမာဏကို နေ့စွဲ/အမျိုးအစားအလိုက် ကြည့်ရှုနိုင်ခြင်း",
   "downloadUrl": "https://raw.githubusercontent.com/myclinicbusiness2026-hub/minipolyclinic/main/ShweKhitClinic-debug.apk",
-  "publishedAt": "2026-11-30",
+  "publishedAt": "2026-12-01",
   "apkSizeBytes": 15064673,
   "commitSha": "HEAD",
-  "updatedAt": "2026-11-30T15:30:00.000Z"
+  "updatedAt": "2026-12-01T02:00:00.000Z"
 }

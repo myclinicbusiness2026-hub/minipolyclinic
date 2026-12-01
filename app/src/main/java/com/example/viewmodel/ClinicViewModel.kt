@@ -29,6 +29,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
@@ -1516,7 +1517,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     return _vaccines.value.filter { it.patientId in matchingIds }
   }
 
-  private fun extractVaccineDueIsoDate(rawNextDue: String?): String? {
+  private fun extractVaccineDueIsoDate(rawNextDue: String?, dateAdministered: String? = null): String? {
     val trimmed = rawNextDue?.trim().orEmpty()
     if (trimmed.isBlank()) return null
     if (trimmed.contains("Completed", ignoreCase = true) || trimmed.contains("အကြိမ်ပြည့်ပြီး")) return null
@@ -1532,6 +1533,32 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       val m = dmy.groupValues[2].toIntOrNull()?.coerceIn(1, 12) ?: return null
       val y = dmy.groupValues[3].toIntOrNull() ?: return null
       return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
+    }
+    // 3. Relative Burmese/English intervals (e.g. "၃ ရက်အကြာ", "3 days", "Day 7", "1 week", "1 month")
+    val numMatch = Regex("""(\d+)""").find(normalized)?.groupValues?.getOrNull(1)?.toIntOrNull()
+    val lower = normalized.lowercase(Locale.US)
+    val daysToAdd = when {
+      lower.contains("year") || normalized.contains("နှစ်") -> (numMatch ?: 1) * 365
+      lower.contains("month") || normalized.contains("လ") -> (numMatch ?: 1) * 30
+      lower.contains("week") || normalized.contains("ပတ်") -> (numMatch ?: 1) * 7
+      lower.contains("day") || normalized.contains("ရက်") -> numMatch ?: 0
+      else -> 0
+    }
+    if (daysToAdd > 0) {
+      val cal = Calendar.getInstance()
+      val baseStr = dateAdministered?.trim().orEmpty()
+        .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
+        .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
+      if (baseStr.isNotBlank()) {
+        listOf("dd/MM/yyyy", "yyyy-MM-dd").forEach { fmt ->
+          try {
+            val d = SimpleDateFormat(fmt, Locale.US).parse(baseStr.take(10))
+            if (d != null) cal.time = d
+          } catch (_: Exception) {}
+        }
+      }
+      cal.add(Calendar.DAY_OF_YEAR, daysToAdd)
+      return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
     }
     return null
   }
@@ -1568,16 +1595,25 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         val pHn = p.hn.trim().lowercase(Locale.US)
         val combinedVacs = (vaccinesByPatientId[p.id].orEmpty() + vaccinesByHn[pHn].orEmpty()).distinctBy { it.id }
         val latestPendingVac = combinedVacs
-          .mapNotNull { vac -> extractVaccineDueIsoDate(vac.nextDueDate)?.let { iso -> vac to iso } }
+          .mapNotNull { vac -> extractVaccineDueIsoDate(vac.nextDueDate, vac.dateAdministered)?.let { iso -> vac to iso } }
           .maxByOrNull { it.second }
-        if (latestPendingVac != null && (p.registrationDate.isBlank() || latestPendingVac.second > p.registrationDate)) {
+        if (latestPendingVac != null) {
           val (vac, iso) = latestPendingVac
-          modified = true
-          p.copy(
-            followUpDueDate = iso,
-            followUpReason = "ကာကွယ်ဆေး (${vac.vaccineName} - ${vac.doseNumber} အပြီး နောက်အကြိမ်)",
-            isReminderSent = false
-          )
+          val vacGivenIso = extractVaccineDueIsoDate(vac.dateAdministered) ?: p.registrationDate
+          val hasNewerVisit = _patients.value.any { other ->
+            other.id != p.id &&
+              ((pHn.isNotBlank() && pHn != "walk-in" && other.hn.trim().lowercase(Locale.US) == pHn) ||
+                (p.phone.isNotBlank() && other.phone.trim() == p.phone.trim() && other.name.equals(p.name, true))) &&
+              other.registrationDate >= iso && other.registrationDate > vacGivenIso
+          }
+          if (!hasNewerVisit && (p.registrationDate.isBlank() || iso >= vacGivenIso)) {
+            modified = true
+            p.copy(
+              followUpDueDate = iso,
+              followUpReason = "ကာကွယ်ဆေး (${vac.vaccineName} - ${vac.doseNumber} အပြီး နောက်အကြိမ်)",
+              isReminderSent = false
+            )
+          } else p
         } else p
       } else p
     }
@@ -1590,7 +1626,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
 
   private fun syncPatientFollowUpForVaccine(record: VaccineRecord) {
     val ctx = getApplication<Application>()
-    val nextDue = extractVaccineDueIsoDate(record.nextDueDate)
+    val nextDue = extractVaccineDueIsoDate(record.nextDueDate, record.dateAdministered)
     val sourcePatient = _patients.value.find { it.id == record.patientId }
     val targetHn = sourcePatient?.hn?.trim().orEmpty()
     // Target latest row if multiple rows share HN (or exact ID if unique)
@@ -4725,6 +4761,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
           val mergedVac = currentVacMap.values.toList()
           _vaccines.value = mergedVac
           ClinicDataPersistence.saveVaccines(ctx, mergedVac)
+          backfillVaccineFollowUps()
         }
       }
 
@@ -4958,6 +4995,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     val loadedVaccines = ClinicDataPersistence.loadVaccines(ctx)
     if (loadedVaccines != null) {
       _vaccines.value = loadedVaccines
+      backfillVaccineFollowUps()
     }
     val loadedExpenses = ClinicDataPersistence.loadExpenses(ctx)
     if (loadedExpenses != null) {

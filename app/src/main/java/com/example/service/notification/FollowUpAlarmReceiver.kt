@@ -20,18 +20,46 @@ class FollowUpAlarmReceiver : BroadcastReceiver() {
       val vaccines = ClinicDataPersistence.loadVaccines(context) ?: emptyList()
       val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
 
-      fun parseDueIso(raw: String?): String? {
+      fun parseDueIso(raw: String?, baseDateStr: String? = null): String? {
         val trimmed = raw?.trim().orEmpty()
         if (trimmed.isBlank() || trimmed.contains("Completed", ignoreCase = true) || trimmed.contains("အကြိမ်ပြည့်ပြီး")) return null
         val norm = trimmed
           .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
           .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
         Regex("""\b(\d{4}-\d{2}-\d{2})\b""").find(norm)?.groupValues?.getOrNull(1)?.let { return it }
-        val dmy = Regex("""\b(\d{1,2})/(\d{1,2})/(\d{4})\b""").find(norm) ?: return null
-        val d = dmy.groupValues[1].toIntOrNull()?.coerceIn(1, 31) ?: return null
-        val m = dmy.groupValues[2].toIntOrNull()?.coerceIn(1, 12) ?: return null
-        val y = dmy.groupValues[3].toIntOrNull() ?: return null
-        return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
+        val dmy = Regex("""\b(\d{1,2})/(\d{1,2})/(\d{4})\b""").find(norm)
+        if (dmy != null) {
+          val d = dmy.groupValues[1].toIntOrNull()?.coerceIn(1, 31) ?: return null
+          val m = dmy.groupValues[2].toIntOrNull()?.coerceIn(1, 12) ?: return null
+          val y = dmy.groupValues[3].toIntOrNull() ?: return null
+          return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
+        }
+        val numMatch = Regex("""(\d+)""").find(norm)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val lower = norm.lowercase(Locale.US)
+        val daysToAdd = when {
+          lower.contains("year") || norm.contains("နှစ်") -> (numMatch ?: 1) * 365
+          lower.contains("month") || norm.contains("လ") -> (numMatch ?: 1) * 30
+          lower.contains("week") || norm.contains("ပတ်") -> (numMatch ?: 1) * 7
+          lower.contains("day") || norm.contains("ရက်") -> numMatch ?: 0
+          else -> 0
+        }
+        if (daysToAdd > 0) {
+          val cal = java.util.Calendar.getInstance()
+          val baseNorm = baseDateStr?.trim().orEmpty()
+            .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
+            .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
+          if (baseNorm.isNotBlank()) {
+            listOf("dd/MM/yyyy", "yyyy-MM-dd").forEach { fmt ->
+              try {
+                val parsed = SimpleDateFormat(fmt, Locale.US).parse(baseNorm.take(10))
+                if (parsed != null) cal.time = parsed
+              } catch (_: Exception) {}
+            }
+          }
+          cal.add(java.util.Calendar.DAY_OF_YEAR, daysToAdd)
+          return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+        }
+        return null
       }
 
       val todayCheckedInHns = patients
@@ -45,9 +73,12 @@ class FollowUpAlarmReceiver : BroadcastReceiver() {
         isoDue == todayStr && !p.isReminderSent && !alreadyCheckedIn
       }
       val dueVaccines = vaccines.filter { v ->
-        val isoNext = parseDueIso(v.nextDueDate)
+        val isoNext = parseDueIso(v.nextDueDate, v.dateAdministered)
+        val vacGivenIso = parseDueIso(v.dateAdministered) ?: ""
         val linkedPat = patients.find { it.id == v.patientId }
-        val alreadyCheckedIn = linkedPat != null && linkedPat.hn.isNotBlank() && linkedPat.hn.trim().lowercase(Locale.US) in todayCheckedInHns && linkedPat.registrationDate != todayStr
+        val alreadyCheckedIn = linkedPat != null && linkedPat.hn.isNotBlank() &&
+          linkedPat.hn.trim().lowercase(Locale.US) in todayCheckedInHns &&
+          vacGivenIso != todayStr
         isoNext == todayStr && !alreadyCheckedIn && duePatients.none { p -> p.id == v.patientId }
       }
 

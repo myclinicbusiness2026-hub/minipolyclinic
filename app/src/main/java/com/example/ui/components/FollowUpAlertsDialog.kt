@@ -38,23 +38,51 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-internal fun parseFollowUpDueIso(raw: String?): String? {
+internal fun parseFollowUpDueIso(raw: String?, baseDateStr: String? = null): String? {
   val trimmed = raw?.trim().orEmpty()
   if (trimmed.isBlank() || trimmed.contains("Completed", ignoreCase = true) || trimmed.contains("အကြိမ်ပြည့်ပြီး")) return null
   val norm = trimmed
     .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
     .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
   Regex("""\b(\d{4}-\d{2}-\d{2})\b""").find(norm)?.groupValues?.getOrNull(1)?.let { return it }
-  val dmy = Regex("""\b(\d{1,2})/(\d{1,2})/(\d{4})\b""").find(norm) ?: return null
-  val d = dmy.groupValues[1].toIntOrNull()?.coerceIn(1, 31) ?: return null
-  val m = dmy.groupValues[2].toIntOrNull()?.coerceIn(1, 12) ?: return null
-  val y = dmy.groupValues[3].toIntOrNull() ?: return null
-  return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
+  val dmy = Regex("""\b(\d{1,2})/(\d{1,2})/(\d{4})\b""").find(norm)
+  if (dmy != null) {
+    val d = dmy.groupValues[1].toIntOrNull()?.coerceIn(1, 31) ?: return null
+    val m = dmy.groupValues[2].toIntOrNull()?.coerceIn(1, 12) ?: return null
+    val y = dmy.groupValues[3].toIntOrNull() ?: return null
+    return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
+  }
+  val numMatch = Regex("""(\d+)""").find(norm)?.groupValues?.getOrNull(1)?.toIntOrNull()
+  val lower = norm.lowercase(Locale.US)
+  val daysToAdd = when {
+    lower.contains("year") || norm.contains("နှစ်") -> (numMatch ?: 1) * 365
+    lower.contains("month") || norm.contains("လ") -> (numMatch ?: 1) * 30
+    lower.contains("week") || norm.contains("ပတ်") -> (numMatch ?: 1) * 7
+    lower.contains("day") || norm.contains("ရက်") -> numMatch ?: 0
+    else -> 0
+  }
+  if (daysToAdd > 0) {
+    val cal = java.util.Calendar.getInstance()
+    val baseNorm = baseDateStr?.trim().orEmpty()
+      .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
+      .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
+    if (baseNorm.isNotBlank()) {
+      listOf("dd/MM/yyyy", "yyyy-MM-dd").forEach { fmt ->
+        try {
+          val parsed = SimpleDateFormat(fmt, Locale.US).parse(baseNorm.take(10))
+          if (parsed != null) cal.time = parsed
+        } catch (_: Exception) {}
+      }
+    }
+    cal.add(java.util.Calendar.DAY_OF_YEAR, daysToAdd)
+    return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+  }
+  return null
 }
 
 /**
  * Merges Patient follow-up due dates and VaccineRecord pending schedules,
- * while automatically excluding patients who already arrived/registered on or after due date.
+ * while automatically excluding patients who already arrived/registered strictly after the schedule was created.
  */
 fun buildActiveFollowUpPatientsList(
   patients: List<Patient>,
@@ -67,40 +95,44 @@ fun buildActiveFollowUpPatientsList(
     .map { it.hn.trim().lowercase(Locale.US) }
     .toSet()
 
-  fun hasAlreadyArrived(p: Patient, dueIso: String): Boolean {
+  fun hasAlreadyArrived(p: Patient, dueIso: String, anchorDate: String = p.registrationDate): Boolean {
     val hnKey = p.hn.trim().lowercase(Locale.US)
-    // Another visit row registered on/after the due date (and not the scheduling row itself unless dueIso <= todayStr and a newer row arrived)
     val newerVisitExists = patients.any { other ->
       if (other.id == p.id) return@any false
       val samePatient = (hnKey.isNotBlank() && hnKey != "walk-in" && other.hn.trim().lowercase(Locale.US) == hnKey) ||
         (p.phone.isNotBlank() && other.phone.trim() == p.phone.trim() && other.name.equals(p.name, true))
-      samePatient && other.registrationDate >= dueIso && other.registrationDate >= p.registrationDate
+      samePatient && other.registrationDate >= dueIso && other.registrationDate > anchorDate
     }
     if (newerVisitExists) return true
-    if (dueIso <= todayStr && hnKey.isNotBlank() && hnKey in arrivedTodayHns && p.registrationDate != todayStr) return true
+    if (dueIso <= todayStr && hnKey.isNotBlank() && hnKey in arrivedTodayHns && anchorDate != todayStr) return true
     return false
   }
 
   val baseList = patients.mapNotNull { p ->
-    val isoDue = parseFollowUpDueIso(p.followUpDueDate) ?: return@mapNotNull null
-    if (hasAlreadyArrived(p, isoDue)) return@mapNotNull null
+    val isoDue = parseFollowUpDueIso(p.followUpDueDate, p.registrationDate) ?: return@mapNotNull null
+    if (hasAlreadyArrived(p, isoDue, p.registrationDate)) return@mapNotNull null
     if (p.followUpDueDate != isoDue) p.copy(followUpDueDate = isoDue) else p
   }.toMutableList()
 
-  // Also ensure any pending VaccineRecord not yet reflected on a Patient row appears in alerts
+  // Also ensure any pending VaccineRecord (direct or consultation) appears cleanly in alerts
   val coveredPatientIds = baseList.map { it.id }.toMutableSet()
   val coveredHns = baseList.mapNotNull { it.hn.trim().lowercase(Locale.US).takeIf { h -> h.isNotBlank() && h != "walk-in" } }.toMutableSet()
 
   vaccines.forEach { vac ->
-    val vacDueIso = parseFollowUpDueIso(vac.nextDueDate) ?: return@forEach
+    val vacDueIso = parseFollowUpDueIso(vac.nextDueDate, vac.dateAdministered) ?: return@forEach
     val linkedPatient = patients.find { it.id == vac.patientId }
       ?: patients.filter { it.name.equals(vac.patientName, ignoreCase = true) }.maxByOrNull { it.registrationDate }
-      ?: return@forEach
+      ?: Patient(
+        id = vac.patientId.ifBlank { "VAC-${vac.id}" },
+        hn = "",
+        name = vac.patientName,
+        age = 0
+      )
     val linkedHn = linkedPatient.hn.trim().lowercase(Locale.US)
+    val vacGivenIso = parseFollowUpDueIso(vac.dateAdministered) ?: linkedPatient.registrationDate
     val alreadyListed = linkedPatient.id in coveredPatientIds || (linkedHn.isNotBlank() && linkedHn != "walk-in" && linkedHn in coveredHns)
-    if (!alreadyListed && !hasAlreadyArrived(linkedPatient, vacDueIso)) {
-      val vacGivenIso = parseFollowUpDueIso(vac.dateAdministered) ?: linkedPatient.registrationDate
-      if (vacDueIso > vacGivenIso || vacDueIso <= todayStr) {
+    if (!alreadyListed && !hasAlreadyArrived(linkedPatient, vacDueIso, vacGivenIso)) {
+      if (vacDueIso >= vacGivenIso || vacDueIso <= todayStr) {
         coveredPatientIds.add(linkedPatient.id)
         if (linkedHn.isNotBlank() && linkedHn != "walk-in") coveredHns.add(linkedHn)
         baseList.add(
@@ -145,7 +177,19 @@ fun FollowUpAlertsDialog(
     followUpPatients.count { !it.isReminderSent }
   }
 
-  var selectedFilter by remember { mutableStateOf("Due Today / Overdue") } // "Due Today / Overdue", "Upcoming", "All Active", "Reminded"
+  val dueTodayCount = remember(followUpPatients, todayStr) {
+    followUpPatients.count { (it.followUpDueDate ?: "") <= todayStr && !it.isReminderSent }
+  }
+  val upcomingCount = remember(followUpPatients, todayStr) {
+    followUpPatients.count { (it.followUpDueDate ?: "") > todayStr && !it.isReminderSent }
+  }
+  val remindedCount = remember(followUpPatients) {
+    followUpPatients.count { it.isReminderSent }
+  }
+
+  var selectedFilter by remember {
+    mutableStateOf(if (dueTodayCount > 0) "Due Today / Overdue" else "All Active")
+  } // "Due Today / Overdue", "Upcoming", "All Active", "Reminded"
   var searchQuery by remember { mutableStateOf("") }
 
   val filteredList = remember(followUpPatients, selectedFilter, searchQuery) {
@@ -268,20 +312,25 @@ fun FollowUpAlertsDialog(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Filter Chips (horizontally scrollable for mobile consistency)
+        // Filter Chips (horizontally scrollable for mobile consistency with live count badges)
         Row(
           modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-          val filterOptions = listOf("Due Today / Overdue", "Upcoming", "All Active", "Reminded")
-          filterOptions.forEach { filter ->
+          val filterOptions = listOf(
+            "Due Today / Overdue" to "Due Today ($dueTodayCount)",
+            "Upcoming" to "Upcoming ($upcomingCount)",
+            "All Active" to "All Active ($activeFollowUps)",
+            "Reminded" to "Reminded ($remindedCount)"
+          )
+          filterOptions.forEach { (filterKey, filterLabel) ->
             FilterChip(
-              selected = selectedFilter == filter,
-              onClick = { selectedFilter = filter },
+              selected = selectedFilter == filterKey,
+              onClick = { selectedFilter = filterKey },
               label = {
-                Text(filter, fontSize = if (isMobile) 10.sp else 10.5.sp, maxLines = 1)
+                Text(filterLabel, fontSize = if (isMobile) 10.sp else 10.5.sp, maxLines = 1)
               },
               modifier = Modifier.height(30.dp),
               shape = RoundedCornerShape(6.dp)
