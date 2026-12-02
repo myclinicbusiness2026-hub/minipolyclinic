@@ -198,6 +198,7 @@ fun ProcedureManagementCard(
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           selectedProcedures.forEachIndexed { index, proc ->
+            key(proc.id) {
             Card(
               modifier = Modifier.fillMaxWidth(),
               shape = RoundedCornerShape(8.dp),
@@ -278,9 +279,15 @@ fun ProcedureManagementCard(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // Procedure Fees: Prefill or Manual Add
+                var feeInputText by remember(proc.id) {
+                  mutableStateOf(
+                    if (proc.standardFee % 1.0 == 0.0) proc.standardFee.toInt().toString() else proc.standardFee.toString()
+                  )
+                }
                 ClinicOutlinedTextField(
-                  value = if (proc.standardFee % 1.0 == 0.0) proc.standardFee.toInt().toString() else proc.standardFee.toString(),
+                  value = feeInputText,
                   onValueChange = { feeStr ->
+                    feeInputText = feeStr
                     val parsedFee = feeStr.toDoubleOrNull() ?: 0.0
                     selectedProcedures[index] = proc.copy(standardFee = parsedFee)
                   },
@@ -526,6 +533,7 @@ fun ProcedureManagementCard(
                 }
               }
             }
+          }
           }
         }
       }

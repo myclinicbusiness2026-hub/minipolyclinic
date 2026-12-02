@@ -49,7 +49,9 @@ fun ConsultationBillingActionCard(
   onPreviewA4Pdf: () -> Unit,
   onSendToPharmacy: () -> Unit,
   modifier: Modifier = Modifier,
-  isReadOnly: Boolean = false
+  isReadOnly: Boolean = false,
+  isRecallEditMode: Boolean = false,
+  onCancelRecall: (() -> Unit)? = null
 ) {
   Card(
     modifier = modifier.fillMaxWidth(),
@@ -415,9 +417,32 @@ fun ConsultationBillingActionCard(
 
       Spacer(modifier = Modifier.height(8.dp))
 
+      if (isRecallEditMode) {
+        Surface(
+          shape = RoundedCornerShape(6.dp),
+          color = Color(0xFFFEF3C7),
+          border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+          modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Icon(Icons.Default.EditNote, contentDescription = null, tint = Color(0xFFB45309), modifier = Modifier.size(15.dp))
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+              "Recall Edit Mode — ရှိပြီးသားမှတ်တမ်း ပြင်ဆင်ရန်သာ (အသစ်ထည့်ခြင်းမဟုတ်ပါ)",
+              fontSize = 9.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = Color(0xFF92400E)
+            )
+          }
+        }
+      }
+
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
       ) {
         OutlinedButton(
           onClick = onPreviewA4Pdf,
@@ -425,30 +450,55 @@ fun ConsultationBillingActionCard(
             .weight(1f)
             .height(38.dp),
           shape = RoundedCornerShape(6.dp),
-          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+          contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
         ) {
           Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(14.dp))
-          Spacer(modifier = Modifier.width(4.dp))
-          Text("Preview A4 PDF", fontSize = 11.sp, maxLines = 1)
+          Spacer(modifier = Modifier.width(3.dp))
+          Text("Preview A4", fontSize = 10.5.sp, maxLines = 1)
+        }
+
+        if (isRecallEditMode && onCancelRecall != null && !isReadOnly) {
+          OutlinedButton(
+            onClick = onCancelRecall,
+            modifier = Modifier
+              .weight(1f)
+              .height(38.dp),
+            shape = RoundedCornerShape(6.dp),
+            border = BorderStroke(1.dp, Color(0xFFD97706)),
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+          ) {
+            Icon(Icons.Default.Close, contentDescription = null, tint = Color(0xFF92400E), modifier = Modifier.size(14.dp))
+            Spacer(modifier = Modifier.width(3.dp))
+            Text("Cancel Edit", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF92400E), maxLines = 1)
+          }
         }
 
         Button(
           onClick = { if (!isReadOnly) onSendToPharmacy() },
           enabled = !isReadOnly,
           modifier = Modifier
-            .weight(1.3f)
+            .weight(1.25f)
             .height(38.dp),
           colors = ButtonDefaults.buttonColors(
-            containerColor = if (isReadOnly) SlateLight else SkyBluePrimary,
+            containerColor = if (isReadOnly) SlateLight else if (isRecallEditMode) Color(0xFFD97706) else SkyBluePrimary,
             disabledContainerColor = Color(0xFFE2E8F0),
             disabledContentColor = SlateMuted
           ),
           shape = RoundedCornerShape(6.dp),
           contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
         ) {
-          Icon(Icons.Default.ReceiptLong, contentDescription = null, modifier = Modifier.size(14.dp))
+          Icon(if (isRecallEditMode) Icons.Default.Save else Icons.Default.ReceiptLong, contentDescription = null, modifier = Modifier.size(14.dp))
           Spacer(modifier = Modifier.width(4.dp))
-          Text(if (isReadOnly) "View Only" else "Send to Invoice", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+          Text(
+            when {
+              isReadOnly -> "View Only"
+              isRecallEditMode -> "Save Changes"
+              else -> "Send to Invoice"
+            },
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+          )
         }
       }
     }

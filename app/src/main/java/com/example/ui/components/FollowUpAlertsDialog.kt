@@ -60,10 +60,10 @@ internal fun parseFollowUpDueIso(raw: String?, baseDateStr: String? = null): Str
   val numMatch = Regex("""(\d+)""").find(norm)?.groupValues?.getOrNull(1)?.toIntOrNull()
   val lower = norm.lowercase(Locale.US)
   val daysToAdd = when {
-    lower.contains("year") || norm.contains("နှစ်") -> (numMatch ?: 1) * 365
-    lower.contains("month") || norm.contains("လ") -> (numMatch ?: 1) * 30
-    lower.contains("week") || norm.contains("ပတ်") -> (numMatch ?: 1) * 7
-    lower.contains("day") || norm.contains("ရက်") -> numMatch ?: 0
+    lower.contains("year") || norm.contains("နှစ်") || Regex("""\b\d+\s*y\b""", RegexOption.IGNORE_CASE).containsMatchIn(norm) -> (numMatch ?: 1) * 365
+    lower.contains("month") || norm.contains("လ") || Regex("""\b\d+\s*m\b""", RegexOption.IGNORE_CASE).containsMatchIn(norm) -> (numMatch ?: 1) * 30
+    lower.contains("week") || norm.contains("ပတ်") || Regex("""\b\d+\s*w\b""", RegexOption.IGNORE_CASE).containsMatchIn(norm) -> (numMatch ?: 1) * 7
+    lower.contains("day") || norm.contains("ရက်") || Regex("""\b\d+\s*d\b""", RegexOption.IGNORE_CASE).containsMatchIn(norm) -> numMatch ?: 0
     else -> 0
   }
   if (daysToAdd > 0) {
@@ -136,43 +136,70 @@ fun buildActiveFollowUpPatientsList(
     return cleanRecName.isNotBlank() && p.name.trim().equals(cleanRecName, ignoreCase = true)
   }
 
+  fun normalizeDateIso(raw: String?): String {
+    val s = raw?.trim().orEmpty()
+    if (s.isBlank()) return ""
+    return parseFollowUpDueIso(s.take(10)) ?: parseFollowUpDueIso(s) ?: ""
+  }
+
   // Patients who registered today for a new visit / direct injection without a new follow-up due date
   val arrivedTodayHns = patients
-    .filter { it.registrationDate >= todayStr && it.followUpDueDate.isNullOrBlank() && it.hn.isNotBlank() && !it.hn.equals("WALK-IN", true) }
+    .filter {
+      val regIso = normalizeDateIso(it.registrationDate).ifBlank { it.registrationDate }
+      regIso >= todayStr && it.followUpDueDate.isNullOrBlank() && it.hn.isNotBlank() && !it.hn.equals("WALK-IN", true)
+    }
     .map { it.hn.trim().lowercase(Locale.US) }
     .toSet()
 
-  fun hasAlreadyArrived(p: Patient, dueIso: String, anchorDate: String = p.registrationDate): Boolean {
+  fun hasAlreadyArrived(
+    p: Patient,
+    dueIso: String,
+    anchorDate: String = p.registrationDate,
+    isVaccineSchedule: Boolean = false
+  ): Boolean {
     val hnKey = p.hn.trim().lowercase(Locale.US)
-    // 1. Any newer patient registration row strictly after the schedule anchor date (including early returns)
+    val anchorIso = normalizeDateIso(anchorDate).ifBlank { anchorDate }
+    // For vaccine schedules, intermediate non-vaccine visits/invoices before dueIso must NOT hide the pending vaccine dose!
+    val visitCutoffIso = if (isVaccineSchedule) dueIso else anchorIso
+
+    // 1. Any newer patient registration row after the schedule cutoff
     val newerVisitExists = patients.any { other ->
-      other.id != p.id && sameIdentity(p, other) && other.registrationDate > anchorDate
+      val otherRegIso = normalizeDateIso(other.registrationDate).ifBlank { other.registrationDate }
+      other.id != p.id && sameIdentity(p, other) &&
+        if (isVaccineSchedule) otherRegIso >= dueIso else otherRegIso > anchorIso
     }
     if (newerVisitExists) return true
 
     // 2. Checked in today for an active/non-follow-up visit
-    if (dueIso <= todayStr && hnKey.isNotBlank() && hnKey in arrivedTodayHns && anchorDate < todayStr) return true
+    if (dueIso <= todayStr && hnKey.isNotBlank() && hnKey in arrivedTodayHns && anchorIso < todayStr) return true
 
-    // 3. Consultation completed strictly after the schedule was created
+    // 3. Consultation completed on/after cutoff
     val hasNewerCons = consultations.any { c ->
-      val cDate = c.timestamp.take(10)
-      cDate.length == 10 && cDate > anchorDate && matchesRecord(p, c.patientId, c.patientHn, c.patientName)
+      val cDate = normalizeDateIso(c.timestamp.take(10))
+      cDate.length == 10 &&
+        (if (isVaccineSchedule) cDate >= visitCutoffIso else cDate > visitCutoffIso) &&
+        matchesRecord(p, c.patientId, c.patientHn, c.patientName)
     }
     if (hasNewerCons) return true
 
-    // 4. Treatment/Injection dose administered strictly after the schedule was created
+    // 4. Treatment/Injection dose administered on/after cutoff
     val hasNewerTreatment = treatmentCards.any { card ->
       matchesRecord(p, card.patientId, card.patientHn, card.patientName) &&
         card.sessions.any { s ->
+          val sDate = normalizeDateIso(s.administeredAt?.take(10))
           s.status == TreatmentStatus.COMPLETED &&
-            (s.administeredAt?.take(10) ?: "") > anchorDate
+            sDate.length == 10 &&
+            (if (isVaccineSchedule) sDate >= visitCutoffIso else sDate > visitCutoffIso)
         }
     }
     if (hasNewerTreatment) return true
 
-    // 5. Invoice billed strictly after the schedule was created
+    // 5. Invoice billed on/after cutoff (normalized yyyy-MM-dd so dd/MM/yyyy never falsely compares > yyyy-MM-dd!)
     val hasNewerInvoice = invoices.any { inv ->
-      inv.dateString > anchorDate && matchesRecord(p, inv.patientId, "", inv.patientName)
+      val invDate = normalizeDateIso(inv.dateString)
+      invDate.length == 10 &&
+        (if (isVaccineSchedule) invDate >= visitCutoffIso else invDate > visitCutoffIso) &&
+        matchesRecord(p, inv.patientId, "", inv.patientName)
     }
     if (hasNewerInvoice) return true
 
@@ -233,7 +260,7 @@ fun buildActiveFollowUpPatientsList(
     // If latest dose completed the course (vacDueIso == null), do NOT emit any older dose alert!
     if (vacDueIso == null) return@forEach
 
-    if (!hasAlreadyArrived(linkedPatient, vacDueIso, vacGivenIso)) {
+    if (!hasAlreadyArrived(linkedPatient, vacDueIso, vacGivenIso, isVaccineSchedule = true)) {
       if (vacDueIso >= vacGivenIso || vacDueIso <= todayStr) {
         val isReminded = latestVac.isReminderSent || matchingRowRemindedSameDue
         baseList.add(
@@ -270,7 +297,7 @@ fun FollowUpAlertsDialog(
 ) {
   val context = LocalContext.current
   val isMobile = LocalConfiguration.current.screenWidthDp < 600
-  val todayStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
+  val todayStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
 
   // Patients with follow-up due dates + latest Vaccination schedules (excluding arrived patients)
   val followUpPatients = remember(patients, vaccines, consultations, treatmentCards, invoices, todayStr) {
@@ -466,7 +493,7 @@ fun FollowUpAlertsDialog(
               .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
           ) {
-            items(filteredList, key = { it.id }) { patient ->
+            items(filteredList, key = { "${it.id}_${it.followUpDueDate}_${it.followUpReason.hashCode()}" }) { patient ->
               FollowUpReminderCard(
                 patient = patient,
                 todayStr = todayStr,

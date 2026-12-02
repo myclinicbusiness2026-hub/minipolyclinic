@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.SystemClock
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -12,11 +13,12 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -39,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -82,6 +85,8 @@ private class EditTextBridge(
   val recentEmittedTexts: ArrayDeque<String> = ArrayDeque()
   var activeFocusInteraction: FocusInteraction.Focus? = null
   var lastAppliedConfig: EditTextVisualConfig? = null
+  var lastUserEditUptimeMs: Long = 0L
+  var hasAndroidFocus: Boolean = false
 }
 
 private fun resolveAndroidInputType(
@@ -252,10 +257,20 @@ private fun syncExternalValueToEditText(
   }
 
   val echoIndex = bridge.recentEmittedTexts.lastIndexOf(value)
-  if (editText.hasFocus() && echoIndex >= 0 && value.isNotEmpty()) {
+  if (echoIndex >= 0) {
+    // Late or out-of-order echo from our own TextWatcher (even if value == "" or focus flickered):
+    // consume echoed entries and NEVER overwrite EditText buffer or selection.
     repeat(echoIndex + 1) {
       if (bridge.recentEmittedTexts.isNotEmpty()) bridge.recentEmittedTexts.removeFirst()
     }
+    return
+  }
+
+  // While user is actively typing in a focused EditText (keystroke within last 350ms) and parent
+  // passes back a non-empty transformed/lagging string, never disrupt IME composition or cursor.
+  val isActivelyFocused = editText.hasFocus() || bridge.hasAndroidFocus
+  val recentlyTyped = (SystemClock.uptimeMillis() - bridge.lastUserEditUptimeMs) < 350L
+  if (isActivelyFocused && recentlyTyped && value.isNotEmpty()) {
     return
   }
 
@@ -263,9 +278,10 @@ private fun syncExternalValueToEditText(
   try {
     val oldSel = editText.selectionStart.coerceAtLeast(0)
     val lenDiff = value.length - currentBuffer.length
+    val wasMidString = oldSel < currentBuffer.length
     val targetSel = when {
       value.isEmpty() -> 0
-      editText.hasFocus() -> (oldSel + lenDiff).coerceIn(0, value.length)
+      isActivelyFocused || wasMidString -> (oldSel + lenDiff).coerceIn(0, value.length)
       else -> value.length
     }
     editText.setText(value)
@@ -365,14 +381,15 @@ fun ClinicOutlinedTextField(
   Box(
     modifier = fieldModifier.then(
       if (!readOnly && enabled) {
-        Modifier.clickable(
-          interactionSource = actualInteractionSource,
-          indication = null
-        ) {
-          editTextRef?.let { et ->
-            et.requestFocus()
-            val imm = et.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.showSoftInput(et, InputMethodManager.SHOW_IMPLICIT)
+        // Use non-focusable pointerInput instead of Modifier.clickable so Compose does NOT
+        // attach a competing FocusableNode that can steal View focus from EditText.
+        Modifier.pointerInput(enabled, readOnly) {
+          detectTapGestures {
+            editTextRef?.let { et ->
+              et.requestFocus()
+              val imm = et.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+              imm?.showSoftInput(et, InputMethodManager.SHOW_IMPLICIT)
+            }
           }
         }
       } else Modifier
@@ -410,6 +427,9 @@ fun ClinicOutlinedTextField(
                 minimumHeight = 0
                 minWidth = 0
                 minimumWidth = 0
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                  importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+                }
 
                 applyEditTextStyleAndConfigIfChanged(
                   editText = this,
@@ -440,9 +460,10 @@ fun ClinicOutlinedTextField(
                     if (bridge.isProgrammaticUpdate) return
                     val currentText = s?.toString() ?: ""
                     if (currentText != bridge.lastEmittedText) {
+                      bridge.lastUserEditUptimeMs = SystemClock.uptimeMillis()
                       bridge.lastEmittedText = currentText
                       bridge.recentEmittedTexts.addLast(currentText)
-                      while (bridge.recentEmittedTexts.size > 24) {
+                      while (bridge.recentEmittedTexts.size > 32) {
                         bridge.recentEmittedTexts.removeFirst()
                       }
                       val nowEmpty = currentText.isEmpty()
@@ -455,6 +476,7 @@ fun ClinicOutlinedTextField(
                 })
 
                 setOnFocusChangeListener { _, hasFocus ->
+                  bridge.hasAndroidFocus = hasFocus
                   if (hasFocus) {
                     val focus = FocusInteraction.Focus()
                     bridge.activeFocusInteraction = focus
@@ -533,7 +555,7 @@ fun ClinicOutlinedTextField(
               }
             },
             update = { editText ->
-              editTextRef = editText
+              if (editTextRef !== editText) editTextRef = editText
               applyEditTextStyleAndConfigIfChanged(
                 editText = editText,
                 bridge = bridge,
@@ -641,6 +663,9 @@ fun ClinicInlineTextField(
             minimumHeight = 0
             minWidth = 0
             minimumWidth = 0
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+              importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            }
             applyEditTextStyleAndConfigIfChanged(
               editText = this,
               bridge = bridge,
@@ -669,9 +694,10 @@ fun ClinicInlineTextField(
                 if (bridge.isProgrammaticUpdate) return
                 val currentText = s?.toString() ?: ""
                 if (currentText != bridge.lastEmittedText) {
+                  bridge.lastUserEditUptimeMs = SystemClock.uptimeMillis()
                   bridge.lastEmittedText = currentText
                   bridge.recentEmittedTexts.addLast(currentText)
-                  while (bridge.recentEmittedTexts.size > 24) {
+                  while (bridge.recentEmittedTexts.size > 32) {
                     bridge.recentEmittedTexts.removeFirst()
                   }
                   val nowEmpty = currentText.isEmpty()
@@ -682,6 +708,10 @@ fun ClinicInlineTextField(
                 }
               }
             })
+
+            setOnFocusChangeListener { _, hasFocus ->
+              bridge.hasAndroidFocus = hasFocus
+            }
           }
         },
         update = { editText ->

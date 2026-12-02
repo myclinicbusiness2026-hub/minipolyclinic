@@ -382,7 +382,7 @@ private fun AddOrEditVaccineRecordModal(
   onSave: (VaccineRecord) -> Unit
 ) {
   val isEditing = recordToEdit != null
-  val today = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date()) }
+  val today = remember { SimpleDateFormat("dd/MM/yyyy", Locale.US).format(Date()) }
 
   var vaccineName by remember { mutableStateOf(recordToEdit?.vaccineName ?: "Hepatitis B Vaccine (အသည်းရောင် အသားဝါ ဘီ)") }
   var regimeName by remember { mutableStateOf(recordToEdit?.regimeName ?: "") }
@@ -392,9 +392,13 @@ private fun AddOrEditVaccineRecordModal(
   var nextDueDate by remember { mutableStateOf(recordToEdit?.nextDueDate ?: "") }
   var remarks by remember { mutableStateOf(recordToEdit?.remarks ?: "Deltoid IM injection 0.5ml. Well tolerated.") }
 
-  // Check matching regime
-  val activeRegime = remember(regimeName) {
+  // Check matching regime (explicit selection or auto-match from vaccine name)
+  val activeRegime = remember(regimeName, vaccineName) {
     VaccineRegimesData.ALL_REGIMES.find { it.regimeName == regimeName }
+      ?: VaccineRegimesData.ALL_REGIMES.find {
+        val base = it.vaccineName.substringBefore("(").trim()
+        vaccineName.contains(base, ignoreCase = true) || base.contains(vaccineName.substringBefore("(").trim(), ignoreCase = true)
+      }
   }
 
   val doseOptions = remember(activeRegime) {
@@ -630,11 +634,28 @@ private fun AddOrEditVaccineRecordModal(
             value = nextDueDate,
             onValueChange = { nextDueDate = it },
             label = { Text("Next Due Schedule (မြန်မာလို)", fontSize = 10.sp) },
-            placeholder = { Text("e.g. Dose 2 • ၃ ရက်အကြာ (သောကြာနေ့)", fontSize = 9.sp) },
+            placeholder = { Text("e.g. Dose 2 • 05/12/2026 (သို့) 3 days", fontSize = 9.sp) },
             modifier = Modifier.weight(1.4f),
             shape = RoundedCornerShape(6.dp)
           )
         }
+
+        val resolvedAlertIso = remember(nextDueDate, dateAdministered) {
+          parseFollowUpDueIso(nextDueDate, dateAdministered)
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+          if (resolvedAlertIso != null) {
+            "🔔 Follow-up Alert တွင် ပေါ်မည့်ရက်စွဲ: $resolvedAlertIso ✓"
+          } else if (nextDueDate.contains("Completed", ignoreCase = true) || nextDueDate.contains("အကြိမ်ပြည့်ပြီး")) {
+            "✓ ကာကွယ်ဆေး အကြိမ်ပြည့်ပြီး (Follow-up Alert ထပ်မပေါ်ပါ)"
+          } else {
+            "ℹ️ Follow-up Alert ပေါ်စေရန် Regime ရွေးပါ သို့မဟုတ် အထက်ပါ Quick Preset / ရက်စွဲ ထည့်ပါ"
+          },
+          fontSize = 9.sp,
+          fontWeight = if (resolvedAlertIso != null) FontWeight.SemiBold else FontWeight.Normal,
+          color = if (resolvedAlertIso != null) MedicalGreenDark else SlateMedium
+        )
 
         Spacer(modifier = Modifier.height(8.dp))
 

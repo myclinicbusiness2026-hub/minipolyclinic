@@ -1720,7 +1720,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
           val isVac = isVaccineFollowUpReasonText(p.followUpReason)
           p.copy(
             followUpDueDate = if (isVac) null else p.followUpDueDate,
-            isReminderSent = true
+            isReminderSent = if (isVac) true else p.isReminderSent
           )
         }
       } else p
@@ -2289,7 +2289,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     if (isRecallEdit) {
       _recallingPatients.value = _recallingPatients.value - patientId
     }
-    val nextStatus = if (isRecallEdit && prevRecallStatus == QueueStatus.COMPLETED && invoice.isPaid && calculatedTotal <= invoice.paidAmount) {
+    val nextStatus = if (isRecallEdit && prevRecallStatus == QueueStatus.COMPLETED && invoice.isPaid && calculatedTotal <= (invoice.paidAmount + invoice.discountAmount + 1.0)) {
       QueueStatus.COMPLETED
     } else {
       QueueStatus.AT_BILLING
@@ -2309,7 +2309,8 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     }
     val latestCons = _consultations.value
       .filter { it.patientId == patientId }
-      .maxByOrNull { it.timestamp }
+      .lastOrNull()
+      ?: _consultations.value.filter { !pat?.hn.isNullOrBlank() && !pat!!.hn.equals("WALK-IN", true) && it.patientHn.equals(pat.hn, true) }.lastOrNull()
     _recallingPatients.value = _recallingPatients.value + (patientId to (latestCons?.id ?: ""))
     _selectedPatientId.value = patientId
     updatePatientStatus(patientId, QueueStatus.IN_CONSULTATION)

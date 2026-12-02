@@ -34,7 +34,7 @@ object BurmeseDateUtils {
     val month = cal.get(Calendar.MONTH) + 1
     val year = cal.get(Calendar.YEAR)
     val dayOfWeek = burmeseDays[cal.get(Calendar.DAY_OF_WEEK)] ?: ""
-    val dateStr = String.format("%02d/%02d/%04d", day, month, year)
+    val dateStr = String.format(Locale.US, "%02d/%02d/%04d", day, month, year)
 
     val periodLabel = when (days) {
       1 -> "၁ ရက်အကြာ (မနက်ဖြန်)"
@@ -59,11 +59,14 @@ object BurmeseDateUtils {
 
   fun calculateDateFromBase(baseDateStr: String, daysToAdd: Int, reason: String = "ကာကွယ်ဆေးထိုးရန်"): FollowUpSchedule {
     val cal = Calendar.getInstance()
+    val normBase = baseDateStr.trim()
+      .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
+      .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
     try {
       val formats = listOf("dd/MM/yyyy", "yyyy-MM-dd", "yyyy-MM-dd HH:mm:ss")
       for (fmt in formats) {
         try {
-          val date = SimpleDateFormat(fmt, Locale.getDefault()).parse(baseDateStr.trim())
+          val date = SimpleDateFormat(fmt, Locale.US).parse(normBase.take(10))
           if (date != null) {
             cal.time = date
             break
@@ -76,30 +79,33 @@ object BurmeseDateUtils {
     val month = cal.get(Calendar.MONTH) + 1
     val year = cal.get(Calendar.YEAR)
     val dayOfWeek = burmeseDays[cal.get(Calendar.DAY_OF_WEEK)] ?: ""
-    val dateStr = String.format("%02d/%02d/%04d", day, month, year)
+    val dateStr = String.format(Locale.US, "%02d/%02d/%04d", day, month, year)
     val fullDisplay = "$dateStr ($dayOfWeek)"
     return FollowUpSchedule(daysToAdd, dateStr, dayOfWeek, reason, fullDisplay)
   }
 
   fun getTodayFormatted(): String {
-    val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+    val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.US)
     return sdf.format(Date())
   }
 
   fun getNowFormatted(): String {
-    val sdf = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.getDefault())
+    val sdf = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.US)
     return sdf.format(Date())
   }
 
   fun formatToBurmeseDateAndDay(dateStr: String): String {
     if (dateStr.isBlank()) return ""
+    val normStr = dateStr.trim()
+      .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
+      .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
     try {
       val formats = listOf("yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd hh:mm a", "yyyy-MM-dd", "dd/MM/yyyy")
       var date: Date? = null
       for (fmt in formats) {
         try {
-          val sdf = SimpleDateFormat(fmt, Locale.getDefault())
-          date = sdf.parse(dateStr.trim())
+          val sdf = SimpleDateFormat(fmt, Locale.US)
+          date = sdf.parse(normStr)
           if (date != null) break
         } catch (_: Exception) {}
       }
@@ -110,7 +116,7 @@ object BurmeseDateUtils {
         val month = cal.get(Calendar.MONTH) + 1
         val year = cal.get(Calendar.YEAR)
         val dayOfWeek = burmeseDays[cal.get(Calendar.DAY_OF_WEEK)] ?: ""
-        return String.format("%02d/%02d/%04d (%s)", day, month, year, dayOfWeek)
+        return String.format(Locale.US, "%02d/%02d/%04d (%s)", day, month, year, dayOfWeek)
       }
     } catch (_: Exception) {}
     return dateStr

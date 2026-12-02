@@ -671,8 +671,14 @@ fun MedicalRecordsScreen(
   }
 
   vaccinesPatient?.let { p ->
-    val patientVaccines = remember(vaccineRecords, p.id) {
-      vaccineRecords.filter { it.patientId == p.id }
+    val matchingIds = remember(patients, p.id, p.hn) {
+      val hn = p.hn.trim()
+      if (hn.isNotBlank() && !hn.equals("WALK-IN", true)) {
+        patients.filter { it.id == p.id || it.hn.equals(hn, true) }.map { it.id }.toSet()
+      } else setOf(p.id)
+    }
+    val patientVaccines = remember(vaccineRecords, matchingIds) {
+      vaccineRecords.filter { it.patientId in matchingIds }
     }
     VaccinationTrackerDialog(
       patient = p,

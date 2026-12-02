@@ -347,18 +347,29 @@ fun ClinicalHistorySection(
     }
   }
 
-  // Debounced background sync
+  // Debounced background sync (avoids recomposing the entire Consultation screen on every keystroke)
+  var typingSyncNonce by remember(patientId) { mutableIntStateOf(0) }
+  DisposableEffect(patientId) {
+    onDispose {
+      if (typingSyncNonce > 0) {
+        syncHistory(showSavedBadge = false)
+      }
+    }
+  }
   LaunchedEffect(
+    typingSyncNonce,
     historyRemarks,
     customPmhx,
     customPshx,
     customDrugAllergy,
+    customRegularMedInput,
     menstrualHistory,
     customSocial,
     customTrauma
   ) {
     if (initializedFromExisting) {
-      val hasDataToSync = activeComplaints.isNotEmpty() ||
+      val hasDataToSync = typingSyncNonce > 0 ||
+          activeComplaints.isNotEmpty() ||
           pastMedicalHistory.isNotEmpty() ||
           pastSurgicalHistory.isNotEmpty() ||
           drugAllergies.isNotEmpty() ||
@@ -368,13 +379,14 @@ fun ClinicalHistorySection(
           customPmhx.isNotBlank() ||
           customPshx.isNotBlank() ||
           customDrugAllergy.isNotBlank() ||
+          customRegularMedInput.isNotBlank() ||
           menstrualHistory.isNotBlank() ||
           customSocial.isNotBlank() ||
           customTrauma.isNotBlank() ||
           (historyRemarks.isNotBlank() && historyRemarks != patientChiefComplaint)
 
       if (hasDataToSync) {
-        kotlinx.coroutines.delay(800)
+        kotlinx.coroutines.delay(350)
         syncHistory(showSavedBadge = false)
       }
     }
@@ -562,6 +574,7 @@ fun ClinicalHistorySection(
                 expandedComplaintId = if (expandedComplaintId == complaint.id) null else complaint.id
               },
               onSync = { syncHistory() },
+              onTypingSync = { typingSyncNonce++ },
               onRemove = {
                 if (expandedComplaintId == complaint.id) expandedComplaintId = null
                 activeComplaints.removeAt(index)
@@ -1285,7 +1298,7 @@ fun ClinicalHistorySection(
                   value = menstrualHistory,
                   onValueChange = { 
                     menstrualHistory = it
-                    syncHistory()
+                    typingSyncNonce++
                   },
                   placeholder = { Text("e.g. LMP: 05/10/2026, Regular 28-day cycle, G2P1, No dysmenorrhea...", fontSize = 9.5.sp, color = SlateMuted) },
                   modifier = Modifier.fillMaxWidth(),
@@ -1711,6 +1724,7 @@ private fun ComplaintDetailCard(
   isCardExpanded: Boolean,
   onToggleExpand: () -> Unit,
   onSync: () -> Unit,
+  onTypingSync: () -> Unit,
   onRemove: () -> Unit
 ) {
   var selectedDuration by remember(complaint.id, complaint.duration) { mutableStateOf(complaint.duration) }
@@ -1880,7 +1894,7 @@ private fun ComplaintDetailCard(
         onValueChange = {
           localDuration = it
           complaint.customDuration = it
-          onSync()
+          onTypingSync()
         },
         placeholder = { Text("Custom duration (e.g. 4 hours, 3 weeks, since morning...)", fontSize = 9.5.sp, color = SlateMuted) },
         modifier = Modifier
@@ -2000,7 +2014,7 @@ private fun ComplaintDetailCard(
         onValueChange = {
           localCharacter = it
           complaint.customCharacter = it
-          onSync()
+          onTypingSync()
         },
         placeholder = { Text("Custom character (e.g. nocturnal, barking, crushing, radiating...)", fontSize = 9.5.sp, color = SlateMuted) },
         modifier = Modifier
@@ -2042,7 +2056,7 @@ private fun ComplaintDetailCard(
         onValueChange = {
           localNotes = it
           complaint.notes = it
-          onSync()
+          onTypingSync()
         },
         placeholder = { Text("Specific notes for this complaint (Space & Enter supported)...", fontSize = 9.5.sp, color = SlateMuted) },
         modifier = Modifier.fillMaxWidth(),
@@ -2179,7 +2193,7 @@ private fun ComplaintDetailCard(
           onValueChange = {
             localRelieving = it
             complaint.customRelieving = it
-            onSync()
+            onTypingSync()
           },
           placeholder = { Text("Custom relieving factor (e.g. Antacids, cool air, cold drink...)", fontSize = 9.5.sp, color = SlateMuted) },
           modifier = Modifier.fillMaxWidth(),
@@ -2224,7 +2238,7 @@ private fun ComplaintDetailCard(
           onValueChange = {
             localAggravating = it
             complaint.customAggravating = it
-            onSync()
+            onTypingSync()
           },
           placeholder = { Text("Custom aggravating factor (e.g. oily food, bending forward...)", fontSize = 9.5.sp, color = SlateMuted) },
           modifier = Modifier.fillMaxWidth(),
@@ -2269,7 +2283,7 @@ private fun ComplaintDetailCard(
           onValueChange = {
             localAssociated = it
             complaint.customAssociated = it
-            onSync()
+            onTypingSync()
           },
           placeholder = { Text("Custom associated symptom (e.g. radiates to back, yellowish sputum...)", fontSize = 9.5.sp, color = SlateMuted) },
           modifier = Modifier.fillMaxWidth(),

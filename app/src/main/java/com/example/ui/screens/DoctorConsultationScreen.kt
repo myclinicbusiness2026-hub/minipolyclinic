@@ -238,7 +238,7 @@ fun DoctorConsultationScreen(
     }
   }
   var consultationFeeText by remember(patientId, initialConsultationFee) { mutableStateOf(initialConsultationFee) }
-  var serviceFeeText by remember { mutableStateOf("0") }
+  var serviceFeeText by remember(patientId) { mutableStateOf("0") }
   var followUpAppointmentText by remember(patientId) { mutableStateOf("") }
 
   val defaultInstructions = """၁။ ဆရာဝန်ညွှန်ကြားသည့်အတိုင်း ဆေးများကို အချိန်မှန်၊ ရက်ပြည့်အောင် သောက်သုံးပါ။ ရေများများသောက်ပါ။
@@ -295,6 +295,16 @@ fun DoctorConsultationScreen(
         if (draft.medicalLeave != null) medicalLeaveState = draft.medicalLeave
         if (draft.referralRecord != null) referralState = draft.referralRecord
         if (draft.followUpAppointment.isNotBlank()) followUpAppointmentText = draft.followUpAppointment
+        if (isRecallEditMode || activeDraft != null) {
+          val feeDouble = draft.consultationFee
+          if (feeDouble >= 0.0) {
+            consultationFeeText = if (feeDouble % 1.0 == 0.0) feeDouble.toInt().toString() else feeDouble.toString()
+          }
+          val linkedSvc = invoices.find { it.consultationId == targetRecord.id }?.serviceFee ?: 0.0
+          if (linkedSvc > 0.0) {
+            serviceFeeText = if (linkedSvc % 1.0 == 0.0) linkedSvc.toInt().toString() else linkedSvc.toString()
+          }
+        }
         if (draft.drawingPages.isNotEmpty()) {
           drawingPagesState.clear()
           drawingPagesState.addAll(draft.drawingPages)
@@ -806,7 +816,7 @@ fun DoctorConsultationScreen(
               // Recall Completed Patient Button
               var showRecallMenu by remember { mutableStateOf(false) }
               val completedPatientsToday = remember(patients, consultations, lastConsultedPatientId) {
-                val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+                val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                 patients.filter { p ->
                   p.status != QueueStatus.IN_CONSULTATION && p.status != QueueStatus.WAITING &&
                   (p.id == lastConsultedPatientId || p.registrationDate == todayKey || consultations.any { c -> c.patientId == p.id && c.timestamp.startsWith(todayKey) })
@@ -1337,7 +1347,14 @@ fun DoctorConsultationScreen(
                 patient = activePatient,
                 pastConsultations = pastConsultations,
                 subjective = subjective,
-                isReadOnly = isReadOnly
+                isReadOnly = isReadOnly,
+                isRecallEditMode = isRecallEditMode,
+                onCancelRecall = {
+                  activePatient?.id?.let { id ->
+                    viewModel.cancelRecallPatientConsultation(id)
+                    Toast.makeText(context, "ပြင်ဆင်မှု ပယ်ဖျက်ပြီး မူလနေရာသို့ ပြန်ပို့ပြီးပါပြီ", Toast.LENGTH_SHORT).show()
+                  }
+                }
               )
             }
           }
@@ -1445,7 +1462,14 @@ fun DoctorConsultationScreen(
               patient = activePatient,
               pastConsultations = pastConsultations,
               subjective = subjective,
-              isReadOnly = isReadOnly
+              isReadOnly = isReadOnly,
+              isRecallEditMode = isRecallEditMode,
+              onCancelRecall = {
+                activePatient?.id?.let { id ->
+                  viewModel.cancelRecallPatientConsultation(id)
+                  Toast.makeText(context, "ပြင်ဆင်မှု ပယ်ဖျက်ပြီး မူလနေရာသို့ ပြန်ပို့ပြီးပါပြီ", Toast.LENGTH_SHORT).show()
+                }
+              }
             )
           }
         }
@@ -1885,11 +1909,24 @@ fun DoctorConsultationScreen(
         Icon(Icons.Default.Save, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(28.dp))
       },
       title = {
-        Text("Save & Finalize Consultation", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = DarkGrayText)
+        Text(
+          if (isRecallEditMode) "ပြင်ဆင်မှု သိမ်းဆည်းမည် (Update Recalled Record)" else "Save & Finalize Consultation",
+          fontWeight = FontWeight.Bold,
+          fontSize = 15.sp,
+          color = DarkGrayText
+        )
       },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          Text("ဆေးကုသမှုမှတ်တမ်း သိမ်းဆည်းပြီး ဘောင်ချာထုတ်ရန် ငွေရှင်းကောင်တာသို့ ပို့ဆောင်ရန် အတည်ပြုပါ:", fontSize = 11.sp, color = SlateDark)
+          Text(
+            if (isRecallEditMode) {
+              "လူနာအသစ်ထည့်ခြင်းမဟုတ်ဘဲ ယခင်ဆေးကုသမှုမှတ်တမ်းနှင့် ဘောင်ချာအား ပြင်ဆင်သိမ်းဆည်းမည်ဖြစ်ပါသည်:"
+            } else {
+              "ဆေးကုသမှုမှတ်တမ်း သိမ်းဆည်းပြီး ဘောင်ချာထုတ်ရန် ငွေရှင်းကောင်တာသို့ ပို့ဆောင်ရန် အတည်ပြုပါ:"
+            },
+            fontSize = 11.sp,
+            color = SlateDark
+          )
           Surface(
             shape = RoundedCornerShape(6.dp),
             color = Color(0xFFF1F5F9),
@@ -1917,20 +1954,39 @@ fun DoctorConsultationScreen(
             showConfirmSaveDialog = false
             doCompleteConsultation()
           },
-          colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
+          colors = ButtonDefaults.buttonColors(containerColor = if (isRecallEditMode) Color(0xFFD97706) else MedicalGreen),
           shape = RoundedCornerShape(6.dp)
         ) {
           Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(modifier = Modifier.width(4.dp))
-          Text("Confirm & Save File", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+          Text(
+            if (isRecallEditMode) "ပြင်ဆင်မှု သိမ်းမည် (Save Edit)" else "Confirm & Save File",
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.5.sp
+          )
         }
       },
       dismissButton = {
-        OutlinedButton(
-          onClick = { showConfirmSaveDialog = false },
-          shape = RoundedCornerShape(6.dp)
-        ) {
-          Text("Cancel", fontSize = 11.5.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          if (isRecallEditMode) {
+            OutlinedButton(
+              onClick = {
+                showConfirmSaveDialog = false
+                viewModel.cancelRecallPatientConsultation(activePatient.id)
+                Toast.makeText(context, "ပြင်ဆင်မှု ပယ်ဖျက်ပြီး မူလနေရာသို့ ပြန်ပို့ပြီးပါပြီ", Toast.LENGTH_SHORT).show()
+              },
+              shape = RoundedCornerShape(6.dp),
+              border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFD97706))
+            ) {
+              Text("Cancel Edit (မပြင်တော့ပါ)", fontSize = 11.sp, color = Color(0xFF92400E))
+            }
+          }
+          OutlinedButton(
+            onClick = { showConfirmSaveDialog = false },
+            shape = RoundedCornerShape(6.dp)
+          ) {
+            Text(if (isRecallEditMode) "Back" else "Cancel", fontSize = 11.5.sp)
+          }
         }
       }
     )

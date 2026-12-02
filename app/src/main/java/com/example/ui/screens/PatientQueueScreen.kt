@@ -68,7 +68,7 @@ fun PatientQueueScreen(
   var selectedTrendsPatient by remember { mutableStateOf<Patient?>(null) }
   var selectedVaccinesPatient by remember { mutableStateOf<Patient?>(null) }
 
-  val todayDateStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
+  val todayDateStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
   val dueFollowUpCount = remember(patients, vaccineRecords, consultations, treatmentCards, invoices, todayDateStr) {
     com.example.ui.components.buildActiveFollowUpPatientsList(
       patients, vaccineRecords, todayDateStr, consultations, treatmentCards, invoices
@@ -85,12 +85,12 @@ fun PatientQueueScreen(
   val yesterdayDateStr = remember {
     val cal = Calendar.getInstance()
     cal.add(Calendar.DAY_OF_YEAR, -1)
-    SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(cal.time)
+    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
   }
   val past7DaysStartDate = remember {
     val cal = Calendar.getInstance()
     cal.add(Calendar.DAY_OF_YEAR, -6)
-    SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(cal.time)
+    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
   }
 
   val filteredPatients = patients.filter { p ->

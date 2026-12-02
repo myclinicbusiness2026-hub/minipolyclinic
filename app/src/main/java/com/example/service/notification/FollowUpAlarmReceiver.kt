@@ -18,7 +18,7 @@ class FollowUpAlarmReceiver : BroadcastReceiver() {
     try {
       val patients = ClinicDataPersistence.loadPatients(context) ?: emptyList()
       val vaccines = ClinicDataPersistence.loadVaccines(context) ?: emptyList()
-      val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+      val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
       fun parseDueIso(raw: String?, baseDateStr: String? = null): String? {
         val trimmed = raw?.trim().orEmpty()

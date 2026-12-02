@@ -278,7 +278,9 @@ fun ConsultationPrescriptionAndBillingPane(
   patient: Patient? = null,
   pastConsultations: List<ConsultationRecord> = emptyList(),
   subjective: String = "",
-  isReadOnly: Boolean = false
+  isReadOnly: Boolean = false,
+  isRecallEditMode: Boolean = false,
+  onCancelRecall: (() -> Unit)? = null
 ) {
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     // 1. Day-Care Injections & Treatment Order Card (Clinical Treatment & Injections)
@@ -423,7 +425,9 @@ fun ConsultationPrescriptionAndBillingPane(
       onOpenInstructions = onOpenInstructions,
       onPreviewA4Pdf = onPreviewA4Doc,
       onSendToPharmacy = onSendToPharmacy,
-      isReadOnly = isReadOnly
+      isReadOnly = isReadOnly,
+      isRecallEditMode = isRecallEditMode,
+      onCancelRecall = onCancelRecall
     )
   }
 }

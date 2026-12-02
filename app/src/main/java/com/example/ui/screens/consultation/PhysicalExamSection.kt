@@ -173,6 +173,21 @@ fun PhysicalExamSection(
     }
   }
 
+  var examTypingSyncNonce by remember(patientId) { mutableIntStateOf(0) }
+  LaunchedEffect(examTypingSyncNonce) {
+    if (examTypingSyncNonce > 0) {
+      kotlinx.coroutines.delay(350)
+      syncExamFindings(showSavedBadge = false)
+    }
+  }
+  DisposableEffect(patientId) {
+    onDispose {
+      if (examTypingSyncNonce > 0) {
+        syncExamFindings(showSavedBadge = false)
+      }
+    }
+  }
+
   Column(modifier = Modifier.padding(top = 8.dp)) {
     // Action row: 1-Tap Normal All, Clear, and Free Text Notes
     Row(
@@ -610,7 +625,7 @@ fun PhysicalExamSection(
               value = customGenAppearance,
               onValueChange = {
                 customGenAppearance = it
-                syncExamFindings()
+                examTypingSyncNonce++
               },
               placeholder = { Text("Custom appearance (e.g. pale, anxious, diaphoretic, lying still...)", fontSize = 9.sp, color = SlateMuted) },
               modifier = Modifier.fillMaxWidth(),
@@ -1039,7 +1054,7 @@ fun PhysicalExamSection(
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ClinicOutlinedTextField(
                   value = traumaSite,
-                  onValueChange = { traumaSite = it; syncExamFindings() },
+                  onValueChange = { traumaSite = it; examTypingSyncNonce++ },
                   placeholder = { Text("Specific anatomical site (e.g. Left forearm, scalp, right knee)...", fontSize = 9.sp, color = SlateMuted) },
                   modifier = Modifier.weight(1.2f),
                   textStyle = TextStyle(fontSize = 10.sp, color = DarkGrayText),
@@ -1048,7 +1063,7 @@ fun PhysicalExamSection(
                 )
                 ClinicOutlinedTextField(
                   value = traumaDimensions,
-                  onValueChange = { traumaDimensions = it; syncExamFindings() },
+                  onValueChange = { traumaDimensions = it; examTypingSyncNonce++ },
                   placeholder = { Text("Dimensions & depth (e.g. 3x0.5 cm, superficial)...", fontSize = 9.sp, color = SlateMuted) },
                   modifier = Modifier.weight(1f),
                   textStyle = TextStyle(fontSize = 10.sp, color = DarkGrayText),
@@ -1144,7 +1159,7 @@ fun PhysicalExamSection(
               Spacer(modifier = Modifier.height(4.dp))
               ClinicOutlinedTextField(
                 value = traumaCustomNotes,
-                onValueChange = { traumaCustomNotes = it; syncExamFindings() },
+                onValueChange = { traumaCustomNotes = it; examTypingSyncNonce++ },
                 placeholder = { Text("Describe wound depth, mechanism of injury, debridement/suturing needed, tetanus prophylaxis...", fontSize = 9.sp, color = SlateMuted) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
                 textStyle = TextStyle(fontSize = 10.sp, color = DarkGrayText),
