@@ -2276,6 +2276,13 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       }
       val currentCards = _treatmentCards.value
       val existingIds = taggedCards.map { it.id }.toSet()
+      val removedCards = currentCards.filter { card ->
+        !existingIds.contains(card.id) &&
+          (existingInvoice != null && card.consultationInvoiceId == existingInvoice.id && card.sessions.none { it.status == TreatmentStatus.COMPLETED })
+      }
+      removedCards.forEach { removed ->
+        ClinicDataPersistence.addDeletedTreatmentCardId(ctx, removed.id)
+      }
       val mergedCards = currentCards.filterNot { card ->
         existingIds.contains(card.id) ||
           (existingInvoice != null && card.consultationInvoiceId == existingInvoice.id && card.sessions.none { it.status == TreatmentStatus.COMPLETED })
@@ -5058,76 +5065,101 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun reloadDataFromStorage() {
-    val ctx = getApplication<Application>()
-    val deletedPatients = ClinicDataPersistence.loadDeletedPatientIds(ctx)
-    val deletedConsultations = ClinicDataPersistence.loadDeletedConsultationIds(ctx)
-    val deletedInvoices = ClinicDataPersistence.loadDeletedInvoiceIds(ctx)
-    val deletedMedicines = ClinicDataPersistence.loadDeletedMedicineIds(ctx)
+    viewModelScope.launch(Dispatchers.IO) {
+      val ctx = getApplication<Application>()
+      val deletedPatients = ClinicDataPersistence.loadDeletedPatientIds(ctx)
+      val deletedConsultations = ClinicDataPersistence.loadDeletedConsultationIds(ctx)
+      val deletedInvoices = ClinicDataPersistence.loadDeletedInvoiceIds(ctx)
+      val deletedMedicines = ClinicDataPersistence.loadDeletedMedicineIds(ctx)
 
-    val loadedPatients = ClinicDataPersistence.loadPatients(ctx)
-    if (loadedPatients != null) {
-      val filteredPatients = loadedPatients.filter { !deletedPatients.contains(it.id) }
-      _patients.value = filteredPatients
-      if (_selectedPatientId.value == null || !filteredPatients.any { it.id == _selectedPatientId.value }) {
-        _selectedPatientId.value = filteredPatients.firstOrNull { it.status == QueueStatus.WAITING || it.status == QueueStatus.IN_CONSULTATION }?.id
+      val loadedPatients = ClinicDataPersistence.loadPatients(ctx)
+      val nextPatients = loadedPatients?.filter { !deletedPatients.contains(it.id) }
+
+      val nextConsultations = ClinicDataPersistence.loadConsultations(ctx)
+        ?.filter { !deletedConsultations.contains(it.id) && !deletedPatients.contains(it.patientId) }
+      val nextInvoices = ClinicDataPersistence.loadInvoices(ctx)
+        ?.filter { !deletedInvoices.contains(it.id) && !deletedPatients.contains(it.patientId) }
+      val nextMedicines = ClinicDataPersistence.loadMedicines(ctx)
+        ?.filter { !deletedMedicines.contains(it.id) }
+      val nextUsers = ClinicDataPersistence.loadUsers(ctx)?.takeIf { it.isNotEmpty() }
+
+      val loadedTreatmentCards = ClinicDataPersistence.loadTreatmentCards(ctx)
+      val nextTreatmentCards = if (loadedTreatmentCards != null) {
+        val deletedCardIds = ClinicDataPersistence.loadDeletedTreatmentCardIds(ctx)
+        val validPatientIds = (nextPatients ?: _patients.value).map { it.id }.toSet()
+        val cleaned = loadedTreatmentCards.filter {
+          !deletedCardIds.contains(it.id) &&
+            !deletedPatients.contains(it.patientId) &&
+            validPatientIds.contains(it.patientId)
+        }
+        if (cleaned.size != loadedTreatmentCards.size) {
+          ClinicDataPersistence.saveTreatmentCards(ctx, cleaned)
+        }
+        cleaned
+      } else null
+
+      val nextSettings = ClinicDataPersistence.loadClinicSettings(ctx)
+      val nextLabOrders = ClinicDataPersistence.loadLabOrders(ctx)
+      val delLabTemplates = ClinicDataPersistence.loadDeletedLabTemplateIds(ctx)
+      val nextLabTemplates = ClinicDataPersistence.loadLabTemplates(ctx)
+        ?.filterNot { delLabTemplates.contains(it.id) }
+      val nextLabInvoices = ClinicDataPersistence.loadLabInvoices(ctx)
+      val nextAuditLogs = ClinicDataPersistence.loadAuditLogs(ctx)
+      val nextVaccines = ClinicDataPersistence.loadVaccines(ctx)
+      val nextExpenses = ClinicDataPersistence.loadExpenses(ctx)
+
+      withContext(Dispatchers.Main) {
+        var patientsOrVaccinesChanged = false
+        if (nextPatients != null && _patients.value != nextPatients) {
+          _patients.value = nextPatients
+          patientsOrVaccinesChanged = true
+          if (_selectedPatientId.value == null || !nextPatients.any { it.id == _selectedPatientId.value }) {
+            _selectedPatientId.value = nextPatients.firstOrNull {
+              it.status == QueueStatus.WAITING || it.status == QueueStatus.IN_CONSULTATION
+            }?.id
+          }
+        }
+        if (nextConsultations != null && _consultations.value != nextConsultations) {
+          _consultations.value = nextConsultations
+        }
+        if (nextInvoices != null && _invoices.value != nextInvoices) {
+          _invoices.value = nextInvoices
+        }
+        if (nextMedicines != null && _medicines.value != nextMedicines) {
+          _medicines.value = nextMedicines
+        }
+        if (nextUsers != null && _users.value != nextUsers) {
+          _users.value = nextUsers
+        }
+        if (nextTreatmentCards != null && _treatmentCards.value != nextTreatmentCards) {
+          _treatmentCards.value = nextTreatmentCards
+        }
+        if (clinicSettings.value != nextSettings) {
+          clinicSettings.value = nextSettings
+        }
+        if (nextLabOrders != null && _labOrders.value != nextLabOrders) {
+          _labOrders.value = nextLabOrders
+        }
+        if (nextLabTemplates != null && _labTemplates.value != nextLabTemplates) {
+          _labTemplates.value = nextLabTemplates
+        }
+        if (nextLabInvoices != null && _labInvoices.value != nextLabInvoices) {
+          _labInvoices.value = nextLabInvoices
+        }
+        if (nextAuditLogs != null && _auditLogs.value != nextAuditLogs) {
+          _auditLogs.value = nextAuditLogs
+        }
+        if (nextVaccines != null && _vaccines.value != nextVaccines) {
+          _vaccines.value = nextVaccines
+          patientsOrVaccinesChanged = true
+        }
+        if (patientsOrVaccinesChanged) {
+          backfillVaccineFollowUps()
+        }
+        if (nextExpenses != null && _expenses.value != nextExpenses) {
+          _expenses.value = nextExpenses
+        }
       }
-    }
-    val loadedConsultations = ClinicDataPersistence.loadConsultations(ctx)
-    if (loadedConsultations != null) {
-      _consultations.value = loadedConsultations.filter { !deletedConsultations.contains(it.id) && !deletedPatients.contains(it.patientId) }
-    }
-    val loadedInvoices = ClinicDataPersistence.loadInvoices(ctx)
-    if (loadedInvoices != null) {
-      _invoices.value = loadedInvoices.filter { !deletedInvoices.contains(it.id) && !deletedPatients.contains(it.patientId) }
-    }
-    val loadedMedicines = ClinicDataPersistence.loadMedicines(ctx)
-    if (loadedMedicines != null) {
-      _medicines.value = loadedMedicines.filter { !deletedMedicines.contains(it.id) }
-    }
-    val loadedUsers = ClinicDataPersistence.loadUsers(ctx)
-    if (loadedUsers != null && loadedUsers.isNotEmpty()) {
-      _users.value = loadedUsers
-    }
-    val loadedTreatmentCards = ClinicDataPersistence.loadTreatmentCards(ctx)
-    if (loadedTreatmentCards != null) {
-      val deletedCardIds = ClinicDataPersistence.loadDeletedTreatmentCardIds(ctx)
-      val validPatientIds = _patients.value.map { it.id }.toSet()
-      val cleanedTreatmentCards = loadedTreatmentCards.filter {
-        !deletedCardIds.contains(it.id) &&
-        !deletedPatients.contains(it.patientId) &&
-        validPatientIds.contains(it.patientId)
-      }
-      _treatmentCards.value = cleanedTreatmentCards
-      if (cleanedTreatmentCards.size != loadedTreatmentCards.size) {
-        ClinicDataPersistence.saveTreatmentCards(ctx, cleanedTreatmentCards)
-      }
-    }
-    clinicSettings.value = ClinicDataPersistence.loadClinicSettings(ctx)
-    val loadedLabOrders = ClinicDataPersistence.loadLabOrders(ctx)
-    if (loadedLabOrders != null) {
-      _labOrders.value = loadedLabOrders
-    }
-    val delLabTemplates = ClinicDataPersistence.loadDeletedLabTemplateIds(ctx)
-    val loadedLabTemplates = ClinicDataPersistence.loadLabTemplates(ctx)
-    if (loadedLabTemplates != null) {
-      _labTemplates.value = loadedLabTemplates.filterNot { delLabTemplates.contains(it.id) }
-    }
-    val loadedLabInvoices = ClinicDataPersistence.loadLabInvoices(ctx)
-    if (loadedLabInvoices != null) {
-      _labInvoices.value = loadedLabInvoices
-    }
-    val loadedAuditLogs = ClinicDataPersistence.loadAuditLogs(ctx)
-    if (loadedAuditLogs != null) {
-      _auditLogs.value = loadedAuditLogs
-    }
-    val loadedVaccines = ClinicDataPersistence.loadVaccines(ctx)
-    if (loadedVaccines != null) {
-      _vaccines.value = loadedVaccines
-      backfillVaccineFollowUps()
-    }
-    val loadedExpenses = ClinicDataPersistence.loadExpenses(ctx)
-    if (loadedExpenses != null) {
-      _expenses.value = loadedExpenses
     }
   }
 

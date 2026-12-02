@@ -1,12 +1,12 @@
 {
-  "versionCode": 95,
-  "versionName": "1.5.71",
+  "versionCode": 96,
+  "versionName": "1.5.72",
   "minSupportedVersion": 1,
-  "releaseNotes": "• Consultation Typing Cursor Fix: Replaced focus-competing clickable container with non-focusable pointerInput, disabled Autofill interference, ignored late TextWatcher echoes/active typing updates, keyed Procedure rows, and debounced ClinicalHistory/PhysicalExam parent syncs so cursor never skips behind text.\n• Recall Edit Mode + Cancel Everywhere: Restores recalled consultation & service fees, shows Recall Edit Mode clearly in bottom Action Card & Confirm Dialog with 'Cancel Edit' buttons at both top banner and bottom action bar.\n• Vaccination Tracker -> Follow-Up Alerts Linkage: Normalized dates (Locale.US & ISO parsing), fixed false 'arrived' filtering from intermediate non-vaccine visits/invoices before vaccine due dates, avoided LazyColumn key collisions, matched Medical Records vaccines by HN, and added live Follow-up Alert date preview in Vaccination modal.",
-  "releaseNotesMm": "• Consultation မျက်နှာပြင် စာရိုက်ရာတွင် Typing Cursor နောက်စာသားများကို ခုန်ကျော်သည့် ပြဿနာအား Focus/Echo/Autofill နှင့် Sync Recomposition များ ရှင်းလင်းပြင်ဆင်ခြင်း\n• Recall ပြန်ခေါ်ရာတွင် အသစ်ထည့်သည့်ပုံစံမဟုတ်ဘဲ Edit Mode အဖြစ် အောက်ခြေ Action Bar နှင့် Confirm Dialog များတွင်ပါ ဖော်ပြပြီး မပြင်လိုပါက Cancel Edit ခလုတ် ထည့်သွင်းခြင်း\n• Vaccination Tracker မှ လူနာများ Follow-up Alert တွင် မပေါ်ဘဲ ပျောက်နေသည့် ရက်စွဲ/Locale/Invoice-cutoff Bug များ ပြင်ဆင်၍ ချိတ်ဆက်ပေးခြင်း",
+  "releaseNotes": "• App Sluggishness & Pharmacy Search ANR Fix: Moved storage reloads to Dispatchers.IO with change-diffing, slowed LAN auto-sync polling from 1.5s to 5s, pinned Pharmacy Search bar outside LazyColumn, and precomputed expiry/sorted snapshots.\n• Pure Compose Typing Cursor Fix: Replaced AndroidView(EditText) with Foundation BasicTextField(TextFieldState) across ClinicOutlinedTextField and ClinicInlineTextField so Myanmar & English IME composition and cursor position never jump.\n• Wound Dressing & Nebulization Local/Cloud Sync Fix: Included consultationInvoiceId and card consumables in TreatmentCard persistence/sync, tombstoned removed consultation treatment cards, normalized ISO dates to Locale.US, and fixed COMPLETED status merging.",
+  "releaseNotesMm": "• App လေးခြင်းနှင့် Pharmacy Search ANR ပြဿနာ ဖြေရှင်းခြင်း (IO Thread Reload Diffing, 5s Sync Interval, Search Bar ကို LazyColumn အပြင်ထုတ်ခြင်း)\n• Text Box တိုင်း Typing Cursor ခုန်ကျော်ခြင်းအား Jetpack Compose TextFieldState ဖြင့် အပြီးတိုင် ပြင်ဆင်ခြင်း\n• Wound Dressing နှင့် Nebulization Local/Cloud Sync တွင် ပြီးစီး/ဖျက်လိုက်သော ကတ်များ ပျောက်မသွားသည့် Bug များ ပြင်ဆင်ခြင်း",
   "downloadUrl": "https://raw.githubusercontent.com/myclinicbusiness2026-hub/minipolyclinic/main/ShweKhitClinic-debug.apk",
   "publishedAt": "2026-12-02",
-  "apkSizeBytes": 15064673,
+  "apkSizeBytes": 15261443,
   "commitSha": "HEAD",
-  "updatedAt": "2026-12-02T07:10:00.000Z"
+  "updatedAt": "2026-12-02T17:06:23.000Z"
 }

@@ -221,7 +221,7 @@ class LocalWifiSyncManager(
   private fun startAutoSyncLoop() {
     scope.launch {
       while (isActive) {
-        delay(1500)
+        delay(5000)
         _localIp.value = wifiHelper.getLocalIpAddress()
         if (_isAutoSyncEnabled.value && _discoveredPeers.value.isNotEmpty()) {
           syncWithAllPeers()
@@ -387,6 +387,7 @@ class LocalWifiSyncManager(
   fun processIncomingSyncPayload(jsonStr: String): Pair<Boolean, String> {
     return try {
       val root = JSONObject(jsonStr)
+      var anyDataChanged = false
       val remoteDeletedPatientIds = SyncPayloadParser.parseStringList(root.optJSONArray("deletedPatientIds"))
       val remoteDeletedConsultationIds = SyncPayloadParser.parseStringList(root.optJSONArray("deletedConsultationIds"))
       val remoteDeletedInvoiceIds = SyncPayloadParser.parseStringList(root.optJSONArray("deletedInvoiceIds"))
@@ -396,23 +397,38 @@ class LocalWifiSyncManager(
       // Update deleted tombstones locally
       val localDeletedPatientIds = ClinicDataPersistence.loadDeletedPatientIds(context)
       val allDeletedPatientIds = (localDeletedPatientIds + remoteDeletedPatientIds).toMutableSet()
-      ClinicDataPersistence.saveDeletedPatientIds(context, allDeletedPatientIds)
+      if (allDeletedPatientIds != localDeletedPatientIds) {
+        ClinicDataPersistence.saveDeletedPatientIds(context, allDeletedPatientIds)
+        anyDataChanged = true
+      }
 
       val localDeletedConsultationIds = ClinicDataPersistence.loadDeletedConsultationIds(context)
       val allDeletedConsultationIds = (localDeletedConsultationIds + remoteDeletedConsultationIds).toMutableSet()
-      ClinicDataPersistence.saveDeletedConsultationIds(context, allDeletedConsultationIds)
+      if (allDeletedConsultationIds != localDeletedConsultationIds) {
+        ClinicDataPersistence.saveDeletedConsultationIds(context, allDeletedConsultationIds)
+        anyDataChanged = true
+      }
 
       val localDeletedInvoiceIds = ClinicDataPersistence.loadDeletedInvoiceIds(context)
       val allDeletedInvoiceIds = (localDeletedInvoiceIds + remoteDeletedInvoiceIds).toMutableSet()
-      ClinicDataPersistence.saveDeletedInvoiceIds(context, allDeletedInvoiceIds)
+      if (allDeletedInvoiceIds != localDeletedInvoiceIds) {
+        ClinicDataPersistence.saveDeletedInvoiceIds(context, allDeletedInvoiceIds)
+        anyDataChanged = true
+      }
 
       val localDeletedMedicineIds = ClinicDataPersistence.loadDeletedMedicineIds(context)
       val allDeletedMedicineIds = (localDeletedMedicineIds + remoteDeletedMedicineIds).toMutableSet()
-      ClinicDataPersistence.saveDeletedMedicineIds(context, allDeletedMedicineIds)
+      if (allDeletedMedicineIds != localDeletedMedicineIds) {
+        ClinicDataPersistence.saveDeletedMedicineIds(context, allDeletedMedicineIds)
+        anyDataChanged = true
+      }
 
       val localDeletedUserIds = ClinicDataPersistence.loadDeletedUserIds(context)
       val allDeletedUserIds = (localDeletedUserIds + remoteDeletedUserIds).toMutableSet()
-      ClinicDataPersistence.saveDeletedUserIds(context, allDeletedUserIds)
+      if (allDeletedUserIds != localDeletedUserIds) {
+        ClinicDataPersistence.saveDeletedUserIds(context, allDeletedUserIds)
+        anyDataChanged = true
+      }
 
       val remoteDeletedTcIds = mutableListOf<String>()
       val delTcArr = root.optJSONArray("deletedTreatmentCardIds") ?: root.optJSONArray("deleted_treatment_card_ids")
@@ -421,7 +437,10 @@ class LocalWifiSyncManager(
       }
       val localDeletedTcIds = ClinicDataPersistence.loadDeletedTreatmentCardIds(context)
       val allDeletedTcIds = (localDeletedTcIds + remoteDeletedTcIds).toMutableSet()
-      ClinicDataPersistence.saveDeletedTreatmentCardIds(context, allDeletedTcIds)
+      if (allDeletedTcIds != localDeletedTcIds) {
+        ClinicDataPersistence.saveDeletedTreatmentCardIds(context, allDeletedTcIds)
+        anyDataChanged = true
+      }
 
       val remotePatients = SyncPayloadParser.parsePatients(root.optJSONArray("patients"))
       val remoteConsultations = SyncPayloadParser.parseConsultations(root.optJSONArray("consultations"), context)
@@ -474,7 +493,10 @@ class LocalWifiSyncManager(
         }
       }
       val mergedPatients = patientMap.values.sortedBy { it.tokenNumber }
-      ClinicDataPersistence.savePatients(context, mergedPatients)
+      if (mergedPatients != currentPatients) {
+        ClinicDataPersistence.savePatients(context, mergedPatients)
+        anyDataChanged = true
+      }
 
       // Merge Consultations
       val currentConsultations = ClinicDataPersistence.loadConsultations(context) ?: emptyList()
@@ -500,7 +522,10 @@ class LocalWifiSyncManager(
         }
       }
       val mergedConsultations = consMap.values.toList()
-      ClinicDataPersistence.saveConsultations(context, mergedConsultations)
+      if (mergedConsultations != currentConsultations) {
+        ClinicDataPersistence.saveConsultations(context, mergedConsultations)
+        anyDataChanged = true
+      }
 
       // Merge Treatment Cards
       val currentTreatmentCards = ClinicDataPersistence.loadTreatmentCards(context) ?: emptyList()
@@ -521,7 +546,11 @@ class LocalWifiSyncManager(
           }
         }
       }
-      ClinicDataPersistence.saveTreatmentCards(context, tcMap.values.toList())
+      val mergedTreatmentCards = tcMap.values.toList()
+      if (mergedTreatmentCards != currentTreatmentCards) {
+        ClinicDataPersistence.saveTreatmentCards(context, mergedTreatmentCards)
+        anyDataChanged = true
+      }
 
       // Merge Invoices
       val currentInvoices = ClinicDataPersistence.loadInvoices(context) ?: emptyList()
@@ -543,7 +572,10 @@ class LocalWifiSyncManager(
         }
       }
       val mergedInvoices = invMap.values.toList()
-      ClinicDataPersistence.saveInvoices(context, mergedInvoices)
+      if (mergedInvoices != currentInvoices) {
+        ClinicDataPersistence.saveInvoices(context, mergedInvoices)
+        anyDataChanged = true
+      }
 
       // Merge Medicines (Batch reconciliation & inventory catalog sync)
       val currentMedicines = ClinicDataPersistence.loadMedicines(context) ?: emptyList()
@@ -606,7 +638,10 @@ class LocalWifiSyncManager(
         }
       }
       val mergedMedicines = medMap.values.toList()
-      ClinicDataPersistence.saveMedicines(context, mergedMedicines)
+      if (mergedMedicines != currentMedicines) {
+        ClinicDataPersistence.saveMedicines(context, mergedMedicines)
+        anyDataChanged = true
+      }
 
       // Merge Users (Staff accounts created by Admin on any station, filtered by deletedUserIds)
       val currentUsers = ClinicDataPersistence.loadUsers(context) ?: emptyList()
@@ -636,7 +671,10 @@ class LocalWifiSyncManager(
         }
       }
       val mergedUsers = userMap.values.toList()
-      ClinicDataPersistence.saveUsers(context, mergedUsers)
+      if (mergedUsers != currentUsers) {
+        ClinicDataPersistence.saveUsers(context, mergedUsers)
+        anyDataChanged = true
+      }
 
       // Merge Clinic Settings & Branding
       val remoteSettingsObj = root.optJSONObject("clinicSettings") ?: root.optJSONObject("settings")
@@ -663,7 +701,10 @@ class LocalWifiSyncManager(
             preferredThermalPrinterAddress = localSettings.preferredThermalPrinterAddress.ifBlank { incomingSettings.preferredThermalPrinterAddress },
             wifiHubHostIp = localSettings.wifiHubHostIp.ifBlank { incomingSettings.wifiHubHostIp }
           )
-          ClinicDataPersistence.saveClinicSettings(context, finalSettings)
+          if (finalSettings != localSettings) {
+            ClinicDataPersistence.saveClinicSettings(context, finalSettings)
+            anyDataChanged = true
+          }
         }
       }
 
@@ -673,24 +714,37 @@ class LocalWifiSyncManager(
         val localExpenses = ClinicDataPersistence.loadExpenses(context) ?: emptyList()
         val expMap = localExpenses.associateBy { it.id }.toMutableMap()
         incomingExpenses.forEach { expMap[it.id] = it }
-        ClinicDataPersistence.saveExpenses(context, expMap.values.toList())
+        val mergedExpenses = expMap.values.toList()
+        if (mergedExpenses != localExpenses) {
+          ClinicDataPersistence.saveExpenses(context, mergedExpenses)
+          anyDataChanged = true
+        }
       }
 
       // Merge Lab Orders & Templates & Invoices with Tombstones
       val remoteDelLab = SyncPayloadParser.parseStringList(root.optJSONArray("deletedLabOrderIds"))
       val localDelLab = ClinicDataPersistence.loadDeletedLabOrderIds(context)
       val allDeletedLabIds = (localDelLab + remoteDelLab).toMutableSet()
-      ClinicDataPersistence.saveDeletedLabOrderIds(context, allDeletedLabIds)
+      if (allDeletedLabIds != localDelLab) {
+        ClinicDataPersistence.saveDeletedLabOrderIds(context, allDeletedLabIds)
+        anyDataChanged = true
+      }
 
       val remoteDelLabInv = SyncPayloadParser.parseStringList(root.optJSONArray("deletedLabInvoiceIds"))
       val localDelLabInv = ClinicDataPersistence.loadDeletedLabInvoiceIds(context)
       val allDeletedLabInvoiceIds = (localDelLabInv + remoteDelLabInv).toMutableSet()
-      ClinicDataPersistence.saveDeletedLabInvoiceIds(context, allDeletedLabInvoiceIds)
+      if (allDeletedLabInvoiceIds != localDelLabInv) {
+        ClinicDataPersistence.saveDeletedLabInvoiceIds(context, allDeletedLabInvoiceIds)
+        anyDataChanged = true
+      }
 
       val remoteDelLabTmpl = SyncPayloadParser.parseStringList(root.optJSONArray("deletedLabTemplateIds"))
       val localDelLabTmpl = ClinicDataPersistence.loadDeletedLabTemplateIds(context)
       val allDeletedLabTemplateIds = (localDelLabTmpl + remoteDelLabTmpl).toMutableSet()
-      ClinicDataPersistence.saveDeletedLabTemplateIds(context, allDeletedLabTemplateIds)
+      if (allDeletedLabTemplateIds != localDelLabTmpl) {
+        ClinicDataPersistence.saveDeletedLabTemplateIds(context, allDeletedLabTemplateIds)
+        anyDataChanged = true
+      }
 
       // Merge Lab Orders
       var newLabOrderCount = 0
@@ -727,7 +781,11 @@ class LocalWifiSyncManager(
             }
           }
         }
-        ClinicDataPersistence.saveLabOrders(context, labMap.values.toList())
+        val mergedLabOrders = labMap.values.toList()
+        if (mergedLabOrders != localLabOrders) {
+          ClinicDataPersistence.saveLabOrders(context, mergedLabOrders)
+          anyDataChanged = true
+        }
       }
 
       if (root.has("labTemplates")) {
@@ -745,7 +803,11 @@ class LocalWifiSyncManager(
             }
           }
         }
-        ClinicDataPersistence.saveLabTemplates(context, tMap.values.toList())
+        val mergedTemplates = tMap.values.toList()
+        if (mergedTemplates != localTemplates) {
+          ClinicDataPersistence.saveLabTemplates(context, mergedTemplates)
+          anyDataChanged = true
+        }
       }
 
       if (root.has("labInvoices")) {
@@ -760,7 +822,11 @@ class LocalWifiSyncManager(
             invMap[inc.id] = inc
           }
         }
-        ClinicDataPersistence.saveLabInvoices(context, invMap.values.toList())
+        val mergedLabInvoices = invMap.values.toList()
+        if (mergedLabInvoices != localInvoices) {
+          ClinicDataPersistence.saveLabInvoices(context, mergedLabInvoices)
+          anyDataChanged = true
+        }
       }
 
       // Merge Vaccines
@@ -781,7 +847,11 @@ class LocalWifiSyncManager(
             }
           }
         }
-        ClinicDataPersistence.saveVaccines(context, vacMap.values.toList())
+        val mergedVaccines = vacMap.values.toList()
+        if (mergedVaccines != localVaccines) {
+          ClinicDataPersistence.saveVaccines(context, mergedVaccines)
+          anyDataChanged = true
+        }
       }
 
       // Merge Audit Logs (Union by ID, newest first)
@@ -795,12 +865,16 @@ class LocalWifiSyncManager(
           }
         }
         val mergedLogs = logMap.values.sortedByDescending { it.timestamp }.take(2000)
-        ClinicDataPersistence.saveAuditLogs(context, mergedLogs)
+        if (mergedLogs != localLogs) {
+          ClinicDataPersistence.saveAuditLogs(context, mergedLogs)
+          anyDataChanged = true
+        }
       }
 
-      scope.launch(Dispatchers.Main) {
-        onDataUpdated()
-        if (newPatCount > 0) {
+      if (anyDataChanged) {
+        scope.launch(Dispatchers.Main) {
+          onDataUpdated()
+          if (newPatCount > 0) {
           com.example.util.SoundHelper.playNewPatientIncomingSound(context)
           com.example.service.notification.ClinicNotificationHelper.showGenericClinicNotification(
             context = context,
@@ -838,6 +912,7 @@ class LocalWifiSyncManager(
             title = "ဓာတ်ခွဲစစ်ဆေးမှု Order အသစ် ($newLabOrderCount) ခု",
             message = "Lab Investigation တွင် စစ်ဆေးရန် နှိပ်ပါ"
           )
+        }
         }
       }
 
@@ -878,8 +953,27 @@ class LocalWifiSyncManager(
     val discontinuedBy = local.discontinuedBy.ifBlank { remote.discontinuedBy }
     val discontinuedAt = local.discontinuedAt.ifBlank { remote.discontinuedAt }
 
+    val allSessionsFinished = mergedSessions.isNotEmpty() && mergedSessions.all {
+      it.status == TreatmentStatus.COMPLETED || it.status == TreatmentStatus.CANCELLED
+    }
+    val anySessionCompleted = mergedSessions.any { it.status == TreatmentStatus.COMPLETED }
+    val mergedStatus = when {
+      isDiscontinued -> TreatmentStatus.DISCONTINUED
+      allSessionsFinished || local.cardStatus == TreatmentStatus.COMPLETED || remote.cardStatus == TreatmentStatus.COMPLETED -> TreatmentStatus.COMPLETED
+      anySessionCompleted || local.cardStatus == TreatmentStatus.IN_PROGRESS || remote.cardStatus == TreatmentStatus.IN_PROGRESS -> TreatmentStatus.IN_PROGRESS
+      else -> baseCard.cardStatus
+    }
+    val mergedInvoiceId = baseCard.consultationInvoiceId?.ifBlank { null }
+      ?: local.consultationInvoiceId?.ifBlank { null }
+      ?: remote.consultationInvoiceId?.ifBlank { null }
+    val mergedConsumables = if (baseCard.consumables.isNotEmpty()) baseCard.consumables
+      else if (remote.consumables.isNotEmpty()) remote.consumables
+      else local.consumables
+
     return baseCard.copy(
-      cardStatus = if (isDiscontinued) TreatmentStatus.DISCONTINUED else baseCard.cardStatus,
+      cardStatus = mergedStatus,
+      consultationInvoiceId = mergedInvoiceId,
+      consumables = mergedConsumables,
       discontinueReason = discontinueReason,
       discontinuedBy = discontinuedBy,
       discontinuedAt = discontinuedAt,

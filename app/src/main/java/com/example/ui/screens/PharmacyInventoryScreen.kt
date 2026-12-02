@@ -95,25 +95,31 @@ fun PharmacyInventoryScreen(
   val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
   val now = Date()
 
+  // Cache parsed expiry days per date string so UI cards do not re-parse repeatedly
+  val expiryDaysCache = remember { HashMap<String, Long>(64) }
   fun getDaysUntilExpiry(expiryDateStr: String): Long {
-    return try {
-      val expDate = sdf.parse(expiryDateStr) ?: return 999
-      val diff = expDate.time - now.time
-      diff / (1000 * 60 * 60 * 24)
-    } catch (e: Exception) {
-      999
+    expiryDaysCache[expiryDateStr]?.let { return it }
+    val days = try {
+      val expDate = sdf.parse(expiryDateStr)
+      if (expDate != null) (expDate.time - now.time) / (1000 * 60 * 60 * 24) else 999L
+    } catch (_: Exception) {
+      999L
     }
+    expiryDaysCache[expiryDateStr] = days
+    return days
   }
 
-  // Summary Counts for Status & Expiry Filter Badges
-  val filterCounts = remember(medicines) {
+  // Summary Counts + Pre-sorted Medicine List (recomputed only when medicines changes)
+  val inventorySnapshot = remember(medicines) {
     var lowStock = 0
     var outOfStock = 0
     var exp6m = 0
     var exp3m = 0
     val nowMs = System.currentTimeMillis()
     val sdfLocal = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-    medicines.forEach { med ->
+    val expiryDaysMap = HashMap<String, Long>(medicines.size)
+    val sortedList = medicines.sortedBy { it.name.lowercase() }
+    sortedList.forEach { med ->
       if (med.isLowStock) {
         lowStock++
       }
@@ -121,22 +127,27 @@ fun PharmacyInventoryScreen(
         outOfStock++
       }
       val earliestBatch = med.sortedBatches.firstOrNull()
-      if (earliestBatch != null) {
+      val days = if (earliestBatch != null) {
         try {
           val expDate = sdfLocal.parse(earliestBatch.expiryDate)
-          if (expDate != null) {
-            val days = (expDate.time - nowMs) / (1000 * 60 * 60 * 24)
-            if (days <= 90) {
-              exp3m++
-              exp6m++
-            } else if (days <= 180) {
-              exp6m++
-            }
-          }
-        } catch (_: Exception) {}
+          if (expDate != null) (expDate.time - nowMs) / (1000 * 60 * 60 * 24) else 999L
+        } catch (_: Exception) {
+          999L
+        }
+      } else {
+        999L
+      }
+      expiryDaysMap[med.id] = days
+      if (days <= 90) {
+        exp3m++
+        exp6m++
+      } else if (days <= 180) {
+        exp6m++
       }
     }
     object {
+      val sorted = sortedList
+      val expiryDaysByMedId = expiryDaysMap
       val all = medicines.size
       val lowStock = lowStock
       val outOfStock = outOfStock
@@ -144,11 +155,12 @@ fun PharmacyInventoryScreen(
       val exp3m = exp3m
     }
   }
+  val filterCounts = inventorySnapshot
 
-  // Filtered Medicines List (Memoized and Sorted Alphabetically A-Z)
-  val filteredMedicines = remember(medicines, searchQuery, selectedCategoryFilter, selectedTypeFilter, activeFilter) {
+  // Filtered Medicines List (O(n) scan over pre-sorted list; zero date parsing per keystroke)
+  val filteredMedicines = remember(inventorySnapshot, searchQuery, selectedCategoryFilter, selectedTypeFilter, activeFilter) {
     val queryTrimmed = searchQuery.trim()
-    medicines.filter { med ->
+    inventorySnapshot.sorted.filter { med ->
       val matchesSearch = queryTrimmed.isBlank() ||
           med.name.contains(queryTrimmed, ignoreCase = true) ||
           med.genericName.contains(queryTrimmed, ignoreCase = true) ||
@@ -162,7 +174,7 @@ fun PharmacyInventoryScreen(
       val matchesType = selectedTypeFilter == "All" ||
           med.effectiveMedicineType.equals(selectedTypeFilter, ignoreCase = true)
 
-      val earliestExpDays = med.sortedBatches.firstOrNull()?.let { getDaysUntilExpiry(it.expiryDate) } ?: 999
+      val earliestExpDays = inventorySnapshot.expiryDaysByMedId[med.id] ?: 999L
 
       val matchesFilter = when (activeFilter) {
         InventoryFilter.ALL -> true
@@ -173,7 +185,7 @@ fun PharmacyInventoryScreen(
       }
 
       matchesSearch && matchesCategory && matchesType && matchesFilter
-    }.sortedBy { it.name.lowercase() }
+    }
   }
 
   Column(
@@ -265,10 +277,34 @@ fun PharmacyInventoryScreen(
 
     when (currentTab) {
       PharmacyViewTab.INVENTORY -> {
-        LazyColumn(
-          modifier = Modifier.fillMaxSize(),
-          verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+          ClinicOutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Search medicine...", fontSize = 11.5.sp, color = SlateMuted) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(17.dp)) },
+            trailingIcon = {
+              if (searchQuery.isNotBlank()) {
+                IconButton(onClick = { searchQuery = "" }) {
+                  Icon(Icons.Default.Clear, contentDescription = "Clear", tint = SlateMuted, modifier = Modifier.size(15.dp))
+                }
+              }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(6.dp),
+            singleLine = true,
+            colors = clinicSearchBarColors(),
+            textStyle = LocalTextStyle.current.copy(fontSize = 11.5.sp, color = DarkGrayText)
+          )
+
+          Spacer(modifier = Modifier.height(6.dp))
+
+          LazyColumn(
+            modifier = Modifier
+              .fillMaxWidth()
+              .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
           // Dispensing Queue Section from Doctor Consultations
           if (pharmacyQueuePatients.isNotEmpty()) {
               item {
@@ -357,27 +393,9 @@ fun PharmacyInventoryScreen(
               }
             }
 
-            // Search Bar with Grey Background & Horizontally Scrollable Filter Chips
+            // Horizontally Scrollable Filter Chips (Status & Expiry)
             item {
               Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                ClinicOutlinedTextField(
-                  value = searchQuery,
-                  onValueChange = { searchQuery = it },
-                  placeholder = { Text("Search medicine...", fontSize = 11.5.sp, color = SlateMuted) },
-                  leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(17.dp)) },
-                  trailingIcon = {
-                    if (searchQuery.isNotBlank()) {
-                      IconButton(onClick = { searchQuery = "" }) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear", tint = SlateMuted, modifier = Modifier.size(15.dp))
-                      }
-                    }
-                  },
-                  modifier = Modifier.fillMaxWidth(),
-                  shape = RoundedCornerShape(6.dp),
-                  singleLine = true,
-                  colors = clinicSearchBarColors(),
-                  textStyle = LocalTextStyle.current.copy(fontSize = 11.5.sp, color = DarkGrayText)
-                )
 
                 // Horizontally Scrollable Filter Chips (Status & Expiry)
                 Row(
@@ -586,6 +604,7 @@ fun PharmacyInventoryScreen(
             }
           }
         }
+      }
 
         PharmacyViewTab.STOCK_IN -> {
           StockInScreen(

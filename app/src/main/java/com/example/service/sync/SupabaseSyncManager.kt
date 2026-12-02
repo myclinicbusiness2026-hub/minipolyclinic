@@ -433,9 +433,26 @@ END $$;
             } else {
               val localDisc = o.optString("cardStatus") == "DISCONTINUED" || o.optString("discontinuedAt").isNotBlank()
               val remoteDisc = ex.optString("cardStatus") == "DISCONTINUED" || ex.optString("discontinuedAt").isNotBlank()
-              val winner = if (localDisc && !remoteDisc) o
-              else if (remoteDisc && !localDisc) ex
-              else o
+              val localDone = o.optString("cardStatus") == "COMPLETED"
+              val remoteDone = ex.optString("cardStatus") == "COMPLETED"
+              fun countDoneSessions(obj: JSONObject): Int {
+                val arr = obj.optJSONArray("sessions") ?: return 0
+                var c = 0
+                for (si in 0 until arr.length()) {
+                  if (arr.optJSONObject(si)?.optString("status") == "COMPLETED") c++
+                }
+                return c
+              }
+              val localCount = countDoneSessions(o)
+              val remoteCount = countDoneSessions(ex)
+              val winner = when {
+                localDisc && !remoteDisc -> o
+                remoteDisc && !localDisc -> ex
+                localDone && !remoteDone -> o
+                remoteDone && !localDone -> ex
+                remoteCount > localCount -> ex
+                else -> o
+              }
               tcMap[tcid] = winner
             }
           }

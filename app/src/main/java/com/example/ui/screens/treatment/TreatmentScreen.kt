@@ -70,7 +70,7 @@ fun TreatmentScreen(
   var showVaccinePatientPicker by remember { mutableStateOf(false) }
   var selectedVaccinePatient by remember { mutableStateOf<Patient?>(null) }
 
-  val todayIso = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
+  val todayIso = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
   val currencyFmt = NumberFormat.getNumberInstance(Locale.US)
 
   // Find all due sessions for today across active cards
@@ -2983,7 +2983,7 @@ fun CreateTreatmentCardModal(
             val effectiveSessionFee = sessionFeeText.toDoubleOrNull() ?: selectedRoute.getDefaultFee(clinicSettings)
 
             val sessions = TreatmentCardFactory.generateSessions(
-              startDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()),
+              startDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
               frequency = frequency.ifBlank { "Stat" },
               days = days,
               medicationFee = medFee,

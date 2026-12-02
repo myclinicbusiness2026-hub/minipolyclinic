@@ -121,7 +121,7 @@ data class TreatmentCard(
   val patientName: String,
   val patientHn: String = "",
   val doctorName: String = "",
-  val prescribedDate: String = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()),
+  val prescribedDate: String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
   val medicationId: String = "",
   val medicationName: String,
   val dosage: String = "",
@@ -219,11 +219,11 @@ object TreatmentCardFactory {
     val list = mutableListOf<TreatmentSession>()
     val cal = Calendar.getInstance()
     try {
-      val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(startDateStr)
+      val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(startDateStr)
       if (parsed != null) cal.time = parsed
     } catch (_: Exception) {}
 
-    val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+    val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
     when {
       frequency.contains("12", ignoreCase = true) -> {
