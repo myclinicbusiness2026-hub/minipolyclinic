@@ -174,15 +174,34 @@ fun PhysicalExamSection(
   }
 
   var examTypingSyncNonce by remember(patientId) { mutableIntStateOf(0) }
-  LaunchedEffect(examTypingSyncNonce) {
-    if (examTypingSyncNonce > 0) {
-      kotlinx.coroutines.delay(350)
+  val hasAnyExamInput = examTypingSyncNonce > 0 ||
+    pinFindings.isNotEmpty() ||
+    customGenAppearance.isNotBlank() ||
+    genCustomNotes.isNotBlank() ||
+    hasNeuroExam ||
+    neuroCustomNotes.isNotBlank() ||
+    hasTraumaPresent ||
+    traumaCustomNotes.isNotBlank()
+  val latestHasAnyExamInput by rememberUpdatedState(hasAnyExamInput)
+
+  LaunchedEffect(
+    examTypingSyncNonce,
+    pinFindings.toMap(),
+    customGenAppearance,
+    genCustomNotes,
+    hasNeuroExam,
+    neuroCustomNotes,
+    hasTraumaPresent,
+    traumaCustomNotes
+  ) {
+    if (hasAnyExamInput) {
+      kotlinx.coroutines.delay(150)
       syncExamFindings(showSavedBadge = false)
     }
   }
   DisposableEffect(patientId) {
     onDispose {
-      if (examTypingSyncNonce > 0) {
+      if (latestHasAnyExamInput) {
         syncExamFindings(showSavedBadge = false)
       }
     }

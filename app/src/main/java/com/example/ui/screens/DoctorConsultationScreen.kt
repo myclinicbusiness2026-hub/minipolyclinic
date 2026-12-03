@@ -174,13 +174,35 @@ fun DoctorConsultationScreen(
   val rightScrollState = rememberScrollState()
   val mobileScrollState = rememberScrollState()
 
-  // Single memoized draft consultation retrieval (declared before SOAP states)
-  val activeDraft: ConsultationRecord? = remember(patientId) {
-    activePatient?.id?.let { viewModel.getDraftConsultation(it) }
+  val draftConsultations by viewModel.draftConsultations.collectAsState()
+  val consultations by viewModel.consultations.collectAsState()
+  val recallingPatients by viewModel.recallingPatients.collectAsState()
+  val recalledConsId = activePatient?.id?.let { recallingPatients[it] }
+  val isRecallEditMode = activePatient != null && recallingPatients.containsKey(activePatient.id)
+  val sessionKey = "${patientId ?: ""}_${recalledConsId ?: ""}"
+
+  // Single memoized initial record retrieval (prefer recalled record in Recall Edit Mode)
+  val activeDraft: ConsultationRecord? = remember(sessionKey) {
+    if (activePatient == null) null
+    else if (isRecallEditMode && !recalledConsId.isNullOrBlank()) {
+      consultations.find { it.id == recalledConsId } ?: viewModel.getDraftConsultation(activePatient.id)
+    } else {
+      viewModel.getDraftConsultation(activePatient.id)
+    }
+  }
+
+  // Mutable holder so DisposableEffect flushes order-independently when switching tabs
+  val draftFlushHolder = remember(sessionKey) {
+    object {
+      var isDisposed = false
+      var latestSubjective = activeDraft?.subjective ?: ""
+      var latestObjective = activeDraft?.objective?.ifBlank { activeDraft.canvasNotes } ?: ""
+      var flushFn: ((String?, String?) -> Unit)? = null
+    }
   }
 
   // Clinical Notes & SOAP State
-  var subjective by remember(patientId) {
+  var subjective by remember(sessionKey) {
     val initialComplaint = if (activeDraft != null && activeDraft.subjective.isNotBlank()) {
       activeDraft.subjective
     } else {
@@ -188,38 +210,38 @@ fun DoctorConsultationScreen(
     }
     mutableStateOf(initialComplaint)
   }
-  var objective by remember(patientId) {
+  var objective by remember(sessionKey) {
     mutableStateOf(activeDraft?.objective?.ifBlank { activeDraft.canvasNotes } ?: "")
   }
-  var assessment by remember(patientId) {
+  var assessment by remember(sessionKey) {
     mutableStateOf(activeDraft?.assessment ?: "")
   }
-  var plan by remember(patientId) {
+  var plan by remember(sessionKey) {
     mutableStateOf(activeDraft?.plan ?: "")
   }
 
   // Editable Vitals State for Active Consultation
   val patientVitals = activePatient?.vitals
-  var bpText by remember(patientId) { mutableStateOf(patientVitals?.bloodPressure ?: "120/80 mmHg") }
-  var pulseText by remember(patientId) { mutableStateOf(patientVitals?.pulseRate?.toString() ?: "76") }
-  var tempText by remember(patientId) { 
+  var bpText by remember(sessionKey) { mutableStateOf(patientVitals?.bloodPressure ?: "120/80 mmHg") }
+  var pulseText by remember(sessionKey) { mutableStateOf(patientVitals?.pulseRate?.toString() ?: "76") }
+  var tempText by remember(sessionKey) {
     val t = patientVitals?.temperatureFahrenheit ?: 98.4
-    mutableStateOf(String.format(java.util.Locale.US, "%.1f", t)) 
+    mutableStateOf(String.format(java.util.Locale.US, "%.1f", t))
   }
-  var spo2Text by remember(patientId) { mutableStateOf(patientVitals?.oxygenSaturation?.toString() ?: "98") }
-  var weightText by remember(patientId) { mutableStateOf(patientVitals?.weightKg?.toString() ?: "62.5") }
-  var rbsText by remember(patientId) { 
+  var spo2Text by remember(sessionKey) { mutableStateOf(patientVitals?.oxygenSaturation?.toString() ?: "98") }
+  var weightText by remember(sessionKey) { mutableStateOf(patientVitals?.weightKg?.toString() ?: "62.5") }
+  var rbsText by remember(sessionKey) {
     val rVal = patientVitals?.rbs
     val rStr = if (rVal == null) "" else if (rVal % 1.0 == 0.0) rVal.toInt().toString() else rVal.toString()
-    mutableStateOf(rStr) 
+    mutableStateOf(rStr)
   }
-  var isEditingVitals by remember(patientId) { mutableStateOf(false) }
+  var isEditingVitals by remember(sessionKey) { mutableStateOf(false) }
 
-  val selectedDiagnoses = remember(patientId) { mutableStateListOf<String>() }
-  val prescribedDrugs = remember(patientId) { mutableStateListOf<PrescribedDrug>() }
-  val selectedProcedures = remember(patientId) { mutableStateListOf<ProcedureItem>() }
-  val selectedInvestigations = remember(patientId) { mutableStateListOf<String>() }
-  val orderedTreatmentCards = remember(patientId) { mutableStateListOf<TreatmentCard>() }
+  val selectedDiagnoses = remember(sessionKey) { mutableStateListOf<String>() }
+  val prescribedDrugs = remember(sessionKey) { mutableStateListOf<PrescribedDrug>() }
+  val selectedProcedures = remember(sessionKey) { mutableStateListOf<ProcedureItem>() }
+  val selectedInvestigations = remember(sessionKey) { mutableStateListOf<String>() }
+  val orderedTreatmentCards = remember(sessionKey) { mutableStateListOf<TreatmentCard>() }
   var showAddTreatmentOrderModal by remember { mutableStateOf(false) }
   var editingTreatmentIndex by remember { mutableStateOf<Int?>(null) }
   val initialConsultationFee = remember(clinicSettings.defaultConsultationFee, procedures) {
@@ -237,17 +259,17 @@ fun DoctorConsultationScreen(
       "8000"
     }
   }
-  var consultationFeeText by remember(patientId, initialConsultationFee) { mutableStateOf(initialConsultationFee) }
-  var serviceFeeText by remember(patientId) { mutableStateOf("0") }
-  var followUpAppointmentText by remember(patientId) { mutableStateOf("") }
+  var consultationFeeText by remember(sessionKey, initialConsultationFee) { mutableStateOf(initialConsultationFee) }
+  var serviceFeeText by remember(sessionKey) { mutableStateOf("0") }
+  var followUpAppointmentText by remember(sessionKey) { mutableStateOf("") }
 
   val defaultInstructions = """၁။ ဆရာဝန်ညွှန်ကြားသည့်အတိုင်း ဆေးများကို အချိန်မှန်၊ ရက်ပြည့်အောင် သောက်သုံးပါ။ ရေများများသောက်ပါ။
 ၂။ ပဋိဇီဝဆေး (Antibiotics) များကို ရောဂါသက်သာသော်လည်း ရက်ပြည့်အောင် ဆက်သောက်ပါ။
 ၃။ ဆေးသောက်ပြီး ဓါတ်မတည့်ခြင်း (သို့မဟုတ်) ထူးခြားသော လက္ခဏာများ ခံစားရပါက ဆေးခန်းသို့ ချက်ချင်း ပြန်လည်ပြသပါ။"""
 
-  var patientInstructionsState by remember(patientId) { mutableStateOf(defaultInstructions) }
-  var medicalLeaveState by remember(patientId) { mutableStateOf<MedicalLeaveRecord?>(null) }
-  var referralState by remember(patientId) { mutableStateOf<ReferralRecord?>(null) }
+  var patientInstructionsState by remember(sessionKey) { mutableStateOf(defaultInstructions) }
+  var medicalLeaveState by remember(sessionKey) { mutableStateOf<MedicalLeaveRecord?>(null) }
+  var referralState by remember(sessionKey) { mutableStateOf<ReferralRecord?>(null) }
   var showMedicalLeaveModal by remember { mutableStateOf(false) }
   var showReferralModal by remember { mutableStateOf(false) }
   var showInstructionsModal by remember { mutableStateOf(false) }
@@ -258,45 +280,43 @@ fun DoctorConsultationScreen(
   var showCustomProcedureModal by remember { mutableStateOf(false) }
   var showScribbleExpanded by remember { mutableStateOf(false) }
   var showPatientSelectorDialog by remember { mutableStateOf(false) }
-  val attachmentsState = remember(patientId) { mutableStateListOf<MedicalAttachment>() }
+  val attachmentsState = remember(sessionKey) { mutableStateListOf<MedicalAttachment>() }
   var showAttachmentsModal by remember { mutableStateOf(false) }
   var showTrendsModal by remember { mutableStateOf(false) }
   var showVaccinesModal by remember { mutableStateOf(false) }
   var showConfirmSaveDialog by remember { mutableStateOf(false) }
-  val anatomyStrokes = remember(patientId) { mutableStateListOf<DrawStroke>() }
-  val drawingPagesState = remember(patientId) { mutableStateListOf<DrawingPage>() }
-  var canvasNotesState by remember(patientId) { mutableStateOf("") }
-  var anatomyPageCount by remember(patientId) { mutableStateOf(1) }
+  val anatomyStrokes = remember(sessionKey) { mutableStateListOf<DrawStroke>() }
+  val drawingPagesState = remember(sessionKey) { mutableStateListOf<DrawingPage>() }
+  var canvasNotesState by remember(sessionKey) { mutableStateOf("") }
+  var anatomyPageCount by remember(sessionKey) { mutableStateOf(1) }
   var editingConsultation by remember { mutableStateOf<ConsultationRecord?>(null) }
 
-  // Restore in-progress active draft for active patient if currently being edited today
-  val draftConsultations by viewModel.draftConsultations.collectAsState()
-  val consultations by viewModel.consultations.collectAsState()
-  val recallingPatients by viewModel.recallingPatients.collectAsState()
-  val recalledConsId = activePatient?.id?.let { recallingPatients[it] }
-  val isRecallEditMode = activePatient != null && recallingPatients.containsKey(activePatient.id)
-  LaunchedEffect(patientId, recalledConsId) {
+  LaunchedEffect(sessionKey) {
     if (activePatient != null) {
-      val draft = viewModel.getDraftConsultation(activePatient.id)
       val recalledRecord = if (!recalledConsId.isNullOrBlank()) consultations.find { it.id == recalledConsId } else null
+      val draft = viewModel.getDraftConsultation(activePatient.id)
       val lastCompleted = consultations.filter { it.patientId == activePatient.id }.maxByOrNull { it.timestamp }
-      val targetRecord = draft ?: recalledRecord ?: lastCompleted
+      val targetRecord = if (isRecallEditMode) (recalledRecord ?: draft ?: lastCompleted) else (draft ?: lastCompleted)
       if (targetRecord != null) {
-        val draft = targetRecord
-        if (draft.subjective.isNotBlank()) subjective = draft.subjective
-        val restoredNotes = draft.objective.ifBlank { draft.canvasNotes }
+        val src = targetRecord
+        if (src.subjective.isNotBlank()) {
+          subjective = src.subjective
+          draftFlushHolder.latestSubjective = src.subjective
+        }
+        val restoredNotes = src.objective.ifBlank { src.canvasNotes }
         if (restoredNotes.isNotBlank()) {
           objective = restoredNotes
           canvasNotesState = restoredNotes
+          draftFlushHolder.latestObjective = restoredNotes
         }
-        if (draft.assessment.isNotBlank()) assessment = draft.assessment
-        if (draft.plan.isNotBlank()) plan = draft.plan
-        if (draft.patientInstructions.isNotBlank()) patientInstructionsState = draft.patientInstructions
-        if (draft.medicalLeave != null) medicalLeaveState = draft.medicalLeave
-        if (draft.referralRecord != null) referralState = draft.referralRecord
-        if (draft.followUpAppointment.isNotBlank()) followUpAppointmentText = draft.followUpAppointment
+        if (src.assessment.isNotBlank()) assessment = src.assessment
+        if (src.plan.isNotBlank()) plan = src.plan
+        if (src.patientInstructions.isNotBlank()) patientInstructionsState = src.patientInstructions
+        if (src.medicalLeave != null) medicalLeaveState = src.medicalLeave
+        if (src.referralRecord != null) referralState = src.referralRecord
+        if (src.followUpAppointment.isNotBlank()) followUpAppointmentText = src.followUpAppointment
         if (isRecallEditMode || activeDraft != null) {
-          val feeDouble = draft.consultationFee
+          val feeDouble = src.consultationFee
           if (feeDouble >= 0.0) {
             consultationFeeText = if (feeDouble % 1.0 == 0.0) feeDouble.toInt().toString() else feeDouble.toString()
           }
@@ -305,31 +325,31 @@ fun DoctorConsultationScreen(
             serviceFeeText = if (linkedSvc % 1.0 == 0.0) linkedSvc.toInt().toString() else linkedSvc.toString()
           }
         }
-        if (draft.drawingPages.isNotEmpty()) {
+        if (src.drawingPages.isNotEmpty()) {
           drawingPagesState.clear()
-          drawingPagesState.addAll(draft.drawingPages)
-          if (draft.drawingPages.first().strokes.isNotEmpty()) {
+          drawingPagesState.addAll(src.drawingPages)
+          if (src.drawingPages.first().strokes.isNotEmpty()) {
             anatomyStrokes.clear()
-            anatomyStrokes.addAll(draft.drawingPages.first().strokes)
+            anatomyStrokes.addAll(src.drawingPages.first().strokes)
           }
         }
-        if (draft.diagnosisList.isNotEmpty() && selectedDiagnoses.isEmpty()) {
-          selectedDiagnoses.addAll(draft.diagnosisList)
+        if (src.diagnosisList.isNotEmpty() && selectedDiagnoses.isEmpty()) {
+          selectedDiagnoses.addAll(src.diagnosisList)
         }
-        if (draft.prescriptions.isNotEmpty() && prescribedDrugs.isEmpty()) {
-          prescribedDrugs.addAll(draft.prescriptions)
+        if (src.prescriptions.isNotEmpty() && prescribedDrugs.isEmpty()) {
+          prescribedDrugs.addAll(src.prescriptions)
         }
-        if (draft.selectedProcedures.isNotEmpty() && selectedProcedures.isEmpty()) {
-          selectedProcedures.addAll(draft.selectedProcedures)
+        if (src.selectedProcedures.isNotEmpty() && selectedProcedures.isEmpty()) {
+          selectedProcedures.addAll(src.selectedProcedures)
         }
-        if (draft.suggestedInvestigations.isNotEmpty() && selectedInvestigations.isEmpty()) {
-          selectedInvestigations.addAll(draft.suggestedInvestigations)
+        if (src.suggestedInvestigations.isNotEmpty() && selectedInvestigations.isEmpty()) {
+          selectedInvestigations.addAll(src.suggestedInvestigations)
         }
-        if (draft.attachments.isNotEmpty() && attachmentsState.isEmpty()) {
-          attachmentsState.addAll(draft.attachments)
+        if (src.attachments.isNotEmpty() && attachmentsState.isEmpty()) {
+          attachmentsState.addAll(src.attachments)
         }
-        if (draft.draftTreatmentCards.isNotEmpty() && orderedTreatmentCards.isEmpty()) {
-          orderedTreatmentCards.addAll(draft.draftTreatmentCards)
+        if (src.draftTreatmentCards.isNotEmpty() && orderedTreatmentCards.isEmpty()) {
+          orderedTreatmentCards.addAll(src.draftTreatmentCards)
         }
         // Fallback for recalled completed consultations whose injections are stored as invoice-linked TreatmentCards
         if (orderedTreatmentCards.isEmpty()) {
@@ -351,19 +371,9 @@ fun DoctorConsultationScreen(
     }
   }
 
-  // Auto-save clinical notes draft whenever doctor enters notes, strokes or orders
-  LaunchedEffect(patientId,
-    subjective,
-    objective,
-    assessment,
-    plan,
-    canvasNotesState,
-    prescribedDrugs.size,
-    orderedTreatmentCards.size,
-    selectedProcedures.size
-  ) {
-    delay(800L)
-    if (activePatient != null && (activePatient.status == QueueStatus.WAITING || activePatient.status == QueueStatus.IN_CONSULTATION)) {
+  val flushDraftNow: (String?, String?) -> Unit = { subjOverride, objOverride ->
+    val p = activePatient
+    if (p != null && (p.status == QueueStatus.WAITING || p.status == QueueStatus.IN_CONSULTATION)) {
       val resolvedPages = if (drawingPagesState.isNotEmpty()) {
         drawingPagesState.toList()
       } else if (anatomyStrokes.isNotEmpty()) {
@@ -371,12 +381,15 @@ fun DoctorConsultationScreen(
       } else {
         emptyList()
       }
-      val currentNotes = if (objective.isNotBlank()) objective else canvasNotesState
+      val effSubj = subjOverride ?: draftFlushHolder.latestSubjective.ifBlank { subjective }
+      val effObj = objOverride ?: draftFlushHolder.latestObjective.ifBlank {
+        if (objective.isNotBlank()) objective else canvasNotesState
+      }
       viewModel.saveDraftClinicalNotes(
-        patientId = activePatient.id,
-        patientName = activePatient.name,
-        subjective = subjective,
-        objective = currentNotes,
+        patientId = p.id,
+        patientName = p.name,
+        subjective = effSubj,
+        objective = effObj,
         assessment = assessment,
         plan = plan,
         diagnosisList = selectedDiagnoses.toList(),
@@ -384,18 +397,56 @@ fun DoctorConsultationScreen(
         selectedProcedures = selectedProcedures.toList(),
         suggestedInvestigations = selectedInvestigations.toList(),
         drawingPages = resolvedPages,
-        canvasNotes = currentNotes,
+        canvasNotes = effObj,
         followUpAppointment = followUpAppointmentText,
         patientInstructions = patientInstructionsState,
         medicalLeave = medicalLeaveState,
         referralRecord = referralState,
+        attachments = attachmentsState.toList(),
         doctorNameOverride = effectiveDoctor.first,
         doctorDegreeOverride = effectiveDoctor.second,
         doctorSamaOverride = effectiveDoctor.third,
         treatmentOrders = orderedTreatmentCards.toList(),
-        hasExplicitTreatmentOrders = true
+        hasExplicitTreatmentOrders = true,
+        hasExplicitConsultationLists = true
       )
     }
+  }
+  draftFlushHolder.flushFn = flushDraftNow
+  draftFlushHolder.latestSubjective = subjective
+  draftFlushHolder.latestObjective = if (objective.isNotBlank()) objective else canvasNotesState
+
+  // Flush draft immediately when leaving Consultation screen (tab switch / navigation)
+  DisposableEffect(sessionKey) {
+    onDispose {
+      draftFlushHolder.isDisposed = true
+      draftFlushHolder.flushFn?.invoke(null, null)
+    }
+  }
+
+  // Auto-save clinical notes draft whenever any notes, procedure consumables, orders, or lists change
+  LaunchedEffect(
+    sessionKey,
+    subjective,
+    objective,
+    assessment,
+    plan,
+    canvasNotesState,
+    followUpAppointmentText,
+    patientInstructionsState,
+    medicalLeaveState,
+    referralState,
+    prescribedDrugs.toList(),
+    orderedTreatmentCards.toList(),
+    selectedProcedures.toList(),
+    selectedDiagnoses.toList(),
+    selectedInvestigations.toList(),
+    attachmentsState.toList(),
+    drawingPagesState.toList(),
+    anatomyStrokes.toList()
+  ) {
+    delay(250L)
+    flushDraftNow(null, null)
   }
 
   // Past consultations for 2nd visit / follow-up review (exclude the record currently being edited in Recall mode)
@@ -480,11 +531,13 @@ fun DoctorConsultationScreen(
             val days = drug.duration.filter { it.isDigit() }.toIntOrNull() ?: 1
             val effectiveRouteFee = route.getEffectiveFee(clinicSettings, procedures)
             val sessions = TreatmentCardFactory.generateSessions(
-              startDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()),
+              startDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
               frequency = drug.frequency.ifBlank { "Stat" },
               days = days,
               medicationFee = drug.unitPrice,
-              sessionFee = effectiveRouteFee
+              sessionFee = effectiveRouteFee,
+              skipPassedSlotsToday = true,
+              preserveTotalDoses = true
             )
             val card = TreatmentCard(
               patientId = activePatient.id,
@@ -1243,6 +1296,7 @@ fun DoctorConsultationScreen(
                 .verticalScroll(leftScrollState),
               verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+              key(sessionKey) {
               ConsultationClinicalRecordPane(
                 patient = patient,
                 viewModel = viewModel,
@@ -1276,9 +1330,19 @@ fun DoctorConsultationScreen(
                 onUpdateObjective = {
                   objective = it
                   canvasNotesState = it
+                  draftFlushHolder.latestObjective = it
+                  if (draftFlushHolder.isDisposed) {
+                    draftFlushHolder.flushFn?.invoke(null, it)
+                  }
                 },
                 subjective = subjective,
-                onSubjectiveChange = { subjective = it },
+                onSubjectiveChange = {
+                  subjective = it
+                  draftFlushHolder.latestSubjective = it
+                  if (draftFlushHolder.isDisposed) {
+                    draftFlushHolder.flushFn?.invoke(it, null)
+                  }
+                },
                 anatomyStrokes = anatomyStrokes,
                 drawingPagesState = drawingPagesState,
                 anatomyPageCount = anatomyPageCount,
@@ -1289,6 +1353,7 @@ fun DoctorConsultationScreen(
                 isReadOnly = isReadOnly,
                 isRecallEditMode = isRecallEditMode
               )
+              }
 
               val patientLabOrders = remember(activePatient, labOrders) {
                 if (activePatient == null) emptyList()
@@ -1366,6 +1431,7 @@ fun DoctorConsultationScreen(
               .verticalScroll(mobileScrollState),
             verticalArrangement = Arrangement.spacedBy(8.dp)
           ) {
+            key(sessionKey) {
             ConsultationClinicalRecordPane(
               patient = patient,
               viewModel = viewModel,
@@ -1399,9 +1465,19 @@ fun DoctorConsultationScreen(
               onUpdateObjective = {
                 objective = it
                 canvasNotesState = it
+                draftFlushHolder.latestObjective = it
+                if (draftFlushHolder.isDisposed) {
+                  draftFlushHolder.flushFn?.invoke(null, it)
+                }
               },
               subjective = subjective,
-              onSubjectiveChange = { subjective = it },
+              onSubjectiveChange = {
+                subjective = it
+                draftFlushHolder.latestSubjective = it
+                if (draftFlushHolder.isDisposed) {
+                  draftFlushHolder.flushFn?.invoke(it, null)
+                }
+              },
               anatomyStrokes = anatomyStrokes,
               drawingPagesState = drawingPagesState,
               anatomyPageCount = anatomyPageCount,
@@ -1412,6 +1488,7 @@ fun DoctorConsultationScreen(
               isReadOnly = isReadOnly,
               isRecallEditMode = isRecallEditMode
             )
+            }
 
             val mobilePatientLabOrders = remember(activePatient, labOrders) {
               if (activePatient == null) emptyList()

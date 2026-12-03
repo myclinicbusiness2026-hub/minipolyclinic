@@ -513,8 +513,11 @@ class LocalWifiSyncManager(
             consMap[rc.id] = rc
             newConsCount++
           } else {
-            val incomingIsNewerOrMoreComplete = (rc.attachments.size >= existing.attachments.size && rc.prescriptions.size >= existing.prescriptions.size) ||
-                (rc.timestamp >= existing.timestamp)
+            val incomingIsNewerOrMoreComplete = when {
+              rc.updatedAt != existing.updatedAt -> rc.updatedAt > existing.updatedAt
+              else -> (rc.attachments.size >= existing.attachments.size && rc.prescriptions.size >= existing.prescriptions.size) ||
+                  (rc.timestamp >= existing.timestamp)
+            }
             if (incomingIsNewerOrMoreComplete) {
               consMap[rc.id] = rc
             }
@@ -566,6 +569,10 @@ class LocalWifiSyncManager(
           if (ex == null) {
             invMap[ri.id] = ri
             newInvCount++
+          } else if (ri.updatedAt != ex.updatedAt) {
+            if (ri.updatedAt > ex.updatedAt) {
+              invMap[ri.id] = ri
+            }
           } else if (ri.paymentStatus == "Paid" && ex.paymentStatus != "Paid") {
             invMap[ri.id] = ri
           }

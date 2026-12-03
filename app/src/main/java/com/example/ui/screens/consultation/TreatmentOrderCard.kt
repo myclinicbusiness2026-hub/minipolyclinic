@@ -331,6 +331,9 @@ fun AddTreatmentOrderModal(
   }
   var searchQuery by remember { mutableStateOf("") }
   var splitVialMode by remember { mutableStateOf(false) }
+  val isAfternoonOrEveningStart = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 12 }
+  var skipPassedSlotsToday by remember(initialCard) { mutableStateOf(initialCard == null && isAfternoonOrEveningStart) }
+  var preserveTotalDoses by remember(initialCard) { mutableStateOf(true) }
   var singleDrugQty by remember(initialCard) {
     mutableStateOf(
       when {
@@ -1437,6 +1440,74 @@ fun AddTreatmentOrderModal(
             }
           }
 
+          // Smart Start Time / Evening Scheduling Policy + Live Session Preview
+          val isMultiDailyFreq = frequency.contains("12", true) || frequency.contains("BD", true) ||
+            frequency.contains("8", true) || frequency.contains("TDS", true)
+          if (!frequency.contains("Stat", true) && (isMultiDailyFreq || isAfternoonOrEveningStart)) {
+            val todayPreviewIso = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+            val previewSessions = remember(frequency, days, skipPassedSlotsToday, preserveTotalDoses, todayPreviewIso) {
+              TreatmentCardFactory.generateSessions(
+                startDateStr = todayPreviewIso,
+                frequency = frequency.ifBlank { "Stat" },
+                days = days,
+                skipPassedSlotsToday = skipPassedSlotsToday,
+                preserveTotalDoses = preserveTotalDoses
+              )
+            }
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = Color(0xFFF0FDF4),
+              border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                  "စတင်ထိုးမည့် အချိန်ဇယား (Schedule Mode — ယနေ့စုစုပေါင်း ${previewSessions.count { it.scheduledDate == todayPreviewIso }} ကြိမ် / စုစုပေါင်း ${previewSessions.size} Doses):",
+                  fontSize = 10.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = MedicalGreenDark
+                )
+                Row(
+                  modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                  horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                  FilterChip(
+                    selected = skipPassedSlotsToday && preserveTotalDoses,
+                    onClick = {
+                      skipPassedSlotsToday = true
+                      preserveTotalDoses = true
+                    },
+                    label = { Text("ယခုအချိန်မှစ • Dose ပြည့် (${previewSessions.size})", fontSize = 9.5.sp) }
+                  )
+                  FilterChip(
+                    selected = skipPassedSlotsToday && !preserveTotalDoses,
+                    onClick = {
+                      skipPassedSlotsToday = true
+                      preserveTotalDoses = false
+                    },
+                    label = { Text("ယခုအချိန်မှစ • ရက်သတ်မှတ်", fontSize = 9.5.sp) }
+                  )
+                  FilterChip(
+                    selected = !skipPassedSlotsToday,
+                    onClick = {
+                      skipPassedSlotsToday = false
+                      preserveTotalDoses = true
+                    },
+                    label = { Text("မနက်မှစ (တစ်နေ့အကြိမ်စုံ)", fontSize = 9.5.sp) }
+                  )
+                }
+                Text(
+                  previewSessions.take(8).joinToString(" • ") { s ->
+                    val dayTag = if (s.scheduledDate == todayPreviewIso) "Today" else s.scheduledDate.takeLast(5)
+                    "D${s.sessionNumber}:$dayTag ${s.scheduledTime}"
+                  } + if (previewSessions.size > 8) " … (+${previewSessions.size - 8})" else "",
+                  fontSize = 9.sp,
+                  color = SlateDark
+                )
+              }
+            }
+          }
+
           if (orderMode != TreatmentOrderMode.WOUND_DRESSING) {
             // 5. Billing Calculation Mode
             Text("ဆေးပုလင်း တွက်ချက်မှုပုံစံ (Billing Calculation):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateDark)
@@ -1669,13 +1740,15 @@ fun AddTreatmentOrderModal(
               }
 
               val sessions = TreatmentCardFactory.generateSessions(
-                startDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()),
+                startDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
                 frequency = frequency.ifBlank { "Stat" },
                 days = days,
                 medicationFee = medFee,
                 sessionFee = sessionFee,
                 splitVialMode = splitVialMode,
-                consumables = consumablesList.toList()
+                consumables = consumablesList.toList(),
+                skipPassedSlotsToday = skipPassedSlotsToday,
+                preserveTotalDoses = preserveTotalDoses
               )
               val finalSessions = sessions.mapIndexed { idx, s ->
                 val prev = initialCard?.sessions?.getOrNull(idx)

@@ -1,12 +1,12 @@
 {
-  "versionCode": 96,
-  "versionName": "1.5.72",
+  "versionCode": 97,
+  "versionName": "1.5.73",
   "minSupportedVersion": 1,
-  "releaseNotes": "• App Sluggishness & Pharmacy Search ANR Fix: Moved storage reloads to Dispatchers.IO with change-diffing, slowed LAN auto-sync polling from 1.5s to 5s, pinned Pharmacy Search bar outside LazyColumn, and precomputed expiry/sorted snapshots.\n• Pure Compose Typing Cursor Fix: Replaced AndroidView(EditText) with Foundation BasicTextField(TextFieldState) across ClinicOutlinedTextField and ClinicInlineTextField so Myanmar & English IME composition and cursor position never jump.\n• Wound Dressing & Nebulization Local/Cloud Sync Fix: Included consultationInvoiceId and card consumables in TreatmentCard persistence/sync, tombstoned removed consultation treatment cards, normalized ISO dates to Locale.US, and fixed COMPLETED status merging.",
-  "releaseNotesMm": "• App လေးခြင်းနှင့် Pharmacy Search ANR ပြဿနာ ဖြေရှင်းခြင်း (IO Thread Reload Diffing, 5s Sync Interval, Search Bar ကို LazyColumn အပြင်ထုတ်ခြင်း)\n• Text Box တိုင်း Typing Cursor ခုန်ကျော်ခြင်းအား Jetpack Compose TextFieldState ဖြင့် အပြီးတိုင် ပြင်ဆင်ခြင်း\n• Wound Dressing နှင့် Nebulization Local/Cloud Sync တွင် ပြီးစီး/ဖျက်လိုက်သော ကတ်များ ပျောက်မသွားသည့် Bug များ ပြင်ဆင်ခြင်း",
+  "releaseNotes": "• Consultation Tab-Switch Auto-Save & Procedure Consumables Fix: Added order-independent DisposableEffect draft flushing when leaving Consultation, keyed auto-save on full list contents (procedures, consumables, Rx, treatment orders), fixed Frame-2 ClinicalHistorySection re-hydration, and synced procedure consumableItems across LAN.\n• Recall Edit Save & Sync Versioning Fix: Added updatedAt timestamps to ConsultationRecord & Invoice so recalled edits win LAN/Supabase merges and don't get overwritten, cleared stale drafts on recall, and keyed consultation state cleanly on recalledConsId.\n• Smart Evening Injection Scheduling: Afternoon/evening multi-dose orders (12 hrly / BD / 8 hrly / TDS / Daily) default to skipping passed morning slots today while carrying remaining doses forward for a full course, with Schedule Mode toggle chips & live dose preview.\n• Single-Tap Spacebar Fix: Switched ClinicTextField to synchronous Jetpack Compose TextFieldValue state (removing async 150ms reconcile timers) so Spacebar works on the first tap while preserving Myanmar/English IME cursor & composition.",
+  "releaseNotesMm": "• Consultation မှ အခြား Tab ပြောင်းချိန် Complaint, Background History Notes နှင့် Procedure Consumables များ ပျောက်မသွားစေရန် Auto-save Flush နှင့် List Content Tracking ပြင်ဆင်ခြင်း\n• Recall Edit ပြန်ခေါ်ပြီး Save လုပ်ရာတွင် Changes များ သေချာသိမ်းဆည်းပြီး LAN/Cloud Sync တွင် အဟောင်းပြန်မအုပ်အောင် updatedAt Versioning ထည့်သွင်းခြင်း\n• ညနေပိုင်း Injection Order (12 hrly / BD / TDS) ပေးချိန် ဒီနေ့အတွက် ကုန်သွားပြီးသား မနက်အကြိမ်ကို ကျော်၍ ညနေအကြိမ်မှစပြီး Course ပြည့်အောင် တွက်ချက်ပေးခြင်း (Schedule Mode ရွေးချယ်ခွင့် + Live Preview)\n• Text Box များတွင် Spacebar တစ်ချက်နှိပ်ရုံဖြင့် ချက်ချင်းဝင်ပြီး Cursor မခုန်အောင် TextFieldValue Sync ဖြင့် ပြင်ဆင်ခြင်း",
   "downloadUrl": "https://raw.githubusercontent.com/myclinicbusiness2026-hub/minipolyclinic/main/ShweKhitClinic-debug.apk",
-  "publishedAt": "2026-12-02",
-  "apkSizeBytes": 15261443,
+  "publishedAt": "2026-12-03",
+  "apkSizeBytes": 15277829,
   "commitSha": "HEAD",
-  "updatedAt": "2026-12-02T17:06:23.000Z"
+  "updatedAt": "2026-12-03T15:22:02.000Z"
 }

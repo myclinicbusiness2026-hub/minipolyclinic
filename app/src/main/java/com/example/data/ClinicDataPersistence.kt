@@ -827,6 +827,7 @@ object ClinicDataPersistence {
       put("nextVaccineSchedule", c.nextVaccineSchedule)
       put("patientInstructions", c.patientInstructions)
       put("timestamp", c.timestamp)
+      put("updatedAt", c.updatedAt)
 
       val rxArr = JSONArray()
       c.prescriptions.forEach { rx ->
@@ -1077,7 +1078,8 @@ object ClinicDataPersistence {
       patientInstructions = o.optString("patientInstructions"),
       attachments = attachments,
       vitals = vitals,
-      timestamp = o.optString("timestamp")
+      timestamp = o.optString("timestamp"),
+      updatedAt = o.optLong("updatedAt", 0L)
     )
   }
 
@@ -1171,6 +1173,7 @@ object ClinicDataPersistence {
         put("doctorFeeDiscount", inv.doctorFeeDiscount)
         put("pharmacyDiscount", inv.pharmacyDiscount)
         put("procedureDiscount", inv.procedureDiscount)
+        put("updatedAt", inv.updatedAt)
 
         val itemsArr = JSONArray()
         inv.items.forEach { item ->
@@ -1248,7 +1251,8 @@ object ClinicDataPersistence {
             discountPercent = o.optDouble("discountPercent", 0.0),
             doctorFeeDiscount = o.optDouble("doctorFeeDiscount", 0.0),
             pharmacyDiscount = o.optDouble("pharmacyDiscount", 0.0),
-            procedureDiscount = o.optDouble("procedureDiscount", 0.0)
+            procedureDiscount = o.optDouble("procedureDiscount", 0.0),
+            updatedAt = o.optLong("updatedAt", 0L)
           )
         )
       }

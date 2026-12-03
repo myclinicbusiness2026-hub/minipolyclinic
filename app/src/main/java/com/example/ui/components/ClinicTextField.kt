@@ -7,44 +7,32 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.KeyboardActionHandler
-import androidx.compose.foundation.text.input.OutputTransformation
-import androidx.compose.foundation.text.input.TextFieldDecorator
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.takeOrElse
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 
 private class TextFieldSyncTracker(
   var lastSeenPropValue: String,
@@ -54,135 +42,63 @@ private class TextFieldSyncTracker(
 }
 
 /**
- * Maintains a stable Compose [TextFieldState] buffer that owns cursor position and IME composing
- * spans locally while syncing bidirectionally with an external String state.
+ * Maintains a synchronous Jetpack Compose [TextFieldValue] state that preserves cursor selection
+ * and Android IME composing spans on every keystroke (including single-tap Spacebar and Myanmar
+ * Unicode syllable reordering), while absorbing stale parent echoes.
  */
 @Composable
-private fun rememberSyncedTextFieldState(
+private fun rememberSyncedTextFieldValue(
   value: String,
   onValueChange: (String) -> Unit
-): TextFieldState {
-  val textFieldState = rememberTextFieldState(initialText = value)
-  val latestValue by rememberUpdatedState(value)
+): Pair<TextFieldValue, (TextFieldValue) -> Unit> {
+  var tfv by remember {
+    mutableStateOf(TextFieldValue(text = value, selection = TextRange(value.length)))
+  }
   val latestOnValueChange by rememberUpdatedState(onValueChange)
   val tracker = remember {
     TextFieldSyncTracker(lastSeenPropValue = value, lastEmittedText = value)
   }
 
-  // Forward user edits to parent callback without disturbing cursor or IME composition.
-  LaunchedEffect(textFieldState) {
-    snapshotFlow { textFieldState.text.toString() }
-      .collect { currentText ->
-        if (currentText != tracker.lastEmittedText) {
-          tracker.lastEmittedText = currentText
-          tracker.pendingEchoes.addLast(currentText)
-          while (tracker.pendingEchoes.size > 64) {
-            tracker.pendingEchoes.removeFirst()
-          }
-          latestOnValueChange(currentText)
-        }
-      }
-  }
-
-  // Apply genuine external updates (Clear button, Recall load, Preset fill) while ignoring
-  // stale parent echoes of the user's own ongoing typing.
-  SideEffect {
-    if (value != tracker.lastSeenPropValue) {
-      tracker.lastSeenPropValue = value
-      val ackIdx = tracker.pendingEchoes.indexOf(value)
-      if (ackIdx >= 0) {
-        repeat(ackIdx + 1) { tracker.pendingEchoes.removeFirst() }
-      } else {
-        tracker.pendingEchoes.clear()
-        if (textFieldState.text.toString() != value) {
-          tracker.lastEmittedText = value
-          textFieldState.edit {
-            val wasAtEndOrEmpty = selection.start >= length
-            val prevSel = selection.start
-            replace(0, length, value)
-            selection = TextRange(if (wasAtEndOrEmpty) length else prevSel.coerceIn(0, length))
-          }
-        }
+  if (value != tracker.lastSeenPropValue) {
+    tracker.lastSeenPropValue = value
+    val ackIdx = tracker.pendingEchoes.indexOf(value)
+    if (ackIdx >= 0) {
+      repeat(ackIdx + 1) { tracker.pendingEchoes.removeFirst() }
+    } else {
+      tracker.pendingEchoes.clear()
+      if (tfv.text != value) {
+        tracker.lastEmittedText = value
+        val wasAtEndOrEmpty = tfv.selection.start >= tfv.text.length
+        val nextCursor = if (wasAtEndOrEmpty) value.length else tfv.selection.start.coerceIn(0, value.length)
+        tfv = TextFieldValue(
+          text = value,
+          selection = TextRange(nextCursor),
+          composition = null
+        )
       }
     }
   }
 
-  // Reconcile if a parent callback rejected/filtered characters without updating `value`
-  // (e.g., digits-only fields). Delayed so active Myanmar/English IME composition is untouched.
-  val currentBufferText = textFieldState.text.toString()
-  if (currentBufferText != value) {
-    LaunchedEffect(value, currentBufferText) {
-      delay(150)
-      if (textFieldState.text.toString() != latestValue && tracker.lastSeenPropValue == latestValue) {
-        tracker.pendingEchoes.clear()
-        tracker.lastEmittedText = latestValue
-        textFieldState.edit {
-          val prevSel = selection.start
-          replace(0, length, latestValue)
-          selection = TextRange(prevSel.coerceIn(0, length))
-        }
+  val handleValueChange: (TextFieldValue) -> Unit = { newTfv ->
+    tfv = newTfv
+    val newText = newTfv.text
+    if (newText != tracker.lastEmittedText) {
+      tracker.lastEmittedText = newText
+      tracker.pendingEchoes.addLast(newText)
+      while (tracker.pendingEchoes.size > 64) {
+        tracker.pendingEchoes.removeFirst()
       }
+      latestOnValueChange(newText)
     }
   }
 
-  return textFieldState
-}
-
-@Composable
-private fun rememberKeyboardActionHandler(
-  keyboardActions: KeyboardActions,
-  imeAction: ImeAction
-): KeyboardActionHandler {
-  val latestActions by rememberUpdatedState(keyboardActions)
-  val latestImeAction by rememberUpdatedState(imeAction)
-  val focusManager = LocalFocusManager.current
-  val keyboardController = LocalSoftwareKeyboardController.current
-  val actionScope = remember(focusManager, keyboardController) {
-    object : KeyboardActionScope {
-      override fun defaultKeyboardAction(imeAction: ImeAction) {
-        when (imeAction) {
-          ImeAction.Next -> focusManager.moveFocus(FocusDirection.Down)
-          ImeAction.Previous -> focusManager.moveFocus(FocusDirection.Up)
-          ImeAction.Done -> {
-            keyboardController?.hide()
-            focusManager.clearFocus()
-          }
-          else -> {}
-        }
-      }
-    }
-  }
-  return remember(actionScope) {
-    KeyboardActionHandler { performDefaultAction ->
-      val actions = latestActions
-      val handler: (KeyboardActionScope.() -> Unit)? = when (latestImeAction) {
-        ImeAction.Done -> actions.onDone
-        ImeAction.Go -> actions.onGo
-        ImeAction.Next -> actions.onNext
-        ImeAction.Previous -> actions.onPrevious
-        ImeAction.Search -> actions.onSearch
-        ImeAction.Send -> actions.onSend
-        else -> actions.onDone ?: actions.onSearch ?: actions.onSend ?: actions.onGo
-      }
-      if (handler != null) {
-        actionScope.handler()
-      } else {
-        performDefaultAction()
-      }
-    }
-  }
-}
-
-private val PasswordMaskOutputTransformation = OutputTransformation {
-  for (i in 0 until length) {
-    replace(i, i + 1, "\u2022")
-  }
+  return Pair(tfv, handleValueChange)
 }
 
 /**
- * Pure Jetpack Compose OutlinedTextField backed by Foundation [TextFieldState].
- * Keeps cursor position, selection, and Myanmar/English IME composing spans completely stable
- * without AndroidView focus/relayout overhead.
+ * Pure Jetpack Compose OutlinedTextField backed by synchronous [TextFieldValue] tracking.
+ * Keeps cursor position, selection, Spacebar commits, and Myanmar/English IME composing spans
+ * completely intact without AndroidView overhead or async StateFlow echo conflicts.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -214,11 +130,6 @@ fun ClinicOutlinedTextField(
   val actualInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
   val isFocused by actualInteractionSource.collectIsFocusedAsState()
   val isPassword = visualTransformation is PasswordVisualTransformation
-  val textFieldState = rememberSyncedTextFieldState(value = value, onValueChange = onValueChange)
-  val keyboardActionHandler = rememberKeyboardActionHandler(
-    keyboardActions = keyboardActions,
-    imeAction = keyboardOptions.imeAction
-  )
 
   val resolvedTextColor = textStyle.color.takeOrElse {
     when {
@@ -232,12 +143,7 @@ fun ClinicOutlinedTextField(
   val cursorColor = if (isError) colors.errorCursorColor else colors.cursorColor
 
   val safeMin = minLines.coerceAtLeast(1)
-  val safeMax = maxLines.coerceAtLeast(safeMin)
-  val lineLimits = if (singleLine) {
-    TextFieldLineLimits.SingleLine
-  } else {
-    TextFieldLineLimits.MultiLine(minHeightInLines = safeMin, maxHeightInLines = safeMax)
-  }
+  val safeMax = if (singleLine) 1 else maxLines.coerceAtLeast(safeMin)
 
   val fieldModifier = modifier
     .let { if (label != null) it.padding(top = 8.dp) else it }
@@ -247,8 +153,7 @@ fun ClinicOutlinedTextField(
     )
 
   if (readOnly || !enabled) {
-    // Render static Text inside DecorationBox so clickable wrappers (date/dropdown pickers) receive taps cleanly
-    val displayStr = if (isPassword && value.isNotEmpty()) "•".repeat(value.length) else value
+    val displayStr = if (isPassword && value.isNotEmpty()) "\u2022".repeat(value.length) else value
     Box(modifier = fieldModifier) {
       OutlinedTextFieldDefaults.DecorationBox(
         value = value,
@@ -256,7 +161,7 @@ fun ClinicOutlinedTextField(
           Text(
             text = displayStr.ifEmpty { " " },
             style = mergedTextStyle,
-            maxLines = if (singleLine) 1 else safeMax,
+            maxLines = safeMax,
             minLines = if (singleLine) 1 else safeMin,
             overflow = if (singleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
             modifier = Modifier.fillMaxWidth()
@@ -289,26 +194,30 @@ fun ClinicOutlinedTextField(
     return
   }
 
+  val (tfv, handleValueChange) = rememberSyncedTextFieldValue(value = value, onValueChange = onValueChange)
+
   BasicTextField(
-    state = textFieldState,
+    value = tfv,
+    onValueChange = handleValueChange,
     modifier = fieldModifier,
     enabled = enabled,
-    readOnly = readOnly,
+    readOnly = false,
     textStyle = mergedTextStyle,
     keyboardOptions = keyboardOptions,
-    onKeyboardAction = keyboardActionHandler,
-    lineLimits = lineLimits,
+    keyboardActions = keyboardActions,
+    singleLine = singleLine,
+    minLines = if (singleLine) 1 else safeMin,
+    maxLines = safeMax,
+    visualTransformation = visualTransformation,
     interactionSource = actualInteractionSource,
     cursorBrush = SolidColor(cursorColor),
-    outputTransformation = if (isPassword) PasswordMaskOutputTransformation else null,
-    decorator = TextFieldDecorator { innerTextField ->
-      val decorationValue = if (textFieldState.text.isEmpty()) "" else " "
+    decorationBox = @Composable { innerTextField ->
       OutlinedTextFieldDefaults.DecorationBox(
-        value = decorationValue,
+        value = tfv.text,
         innerTextField = innerTextField,
         enabled = enabled,
         singleLine = singleLine,
-        visualTransformation = VisualTransformation.None,
+        visualTransformation = visualTransformation,
         interactionSource = actualInteractionSource,
         isError = isError,
         label = label,
@@ -346,21 +255,22 @@ fun ClinicInlineTextField(
   keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
   placeholder: @Composable (() -> Unit)? = null
 ) {
-  val textFieldState = rememberSyncedTextFieldState(value = value, onValueChange = onValueChange)
+  val (tfv, handleValueChange) = rememberSyncedTextFieldValue(value = value, onValueChange = onValueChange)
   val textColor = textStyle.color.takeOrElse { Color(0xFF0F172A) }
   val mergedStyle = textStyle.merge(TextStyle(color = textColor))
 
   Box(modifier = modifier, contentAlignment = Alignment.CenterEnd) {
-    if (textFieldState.text.isEmpty() && placeholder != null) {
+    if (tfv.text.isEmpty() && placeholder != null) {
       placeholder()
     }
     BasicTextField(
-      state = textFieldState,
+      value = tfv,
+      onValueChange = handleValueChange,
       modifier = Modifier.fillMaxWidth(),
       enabled = enabled,
       textStyle = mergedStyle,
       keyboardOptions = keyboardOptions,
-      lineLimits = TextFieldLineLimits.SingleLine,
+      singleLine = true,
       cursorBrush = SolidColor(Color(0xFF0F766E))
     )
   }

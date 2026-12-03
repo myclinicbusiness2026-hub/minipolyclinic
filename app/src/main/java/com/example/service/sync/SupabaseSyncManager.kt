@@ -300,7 +300,14 @@ END $$;
           val o = lArr.getJSONObject(i)
           val lightC = JSONObject(o.toString()).apply { remove("canvasNotes") }
           val cid = lightC.optString("id")
-          if (cid.isNotBlank() && !deletedConsultationIds.contains(cid)) consMap[cid] = lightC
+          if (cid.isNotBlank() && !deletedConsultationIds.contains(cid)) {
+            val ex = consMap[cid]
+            val localUpd = lightC.optLong("updatedAt", 0L)
+            val remoteUpd = ex?.optLong("updatedAt", 0L) ?: 0L
+            if (ex == null || localUpd >= remoteUpd) {
+              consMap[cid] = lightC
+            }
+          }
         }
       }
       consMap.values.forEach { mergedConsArr.put(it) }
@@ -321,7 +328,14 @@ END $$;
         for (i in 0 until lArr.length()) {
           val o = lArr.getJSONObject(i)
           val iid = o.optString("id")
-          if (iid.isNotBlank() && !deletedInvoiceIds.contains(iid)) invMap[iid] = o
+          if (iid.isNotBlank() && !deletedInvoiceIds.contains(iid)) {
+            val ex = invMap[iid]
+            val localUpd = o.optLong("updatedAt", 0L)
+            val remoteUpd = ex?.optLong("updatedAt", 0L) ?: 0L
+            if (ex == null || localUpd >= remoteUpd) {
+              invMap[iid] = o
+            }
+          }
         }
       }
       invMap.values.forEach { mergedInvArr.put(it) }

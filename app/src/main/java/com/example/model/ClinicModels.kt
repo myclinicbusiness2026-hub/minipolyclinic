@@ -366,7 +366,8 @@ data class ConsultationRecord(
   val vitals: VitalSigns = VitalSigns(),
   val treatmentOrderDetails: List<String> = emptyList(),
   val draftTreatmentCards: List<com.example.ui.screens.treatment.TreatmentCard> = emptyList(),
-  val timestamp: String = ""
+  val timestamp: String = "",
+  val updatedAt: Long = 0L
 )
 
 data class InvoiceItem(
@@ -429,7 +430,8 @@ data class Invoice(
   val procedureDiscount: Double = 0.0,
   val isInventoryDeducted: Boolean = false,
   val isPrescriptionsDeducted: Boolean = false,
-  val deductedDrugQuantities: Map<String, Double> = emptyMap()
+  val deductedDrugQuantities: Map<String, Double> = emptyMap(),
+  val updatedAt: Long = 0L
 ) {
   val invoiceNo: String get() = invoiceNumber
   val createdAt: String get() = timestamp

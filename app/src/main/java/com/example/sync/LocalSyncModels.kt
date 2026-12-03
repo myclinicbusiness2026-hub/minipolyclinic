@@ -139,6 +139,7 @@ data class SyncDataPayload(
       co.put("suggestedInvestigations", JSONArray(c.suggestedInvestigations))
       co.put("consultationFee", c.consultationFee)
       co.put("timestamp", c.timestamp)
+      co.put("updatedAt", c.updatedAt)
       co.put("followUpAppointment", c.followUpAppointment)
       co.put("followUpDueDate", c.followUpDueDate)
       co.put("nextVaccineSchedule", c.nextVaccineSchedule)
@@ -183,6 +184,18 @@ data class SyncDataPayload(
         pro.put("consumableCost", proc.consumableCost)
         pro.put("notes", proc.notes)
         pro.put("dateTime", proc.dateTime)
+        val pcArr = JSONArray()
+        proc.consumableItems.forEach { ci ->
+          pcArr.put(JSONObject().apply {
+            put("id", ci.id)
+            put("name", ci.name)
+            put("quantity", ci.quantity)
+            put("unitPrice", ci.unitPrice)
+            put("unitType", ci.unitType)
+            put("medicineId", ci.medicineId ?: "")
+          })
+        }
+        pro.put("consumableItems", pcArr)
         prArr.put(pro)
       }
       co.put("procedures", prArr)
@@ -263,6 +276,7 @@ data class SyncDataPayload(
       io.put("pharmacyDiscount", inv.pharmacyDiscount)
       io.put("procedureDiscount", inv.procedureDiscount)
       io.put("discountPercent", inv.discountPercent)
+      io.put("updatedAt", inv.updatedAt)
 
       val itemArr = JSONArray()
       inv.items.forEach { item ->

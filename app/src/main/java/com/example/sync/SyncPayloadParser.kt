@@ -155,6 +155,23 @@ object SyncPayloadParser {
       if (procArr != null) {
         for (k in 0 until procArr.length()) {
           val po = procArr.getJSONObject(k)
+          val consList = mutableListOf<ProcedureConsumable>()
+          val consArr = po.optJSONArray("consumableItems")
+          if (consArr != null) {
+            for (ci in 0 until consArr.length()) {
+              val co = consArr.getJSONObject(ci)
+              consList.add(
+                ProcedureConsumable(
+                  id = co.optString("id", UUID.randomUUID().toString()),
+                  name = co.optString("name"),
+                  quantity = co.optInt("quantity", 1),
+                  unitPrice = co.optDouble("unitPrice", 0.0),
+                  unitType = co.optString("unitType", "pcs"),
+                  medicineId = co.optString("medicineId").ifBlank { null }
+                )
+              )
+            }
+          }
           procedures.add(
             ProcedureItem(
               id = po.optString("id", UUID.randomUUID().toString()),
@@ -167,7 +184,8 @@ object SyncPayloadParser {
               consumableCost = po.optDouble("consumableCost", 0.0),
               notes = po.optString("notes"),
               dateTime = po.optString("dateTime"),
-              description = po.optString("description")
+              description = po.optString("description"),
+              consumableItems = consList
             )
           )
         }
@@ -221,7 +239,8 @@ object SyncPayloadParser {
           followUpDueDate = o.optString("followUpDueDate"),
           nextVaccineSchedule = o.optString("nextVaccineSchedule"),
           patientInstructions = o.optString("patientInstructions"),
-          timestamp = o.optString("timestamp")
+          timestamp = o.optString("timestamp"),
+          updatedAt = o.optLong("updatedAt", 0L)
         )
       )
     }
@@ -282,7 +301,8 @@ object SyncPayloadParser {
           doctorFeeDiscount = o.optDouble("doctorFeeDiscount", 0.0),
           pharmacyDiscount = o.optDouble("pharmacyDiscount", 0.0),
           procedureDiscount = o.optDouble("procedureDiscount", 0.0),
-          discountPercent = o.optDouble("discountPercent", 0.0)
+          discountPercent = o.optDouble("discountPercent", 0.0),
+          updatedAt = o.optLong("updatedAt", 0L)
         )
       )
     }

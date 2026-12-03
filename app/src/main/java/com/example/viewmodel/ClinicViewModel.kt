@@ -1834,7 +1834,8 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     doctorDegreeOverride: String = "",
     doctorSamaOverride: String = "",
     treatmentOrders: List<TreatmentCard> = emptyList(),
-    hasExplicitTreatmentOrders: Boolean = false
+    hasExplicitTreatmentOrders: Boolean = false,
+    hasExplicitConsultationLists: Boolean = false
   ) {
     val existing = draftConsultations.value[patientId]
     val patient = _patients.value.find { it.id == patientId }
@@ -1844,23 +1845,23 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     val finalDoctor = if (doctorNameOverride.isNotBlank()) doctorNameOverride else (existing?.doctorName ?: (_currentUser.value?.fullName ?: clinicSettings.value.doctorName))
     val finalDegree = if (doctorDegreeOverride.isNotBlank()) doctorDegreeOverride else (existing?.doctorDegree ?: clinicSettings.value.doctorDegree)
     val finalSama = if (doctorSamaOverride.isNotBlank()) doctorSamaOverride else (existing?.doctorSama ?: clinicSettings.value.doctorSama)
-    val finalSubj = if (subjective.isNotBlank()) subjective else (existing?.subjective ?: "")
-    val finalObj = if (objective.isNotBlank()) objective else (existing?.objective ?: "")
-    val finalAssess = if (assessment.isNotBlank()) assessment else (existing?.assessment ?: "")
-    val finalPlan = if (plan.isNotBlank()) plan else (existing?.plan ?: "")
-    val finalDiag = if (diagnosisList.isNotEmpty()) diagnosisList else (existing?.diagnosisList ?: emptyList())
-    val finalRx = if (prescriptions.isNotEmpty()) prescriptions else (existing?.prescriptions ?: emptyList())
-    val finalProc = if (selectedProcedures.isNotEmpty()) selectedProcedures else (existing?.selectedProcedures ?: emptyList())
-    val finalInv = if (suggestedInvestigations.isNotEmpty()) suggestedInvestigations else (existing?.suggestedInvestigations ?: emptyList())
-    val finalPages = if (drawingPages.isNotEmpty()) drawingPages else (existing?.drawingPages ?: emptyList())
-    val finalNotes = if (canvasNotes.isNotBlank()) canvasNotes else (existing?.canvasNotes ?: "")
-    val finalAppt = if (followUpAppointment.isNotBlank()) followUpAppointment else (existing?.followUpAppointment ?: "")
+    val finalSubj = if (hasExplicitConsultationLists || subjective.isNotBlank()) subjective else (existing?.subjective ?: "")
+    val finalObj = if (hasExplicitConsultationLists || objective.isNotBlank()) objective else (existing?.objective ?: "")
+    val finalAssess = if (hasExplicitConsultationLists || assessment.isNotBlank()) assessment else (existing?.assessment ?: "")
+    val finalPlan = if (hasExplicitConsultationLists || plan.isNotBlank()) plan else (existing?.plan ?: "")
+    val finalDiag = if (hasExplicitConsultationLists || diagnosisList.isNotEmpty()) diagnosisList else (existing?.diagnosisList ?: emptyList())
+    val finalRx = if (hasExplicitConsultationLists || prescriptions.isNotEmpty()) prescriptions else (existing?.prescriptions ?: emptyList())
+    val finalProc = if (hasExplicitConsultationLists || selectedProcedures.isNotEmpty()) selectedProcedures else (existing?.selectedProcedures ?: emptyList())
+    val finalInv = if (hasExplicitConsultationLists || suggestedInvestigations.isNotEmpty()) suggestedInvestigations else (existing?.suggestedInvestigations ?: emptyList())
+    val finalPages = if (hasExplicitConsultationLists || drawingPages.isNotEmpty()) drawingPages else (existing?.drawingPages ?: emptyList())
+    val finalNotes = if (hasExplicitConsultationLists || canvasNotes.isNotBlank()) canvasNotes else (existing?.canvasNotes ?: "")
+    val finalAppt = if (hasExplicitConsultationLists || followUpAppointment.isNotBlank()) followUpAppointment else (existing?.followUpAppointment ?: "")
     val finalDue = followUpDueDate ?: existing?.followUpDueDate
     val finalVacc = if (nextVaccineSchedule.isNotBlank()) nextVaccineSchedule else (existing?.nextVaccineSchedule ?: "")
-    val finalInstr = if (patientInstructions.isNotBlank()) patientInstructions else (existing?.patientInstructions ?: "")
-    val finalLeave = medicalLeave ?: existing?.medicalLeave
-    val finalRef = referralRecord ?: existing?.referralRecord
-    val finalAtt = if (attachments.isNotEmpty()) attachments else (existing?.attachments ?: emptyList())
+    val finalInstr = if (hasExplicitConsultationLists || patientInstructions.isNotBlank()) patientInstructions else (existing?.patientInstructions ?: "")
+    val finalLeave = if (hasExplicitConsultationLists) medicalLeave else (medicalLeave ?: existing?.medicalLeave)
+    val finalRef = if (hasExplicitConsultationLists) referralRecord else (referralRecord ?: existing?.referralRecord)
+    val finalAtt = if (hasExplicitConsultationLists || attachments.isNotEmpty()) attachments else (existing?.attachments ?: emptyList())
     val finalVitals = if (vitals != VitalSigns()) vitals else (existing?.vitals ?: VitalSigns())
     val finalCards = if (hasExplicitTreatmentOrders) {
       treatmentOrders
@@ -1960,6 +1961,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       _consultations.value.find { it.patientId == patientId && it.timestamp.take(10) == todayKey }
     }
 
+    val nowEpochMs = System.currentTimeMillis()
     val consultation = if (existingConsultation != null) {
       existingConsultation.copy(
         patientHn = patient.hn,
@@ -1987,7 +1989,8 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         medicalLeave = medicalLeave,
         referralRecord = referralRecord,
         attachments = attachments,
-        vitals = vitals
+        vitals = vitals,
+        updatedAt = nowEpochMs
       )
     } else {
       ConsultationRecord(
@@ -2020,7 +2023,8 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         referralRecord = referralRecord,
         attachments = attachments,
         vitals = vitals,
-        timestamp = BurmeseDateUtils.getNowFormatted()
+        timestamp = BurmeseDateUtils.getNowFormatted(),
+        updatedAt = nowEpochMs
       )
     }
 
@@ -2199,11 +2203,18 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
 
     val existingInvoice = _invoices.value.find { it.consultationId == consultation.id }
     val invoice = if (existingInvoice != null) {
+      val updatedPaymentStatus = when {
+        existingInvoice.paidAmount > 0.0 && calculatedTotal > (existingInvoice.paidAmount + existingInvoice.discountAmount + 1.0) -> "Partial"
+        else -> existingInvoice.paymentStatus
+      }
       existingInvoice.copy(
         items = invoiceItems,
         consultationFee = consultationFee,
         serviceFee = serviceFee,
-        totalAmount = calculatedTotal
+        totalAmount = calculatedTotal,
+        paymentStatus = updatedPaymentStatus,
+        isPaid = updatedPaymentStatus.equals("Paid", ignoreCase = true),
+        updatedAt = nowEpochMs
       )
     } else {
       Invoice(
@@ -2219,7 +2230,8 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         paidAmount = 0.0,
         paymentStatus = "Unpaid",
         cashierName = _currentUser.value?.fullName ?: "Counter Cashier",
-        timestamp = BurmeseDateUtils.getNowFormatted()
+        timestamp = BurmeseDateUtils.getNowFormatted(),
+        updatedAt = nowEpochMs
       )
     }
 
@@ -2310,6 +2322,8 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun recallPatientToConsultation(patientId: String) {
+    // Discard any stale draft so recalled consultation fields load cleanly without shadowing
+    discardCurrentConsultation(patientId)
     val pat = _patients.value.find { it.id == patientId }
     if (pat != null && pat.status != QueueStatus.IN_CONSULTATION) {
       _recallPreviousStatus[patientId] = pat.status

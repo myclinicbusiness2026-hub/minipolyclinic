@@ -1616,6 +1616,9 @@ fun CreateTreatmentCardModal(
   var storeSearchQuery by remember { mutableStateOf("") }
   var splitVialMode by remember { mutableStateOf(false) }
   var isPayPerVisit by remember { mutableStateOf(true) }
+  val isAfternoonStartCreate = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 12 }
+  var skipPassedTodayCreate by remember { mutableStateOf(isAfternoonStartCreate) }
+  var preserveFullCourseCreate by remember { mutableStateOf(true) }
 
   val consumablesList = remember { mutableStateListOf<TreatmentConsumable>() }
   var consumableSearchQuery by remember { mutableStateOf("") }
@@ -2738,6 +2741,40 @@ fun CreateTreatmentCardModal(
             }
           }
 
+          if (!frequency.contains("Stat", true) && (frequency.contains("12", true) || frequency.contains("BD", true) || frequency.contains("8", true) || frequency.contains("TDS", true) || isAfternoonStartCreate)) {
+            val todayPrev = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+            val previewDays = totalDaysText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+            val previewSess = remember(frequency, previewDays, skipPassedTodayCreate, preserveFullCourseCreate, todayPrev) {
+              TreatmentCardFactory.generateSessions(
+                startDateStr = todayPrev,
+                frequency = frequency.ifBlank { "Stat" },
+                days = previewDays,
+                skipPassedSlotsToday = skipPassedTodayCreate,
+                preserveTotalDoses = preserveFullCourseCreate
+              )
+            }
+            Row(
+              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+              FilterChip(
+                selected = skipPassedTodayCreate && preserveFullCourseCreate,
+                onClick = { skipPassedTodayCreate = true; preserveFullCourseCreate = true },
+                label = { Text("ယခုအချိန်မှစ • Dose ပြည့် (${previewSess.size})", fontSize = 9.5.sp) }
+              )
+              FilterChip(
+                selected = skipPassedTodayCreate && !preserveFullCourseCreate,
+                onClick = { skipPassedTodayCreate = true; preserveFullCourseCreate = false },
+                label = { Text("ယခုအချိန်မှစ • ရက်သတ်မှတ်", fontSize = 9.5.sp) }
+              )
+              FilterChip(
+                selected = !skipPassedTodayCreate,
+                onClick = { skipPassedTodayCreate = false; preserveFullCourseCreate = true },
+                label = { Text("မနက်မှစ (အကြိမ်စုံ)", fontSize = 9.5.sp) }
+              )
+            }
+          }
+
           // 5. Billing Calculation Mode
           Text("ဆေးပုလင်း တွက်ချက်မှုပုံစံ (Billing Calculation):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateDark)
           Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
@@ -2989,7 +3026,9 @@ fun CreateTreatmentCardModal(
               medicationFee = medFee,
               sessionFee = effectiveSessionFee,
               splitVialMode = splitVialMode,
-              consumables = consumablesList.toList()
+              consumables = consumablesList.toList(),
+              skipPassedSlotsToday = skipPassedTodayCreate,
+              preserveTotalDoses = preserveFullCourseCreate
             )
             val newCard = TreatmentCard(
               patientId = selectedPatient?.id ?: "",

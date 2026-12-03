@@ -214,7 +214,10 @@ object TreatmentCardFactory {
     medicationFee: Double = 0.0,
     sessionFee: Double = 3000.0,
     splitVialMode: Boolean = false,
-    consumables: List<TreatmentConsumable> = emptyList()
+    consumables: List<TreatmentConsumable> = emptyList(),
+    skipPassedSlotsToday: Boolean = false,
+    preserveTotalDoses: Boolean = true,
+    currentHour24: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
   ): List<TreatmentSession> {
     val list = mutableListOf<TreatmentSession>()
     val cal = Calendar.getInstance()
@@ -225,25 +228,55 @@ object TreatmentCardFactory {
 
     val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
-    when {
-      frequency.contains("12", ignoreCase = true) -> {
-        var count = 1
-        for (d in 0 until days) {
-          val dateStr = dateFormat.format(cal.time)
-          list.add(TreatmentSession(sessionNumber = count++, scheduledDate = dateStr, scheduledTime = "08:00 AM", medicationFee = medicationFee, sessionFee = sessionFee, consumables = consumables))
-          list.add(TreatmentSession(sessionNumber = count++, scheduledDate = dateStr, scheduledTime = "08:00 PM", medicationFee = if (splitVialMode) 0.0 else medicationFee, isClinicMed = !splitVialMode, sessionFee = sessionFee, consumables = consumables))
-          cal.add(Calendar.DAY_OF_YEAR, 1)
+    fun generateMultiDailySlots(slotsWithCutoffHour: List<Pair<String, Int>>) {
+      val slotsPerDay = slotsWithCutoffHour.size
+      val targetTotalDoses = (days.coerceAtLeast(1)) * slotsPerDay
+      var count = 1
+      var dayIdx = 0
+      val maxDayIterations = if (preserveTotalDoses) days + 2 else days
+      while (dayIdx < maxDayIterations && (!preserveTotalDoses || list.size < targetTotalDoses)) {
+        if (!preserveTotalDoses && dayIdx >= days) break
+        val dateStr = dateFormat.format(cal.time)
+        var addedOnDay = 0
+        for ((slotIdx, pair) in slotsWithCutoffHour.withIndex()) {
+          val (slotTime, cutoffHour) = pair
+          val isPassedOnToday = skipPassedSlotsToday && dayIdx == 0 && currentHour24 >= cutoffHour
+          // Always keep at least the final slot of today unless it's past 23:00
+          val keepLastSlotFallback = slotIdx == slotsPerDay - 1 && addedOnDay == 0 && currentHour24 < 23
+          if (isPassedOnToday && !keepLastSlotFallback) continue
+          if (preserveTotalDoses && list.size >= targetTotalDoses) break
+
+          val isFirstSlotOnCard = list.isEmpty()
+          val doseMedFee = if (splitVialMode && !isFirstSlotOnCard && addedOnDay > 0) 0.0 else medicationFee
+          val doseIsClinicMed = !(splitVialMode && !isFirstSlotOnCard && addedOnDay > 0)
+          list.add(
+            TreatmentSession(
+              sessionNumber = count++,
+              scheduledDate = dateStr,
+              scheduledTime = slotTime,
+              medicationFee = doseMedFee,
+              isClinicMed = doseIsClinicMed,
+              sessionFee = sessionFee,
+              consumables = consumables
+            )
+          )
+          addedOnDay++
         }
+        cal.add(Calendar.DAY_OF_YEAR, 1)
+        dayIdx++
       }
-      frequency.contains("8", ignoreCase = true) -> {
-        var count = 1
-        for (d in 0 until days) {
-          val dateStr = dateFormat.format(cal.time)
-          list.add(TreatmentSession(sessionNumber = count++, scheduledDate = dateStr, scheduledTime = "06:00 AM", medicationFee = medicationFee, sessionFee = sessionFee, consumables = consumables))
-          list.add(TreatmentSession(sessionNumber = count++, scheduledDate = dateStr, scheduledTime = "02:00 PM", medicationFee = if (splitVialMode) 0.0 else medicationFee, isClinicMed = !splitVialMode, sessionFee = sessionFee, consumables = consumables))
-          list.add(TreatmentSession(sessionNumber = count++, scheduledDate = dateStr, scheduledTime = "10:00 PM", medicationFee = if (splitVialMode) 0.0 else medicationFee, isClinicMed = !splitVialMode, sessionFee = sessionFee, consumables = consumables))
-          cal.add(Calendar.DAY_OF_YEAR, 1)
-        }
+    }
+
+    when {
+      frequency.contains("12", ignoreCase = true) ||
+        frequency.contains("BD", ignoreCase = true) ||
+        frequency.contains("2 times", ignoreCase = true) -> {
+        generateMultiDailySlots(listOf("08:00 AM" to 12, "08:00 PM" to 22))
+      }
+      frequency.contains("8", ignoreCase = true) ||
+        frequency.contains("TDS", ignoreCase = true) ||
+        frequency.contains("3 times", ignoreCase = true) -> {
+        generateMultiDailySlots(listOf("06:00 AM" to 10, "02:00 PM" to 16, "10:00 PM" to 23))
       }
       frequency.contains("Stat", ignoreCase = true) -> {
         val dateStr = dateFormat.format(cal.time)
@@ -253,7 +286,8 @@ object TreatmentCardFactory {
         // Alternate Day (every 2 days)
         for (d in 1..days) {
           val dateStr = dateFormat.format(cal.time)
-          list.add(TreatmentSession(sessionNumber = d, scheduledDate = dateStr, scheduledTime = "09:00 AM", medicationFee = medicationFee, sessionFee = sessionFee, consumables = consumables))
+          val timeLabel = if (d == 1 && skipPassedSlotsToday && currentHour24 >= 15) "06:00 PM" else "09:00 AM"
+          list.add(TreatmentSession(sessionNumber = d, scheduledDate = dateStr, scheduledTime = timeLabel, medicationFee = medicationFee, sessionFee = sessionFee, consumables = consumables))
           cal.add(Calendar.DAY_OF_YEAR, 2)
         }
       }
@@ -261,7 +295,8 @@ object TreatmentCardFactory {
         // Daily
         for (d in 1..days) {
           val dateStr = dateFormat.format(cal.time)
-          list.add(TreatmentSession(sessionNumber = d, scheduledDate = dateStr, scheduledTime = "09:00 AM", medicationFee = medicationFee, sessionFee = sessionFee, consumables = consumables))
+          val timeLabel = if (d == 1 && skipPassedSlotsToday && currentHour24 >= 15) "06:00 PM" else "09:00 AM"
+          list.add(TreatmentSession(sessionNumber = d, scheduledDate = dateStr, scheduledTime = timeLabel, medicationFee = medicationFee, sessionFee = sessionFee, consumables = consumables))
           cal.add(Calendar.DAY_OF_YEAR, 1)
         }
       }

@@ -89,17 +89,24 @@ fun ClinicalHistorySection(
 
   var saveFeedbackMessage by remember { mutableStateOf<String?>(null) }
   var initializedFromExisting by remember(patientId) { mutableStateOf(false) }
+  var lastHydratedSubjective by remember(patientId) { mutableStateOf("") }
+  var lastEmittedCompiled by remember(patientId) { mutableStateOf("") }
+  var hasLocalEdits by remember(patientId) { mutableStateOf(false) }
 
   // Notify parent of count
   LaunchedEffect(activeComplaints.size) {
     onActiveComplaintsCountChange(activeComplaints.size)
   }
 
-  // Auto-init and re-hydrate full clinical history from existing subjective notes or reception chief complaint
+  // Auto-init and re-hydrate full clinical history from existing subjective notes (handles late Frame 2 recall/draft hydration)
   LaunchedEffect(patientId, subjectiveNotes) {
-    if (initializedFromExisting) return@LaunchedEffect
-    if (subjectiveNotes.isNotBlank()) {
-      try {
+    if (subjectiveNotes.isBlank()) return@LaunchedEffect
+    if (subjectiveNotes == lastEmittedCompiled || subjectiveNotes == lastHydratedSubjective || hasLocalEdits) {
+      initializedFromExisting = true
+      return@LaunchedEffect
+    }
+    try {
+        activeComplaints.clear()
         val lines = subjectiveNotes.lines()
         var currentSection = ""
         var currentComplaint: ComplaintItem? = null
@@ -251,7 +258,7 @@ fun ClinicalHistorySection(
           historyRemarks = trimmed
         }
       }
-    }
+    lastHydratedSubjective = subjectiveNotes
     initializedFromExisting = true
   }
 
@@ -336,8 +343,11 @@ fun ClinicalHistorySection(
 
     val compiled = sections.joinToString("\n\n")
     if (compiled.isNotBlank()) {
+      lastEmittedCompiled = compiled
+      hasLocalEdits = true
       onSubjectiveNotesChange(compiled)
-    } else if (subjectiveNotes.isBlank()) {
+    } else if (subjectiveNotes.isBlank() || hasLocalEdits) {
+      lastEmittedCompiled = compiled
       onSubjectiveNotesChange(compiled)
     }
 
@@ -349,15 +359,41 @@ fun ClinicalHistorySection(
 
   // Debounced background sync (avoids recomposing the entire Consultation screen on every keystroke)
   var typingSyncNonce by remember(patientId) { mutableIntStateOf(0) }
+  val hasAnyLocalHistoryContent = typingSyncNonce > 0 ||
+    hasLocalEdits ||
+    activeComplaints.isNotEmpty() ||
+    pastMedicalHistory.isNotEmpty() ||
+    pastSurgicalHistory.isNotEmpty() ||
+    drugAllergies.isNotEmpty() ||
+    regularMedicationsList.isNotEmpty() ||
+    socialHabits.isNotEmpty() ||
+    traumaHistory.isNotEmpty() ||
+    customPmhx.isNotBlank() ||
+    customPshx.isNotBlank() ||
+    customDrugAllergy.isNotBlank() ||
+    customRegularMedInput.isNotBlank() ||
+    menstrualHistory.isNotBlank() ||
+    customSocial.isNotBlank() ||
+    customTrauma.isNotBlank() ||
+    historyRemarks.isNotBlank()
+  val latestHasAnyLocalHistory by rememberUpdatedState(hasAnyLocalHistoryContent)
+
   DisposableEffect(patientId) {
     onDispose {
-      if (typingSyncNonce > 0) {
+      if (latestHasAnyLocalHistory) {
         syncHistory(showSavedBadge = false)
       }
     }
   }
   LaunchedEffect(
     typingSyncNonce,
+    activeComplaints.toList(),
+    pastMedicalHistory.toList(),
+    pastSurgicalHistory.toList(),
+    drugAllergies.toList(),
+    regularMedicationsList.toList(),
+    socialHabits.toList(),
+    traumaHistory.toList(),
     historyRemarks,
     customPmhx,
     customPshx,
@@ -367,28 +403,9 @@ fun ClinicalHistorySection(
     customSocial,
     customTrauma
   ) {
-    if (initializedFromExisting) {
-      val hasDataToSync = typingSyncNonce > 0 ||
-          activeComplaints.isNotEmpty() ||
-          pastMedicalHistory.isNotEmpty() ||
-          pastSurgicalHistory.isNotEmpty() ||
-          drugAllergies.isNotEmpty() ||
-          regularMedicationsList.isNotEmpty() ||
-          socialHabits.isNotEmpty() ||
-          traumaHistory.isNotEmpty() ||
-          customPmhx.isNotBlank() ||
-          customPshx.isNotBlank() ||
-          customDrugAllergy.isNotBlank() ||
-          customRegularMedInput.isNotBlank() ||
-          menstrualHistory.isNotBlank() ||
-          customSocial.isNotBlank() ||
-          customTrauma.isNotBlank() ||
-          (historyRemarks.isNotBlank() && historyRemarks != patientChiefComplaint)
-
-      if (hasDataToSync) {
-        kotlinx.coroutines.delay(350)
-        syncHistory(showSavedBadge = false)
-      }
+    if (hasAnyLocalHistoryContent) {
+      kotlinx.coroutines.delay(150)
+      syncHistory(showSavedBadge = false)
     }
   }
 
