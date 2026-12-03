@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.model.*
 import com.example.ui.screens.treatment.TreatmentCard
+import com.example.ui.screens.treatment.TreatmentRoute
 import com.example.ui.screens.treatment.TreatmentStatus
 import com.example.util.LabPrintHelper
 import com.example.ui.components.ChronicDiseaseTrendsDialog
@@ -1468,10 +1469,13 @@ private fun PatientMedConsumableUsageCard(
     // 3. Treatment Cards -> Administered Medications, Cocktails & Consumables (supports 0.5 Amp)
     treatmentCards.forEach { tc ->
       val completedSessions = tc.sessions.filter { it.status == TreatmentStatus.COMPLETED }
+      val seenHalfDates = mutableSetOf<String>()
       if (completedSessions.isNotEmpty()) {
         completedSessions.forEach { sess ->
           val sessDate = (sess.administeredAt?.take(10) ?: sess.scheduledDate).ifBlank { tc.prescribedDate }
+          val isSessPrepaid = sess.isPrepaid || tc.isPrepaidFullCourse
           if (tc.isCocktail && tc.cocktailItems.isNotEmpty()) {
+            val isTrulyExternal = tc.isPatientSupplied || (!sess.isClinicMed && !isSessPrepaid)
             tc.cocktailItems.forEach { cItem ->
               val isHalf = cItem.dosage.contains("0.5") || cItem.dosage.contains("½") || cItem.dosage.contains("1/2")
               val qtyStr = if (isHalf) "0.5" else cItem.quantity.toString()
@@ -1481,16 +1485,27 @@ private fun PatientMedConsumableUsageCard(
                   name = cItem.name,
                   categoryLabel = "${tc.routeDisplay} #${sess.sessionNumber}",
                   isConsumable = false,
-                  detailText = listOfNotNull(cItem.dosage.takeIf { it.isNotBlank() }, "Cocktail").joinToString(" • "),
+                  detailText = listOfNotNull(
+                    cItem.dosage.takeIf { it.isNotBlank() },
+                    "Cocktail",
+                    if (!isTrulyExternal && isSessPrepaid) "Prepaid in Inv" else null
+                  ).joinToString(" • "),
                   qtyDisplay = qtyStr,
-                  unitPrice = if (tc.isPatientSupplied || !sess.isClinicMed || sess.isPrepaid) 0.0 else cItem.unitPrice,
-                  totalCost = if (tc.isPatientSupplied || !sess.isClinicMed || sess.isPrepaid) 0.0 else cItem.totalPrice,
-                  isExternal = tc.isPatientSupplied || !sess.isClinicMed
+                  unitPrice = if (isTrulyExternal) 0.0 else cItem.unitPrice,
+                  totalCost = if (isTrulyExternal) 0.0 else cItem.totalPrice,
+                  isExternal = isTrulyExternal
                 )
               )
             }
-          } else {
+          } else if (tc.medicationName.isNotBlank() && tc.route != TreatmentRoute.DRESSING) {
             val isHalf = tc.dosage.contains("0.5") || tc.dosage.contains("½") || tc.dosage.contains("1/2")
+            val isSameDaySplitSecond = isHalf && !seenHalfDates.add(sessDate) && sess.medicationFee <= 0.0
+            val isTrulyExternal = tc.isPatientSupplied || (!sess.isClinicMed && !isSessPrepaid && !isSameDaySplitSecond)
+            val resolvedMedFee = when {
+              isTrulyExternal || isSameDaySplitSecond -> 0.0
+              sess.medicationFee > 0.0 -> sess.medicationFee
+              else -> tc.medicationFee
+            }
             val qtyStr = if (isHalf) "0.5" else "1"
             list.add(
               PatientUsageEntry(
@@ -1498,11 +1513,19 @@ private fun PatientMedConsumableUsageCard(
                 name = tc.medicationName,
                 categoryLabel = "${tc.routeDisplay} #${sess.sessionNumber}",
                 isConsumable = false,
-                detailText = listOfNotNull(tc.dosage.takeIf { it.isNotBlank() }, sess.administeredBy.takeIf { it.isNotBlank() }?.let { "By $it" }).joinToString(" • "),
+                detailText = listOfNotNull(
+                  tc.dosage.takeIf { it.isNotBlank() },
+                  sess.administeredBy.takeIf { it.isNotBlank() }?.let { "By $it" },
+                  when {
+                    !isTrulyExternal && isSameDaySplitSecond -> "Shared Vial"
+                    !isTrulyExternal && isSessPrepaid -> "Prepaid in Inv"
+                    else -> null
+                  }
+                ).joinToString(" • "),
                 qtyDisplay = qtyStr,
-                unitPrice = if (tc.isPatientSupplied || !sess.isClinicMed || sess.isPrepaid) 0.0 else sess.medicationFee,
-                totalCost = if (tc.isPatientSupplied || !sess.isClinicMed || sess.isPrepaid) 0.0 else sess.medicationFee,
-                isExternal = tc.isPatientSupplied || !sess.isClinicMed
+                unitPrice = resolvedMedFee,
+                totalCost = resolvedMedFee,
+                isExternal = isTrulyExternal
               )
             )
           }
@@ -1521,7 +1544,40 @@ private fun PatientMedConsumableUsageCard(
             )
           }
         }
-      } else {
+      } else if (!tc.isDiscontinued) {
+        if (tc.isCocktail && tc.cocktailItems.isNotEmpty()) {
+          tc.cocktailItems.forEach { cItem ->
+            val isHalf = cItem.dosage.contains("0.5") || cItem.dosage.contains("½") || cItem.dosage.contains("1/2")
+            list.add(
+              PatientUsageEntry(
+                date = tc.prescribedDate,
+                name = cItem.name,
+                categoryLabel = "${tc.routeDisplay} (Ordered)",
+                isConsumable = false,
+                detailText = listOfNotNull(cItem.dosage.takeIf { it.isNotBlank() }, "Cocktail").joinToString(" • "),
+                qtyDisplay = if (isHalf) "0.5" else cItem.quantity.toString(),
+                unitPrice = if (tc.isPatientSupplied) 0.0 else cItem.unitPrice,
+                totalCost = if (tc.isPatientSupplied) 0.0 else cItem.totalPrice,
+                isExternal = tc.isPatientSupplied
+              )
+            )
+          }
+        } else if (tc.medicationName.isNotBlank() && tc.route != TreatmentRoute.DRESSING) {
+          val isHalf = tc.dosage.contains("0.5") || tc.dosage.contains("½") || tc.dosage.contains("1/2")
+          list.add(
+            PatientUsageEntry(
+              date = tc.prescribedDate,
+              name = tc.medicationName,
+              categoryLabel = "${tc.routeDisplay} (Ordered)",
+              isConsumable = false,
+              detailText = tc.dosage,
+              qtyDisplay = if (isHalf) "0.5" else "1",
+              unitPrice = if (tc.isPatientSupplied) 0.0 else tc.medicationFee,
+              totalCost = if (tc.isPatientSupplied) 0.0 else tc.medicationFee,
+              isExternal = tc.isPatientSupplied
+            )
+          )
+        }
         tc.consumables.forEach { cons ->
           list.add(
             PatientUsageEntry(
@@ -1831,7 +1887,11 @@ private fun PatientMedConsumableUsageCard(
                       color = SlateDark
                     )
                     Text(
-                      if (entry.isExternal) "External / FOC" else "${currencyFmt.format(entry.totalCost.toInt())} Ks",
+                      when {
+                        entry.isExternal -> "External / FOC"
+                        entry.totalCost <= 0.0 && entry.detailText.contains("Shared Vial") -> "Shared Vial (0 Ks)"
+                        else -> "${currencyFmt.format(entry.totalCost.toInt())} Ks"
+                      },
                       fontSize = 10.sp,
                       fontWeight = FontWeight.Bold,
                       color = if (entry.isExternal) SlateMuted else MedicalGreenDark

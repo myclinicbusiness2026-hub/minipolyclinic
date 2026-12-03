@@ -77,13 +77,7 @@ data class SyncDataPayload(
   val deletedLabInvoiceIds: List<String> = emptyList(),
   val deletedLabTemplateIds: List<String> = emptyList()
 ) {
-  fun toJsonString(context: Context? = null): String {
-    val root = JSONObject()
-    root.put("deviceId", deviceId)
-    root.put("deviceName", deviceName)
-    root.put("timestamp", timestamp)
-
-    // Patients
+  private fun buildPatientsJsonArray(): JSONArray {
     val patArr = JSONArray()
     patients.forEach { p ->
       val po = JSONObject()
@@ -119,7 +113,31 @@ data class SyncDataPayload(
       po.put("vitals", v)
       patArr.put(po)
     }
-    root.put("patients", patArr)
+    return patArr
+  }
+
+  /** Lightweight queue-only payload (<10 KB) so patient intake syncs immediately without waiting for heavy Base64 attachments. */
+  fun toPatientsQueueJsonString(): String {
+    val root = JSONObject()
+    root.put("deviceId", deviceId)
+    root.put("deviceName", deviceName)
+    root.put("timestamp", timestamp)
+    root.put("isFastQueueSync", true)
+    root.put("patients", buildPatientsJsonArray())
+    val delPatArr = JSONArray()
+    deletedPatientIds.forEach { delPatArr.put(it) }
+    root.put("deletedPatientIds", delPatArr)
+    return root.toString()
+  }
+
+  fun toJsonString(context: Context? = null): String {
+    val root = JSONObject()
+    root.put("deviceId", deviceId)
+    root.put("deviceName", deviceName)
+    root.put("timestamp", timestamp)
+
+    // Patients
+    root.put("patients", buildPatientsJsonArray())
 
     // Consultations
     val consArr = JSONArray()
@@ -323,6 +341,9 @@ data class SyncDataPayload(
         bo.put("costPricePerUnit", b.costPricePerUnit)
         bo.put("supplierName", b.supplierName ?: "")
         bo.put("lastUpdated", b.lastUpdated)
+        if (b.sellingPricePerUnit != null && b.sellingPricePerUnit > 0.0) {
+          bo.put("sellingPricePerUnit", b.sellingPricePerUnit)
+        }
         bArr.put(bo)
       }
       mo.put("batches", bArr)

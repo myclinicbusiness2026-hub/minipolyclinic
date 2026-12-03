@@ -329,6 +329,7 @@ object SyncPayloadParser {
       if (batchArr != null) {
         for (j in 0 until batchArr.length()) {
           val bo = batchArr.getJSONObject(j)
+          val bSell = if (bo.has("sellingPricePerUnit") && !bo.isNull("sellingPricePerUnit")) bo.optDouble("sellingPricePerUnit", 0.0).takeIf { it > 0.0 } else null
           batches.add(
             StockBatch(
               batchNumber = bo.optString("batchNumber", "B1"),
@@ -336,7 +337,8 @@ object SyncPayloadParser {
               quantity = bo.optDouble("quantity", 0.0),
               costPricePerUnit = bo.optDouble("costPricePerUnit", 0.0),
               supplierName = if (bo.has("supplierName") && !bo.isNull("supplierName")) bo.optString("supplierName") else null,
-              lastUpdated = bo.optLong("lastUpdated", 0L)
+              lastUpdated = bo.optLong("lastUpdated", 0L),
+              sellingPricePerUnit = bSell
             )
           )
         }

@@ -39,6 +39,10 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
   val syncManager: LocalWifiSyncManager by lazy {
     LocalWifiSyncManager(application) {
       reloadDataFromStorage()
+    }.also { mgr ->
+      mgr.onPatientsOnlyUpdated = {
+        reloadPatientsFromStorageFast()
+      }
     }
   }
 
@@ -858,6 +862,10 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     _patients.value = updated
     _selectedPatientId.value = newPatient.id
     ClinicDataPersistence.savePatients(getApplication(), updated)
+    syncManager.syncQueueFastNow()
+    viewModelScope.launch(Dispatchers.IO) {
+      syncManager.syncWithAllPeers()
+    }
   }
 
   fun addPatient(patient: Patient) {
@@ -881,6 +889,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         updated.count { it.status == QueueStatus.WAITING }
       )
     }
+    syncManager.syncQueueFastNow()
     viewModelScope.launch(Dispatchers.IO) {
       syncManager.syncWithAllPeers()
     }
@@ -1287,6 +1296,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     }
     _patients.value = updated
     ClinicDataPersistence.savePatients(getApplication(), updated)
+    syncManager.syncQueueFastNow()
     viewModelScope.launch(Dispatchers.IO) {
       syncManager.syncWithAllPeers()
     }
@@ -3693,7 +3703,14 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       }
     }
 
-    // 3. Mark session COMPLETED
+    // 3. Mark session COMPLETED (preserve recorded clinic medicationFee when prepaid so Audit & Medical Records do not show External/FOC)
+    val recordedClinicMedFee = if (isClinicMed) {
+      when {
+        medPrice > 0.0 -> medPrice
+        session.medicationFee > 0.0 -> session.medicationFee
+        else -> card.medicationFee
+      }
+    } else 0.0
     val updatedSessions = card.sessions.map { s ->
       if (s.id == sessionId) {
         s.copy(
@@ -3701,7 +3718,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
           administeredAt = BurmeseDateUtils.getNowFormatted(),
           administeredBy = nurseName,
           isClinicMed = isClinicMed,
-          medicationFee = if (isClinicMed) medPrice else 0.0,
+          medicationFee = recordedClinicMedFee,
           sessionFee = sessionFee,
           consumables = consumables,
           invoiceId = if (isAlreadyBilled) (card.consultationInvoiceId ?: session.invoiceId) else invoice?.id,
@@ -3933,43 +3950,70 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     sellingPrice: Double? = null
   ) {
     val existing = _medicines.value.find { it.name.equals(tradeName, ignoreCase = true) }
-    val newBatch = StockBatch(
-      batchNumber = batchNumber,
-      expiryDate = expiryDate,
-      quantity = quantity,
-      costPricePerUnit = costPrice
-    )
+    val cleanSupplier = supplierName.trim().ifBlank { null }
+    val cleanBatchSell = sellingPrice?.takeIf { it > 0.0 }?.let { kotlin.math.round(it) }
+    val now = System.currentTimeMillis()
     if (existing != null) {
-      val now = System.currentTimeMillis()
-      val sameBatch = existing.batches.find { it.batchNumber.equals(batchNumber, ignoreCase = true) }
-      val updatedBatches = if (sameBatch != null) {
+      val exactSameBatch = existing.batches.find { b ->
+        b.batchNumber.equals(batchNumber, ignoreCase = true) &&
+          (cleanSupplier == null || b.supplierName.isNullOrBlank() || b.supplierName.equals(cleanSupplier, ignoreCase = true)) &&
+          kotlin.math.abs(b.costPricePerUnit - costPrice) < 0.01
+      }
+      val distinctBatchNum = if (exactSameBatch == null && existing.batches.any { it.batchNumber.equals(batchNumber, ignoreCase = true) }) {
+        "${batchNumber}-${existing.batches.size + 1}"
+      } else {
+        batchNumber
+      }
+      val updatedBatches = if (exactSameBatch != null) {
         existing.batches.map { b ->
-          if (b.batchNumber.equals(batchNumber, ignoreCase = true)) {
+          if (b === exactSameBatch || (b.batchNumber.equals(batchNumber, ignoreCase = true) && (cleanSupplier == null || b.supplierName.isNullOrBlank() || b.supplierName.equals(cleanSupplier, ignoreCase = true)) && kotlin.math.abs(b.costPricePerUnit - costPrice) < 0.01)) {
             b.copy(
               quantity = b.quantity + quantity,
               costPricePerUnit = costPrice,
               expiryDate = expiryDate,
+              supplierName = cleanSupplier ?: b.supplierName,
+              sellingPricePerUnit = cleanBatchSell ?: b.sellingPricePerUnit,
               lastUpdated = now
             )
           } else b
         }
       } else {
-        existing.batches + newBatch
+        existing.batches + StockBatch(
+          batchNumber = distinctBatchNum,
+          expiryDate = expiryDate,
+          quantity = quantity,
+          costPricePerUnit = costPrice,
+          supplierName = cleanSupplier,
+          lastUpdated = now,
+          sellingPricePerUnit = cleanBatchSell
+        )
       }
+      val hasActivePriorBatch = existing.sortedBatches.isNotEmpty()
       val updated = _medicines.value.map { med ->
         if (med.id == existing.id) {
           med.copy(
             batches = updatedBatches,
-            profitMarginPercent = profitMarginPercent,
+            profitMarginPercent = if (!hasActivePriorBatch) profitMarginPercent else med.profitMarginPercent,
             minStockThreshold = minThreshold,
+            primarySupplier = med.primarySupplier.ifBlank { cleanSupplier ?: "" },
             medicineType = if (medicineType.isNotBlank()) medicineType else med.medicineType,
-            customSellingPrice = if (sellingPrice != null && sellingPrice > 0.0) sellingPrice else med.customSellingPrice
+            customSellingPrice = if (!hasActivePriorBatch && cleanBatchSell != null) cleanBatchSell else med.customSellingPrice,
+            updatedAt = now
           )
         } else med
       }
       _medicines.value = updated
       ClinicDataPersistence.saveMedicines(getApplication(), updated)
     } else {
+      val newBatch = StockBatch(
+        batchNumber = batchNumber,
+        expiryDate = expiryDate,
+        quantity = quantity,
+        costPricePerUnit = costPrice,
+        supplierName = cleanSupplier,
+        lastUpdated = now,
+        sellingPricePerUnit = cleanBatchSell
+      )
       val newMed = Medicine(
         name = tradeName,
         genericName = genericName,
@@ -3979,9 +4023,10 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         batches = listOf(newBatch),
         minStockThreshold = minThreshold,
         profitMarginPercent = profitMarginPercent,
-        primarySupplier = supplierName.trim(),
+        primarySupplier = cleanSupplier ?: "",
         medicineType = medicineType,
-        customSellingPrice = if (sellingPrice != null && sellingPrice > 0.0) sellingPrice else null
+        customSellingPrice = cleanBatchSell,
+        updatedAt = now
       )
       val updated = _medicines.value + newMed
       _medicines.value = updated
@@ -4649,13 +4694,17 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       procedures = _procedures.value,
       suppliers = _suppliers.value,
       vaccines = _vaccines.value,
+      auditLogs = _auditLogs.value,
       clinicSettings = clinicSettings.value,
       deletedPatientIds = ClinicDataPersistence.loadDeletedPatientIds(ctx).toList(),
       deletedConsultationIds = ClinicDataPersistence.loadDeletedConsultationIds(ctx).toList(),
       deletedMedicineIds = ClinicDataPersistence.loadDeletedMedicineIds(ctx).toList(),
       deletedUserIds = ClinicDataPersistence.loadDeletedUserIds(ctx).toList(),
       deletedTreatmentCardIds = ClinicDataPersistence.loadDeletedTreatmentCardIds(ctx).toList(),
-      deletedInvoiceIds = ClinicDataPersistence.loadDeletedInvoiceIds(ctx).toList()
+      deletedInvoiceIds = ClinicDataPersistence.loadDeletedInvoiceIds(ctx).toList(),
+      deletedLabOrderIds = ClinicDataPersistence.loadDeletedLabOrderIds(ctx).toList(),
+      deletedLabInvoiceIds = ClinicDataPersistence.loadDeletedLabInvoiceIds(ctx).toList(),
+      deletedLabTemplateIds = ClinicDataPersistence.loadDeletedLabTemplateIds(ctx).toList()
     )
     val root = JSONObject(payload.toJsonString(ctx))
     root.put("exportTime", BurmeseDateUtils.getNowFormatted())
@@ -4997,6 +5046,16 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         ClinicDataPersistence.saveLabInvoices(ctx, mergedLabInvoices)
       }
 
+      // 11.4 Audit Logs (Union by ID, newest first)
+      if (root.has("auditLogs")) {
+        val incomingLogs = SyncPayloadParser.parseAuditLogs(root.optJSONArray("auditLogs"))
+        val logMap = _auditLogs.value.associateBy { it.id }.toMutableMap()
+        incomingLogs.forEach { if (!logMap.containsKey(it.id)) logMap[it.id] = it }
+        val mergedLogs = logMap.values.sortedByDescending { it.timestamp }.take(2000)
+        _auditLogs.value = mergedLogs
+        ClinicDataPersistence.saveAuditLogs(ctx, mergedLogs)
+      }
+
       // 12. Clinic Settings & Branding (Merge & Persist)
       val remoteSettingsObj = root.optJSONObject("clinicSettings") ?: root.optJSONObject("settings")
       if (remoteSettingsObj != null) {
@@ -5076,6 +5135,25 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
 
   fun clearAllDataAndStartFresh(clearMedicines: Boolean) {
     clearDemoDataForLiveClinic(resetStockToZero = clearMedicines)
+  }
+
+  fun reloadPatientsFromStorageFast() {
+    viewModelScope.launch(Dispatchers.IO) {
+      val ctx = getApplication<Application>()
+      val deletedPatients = ClinicDataPersistence.loadDeletedPatientIds(ctx)
+      val nextPatients = ClinicDataPersistence.loadPatients(ctx)?.filter { !deletedPatients.contains(it.id) } ?: return@launch
+      withContext(Dispatchers.Main) {
+        if (_patients.value != nextPatients) {
+          _patients.value = nextPatients
+          if (_selectedPatientId.value == null || !nextPatients.any { it.id == _selectedPatientId.value }) {
+            _selectedPatientId.value = nextPatients.firstOrNull {
+              it.status == QueueStatus.WAITING || it.status == QueueStatus.IN_CONSULTATION
+            }?.id
+          }
+          backfillVaccineFollowUps()
+        }
+      }
+    }
   }
 
   fun reloadDataFromStorage() {

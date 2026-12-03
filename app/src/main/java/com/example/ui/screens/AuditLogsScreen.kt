@@ -804,11 +804,14 @@ private fun buildPatientAuditUsageGroups(
     val key = resolveGroupKey(tc.patientId, tc.patientHn, tc.patientName)
     ensureGroupMeta(key, tc.patientId, tc.patientName, tc.patientHn)
     val completedSessions = tc.sessions.filter { it.status == TreatmentStatus.COMPLETED }
+    val seenHalfDates = mutableSetOf<String>()
     if (completedSessions.isNotEmpty()) {
       completedSessions.forEach { sess ->
         val sessDate = (sess.administeredAt?.take(10) ?: sess.scheduledDate).ifBlank { tc.prescribedDate }
         if (!dateFilter(sessDate)) return@forEach
+        val isSessPrepaid = sess.isPrepaid || tc.isPrepaidFullCourse
         if (tc.isCocktail && tc.cocktailItems.isNotEmpty()) {
+          val isTrulyExternal = tc.isPatientSupplied || (!sess.isClinicMed && !isSessPrepaid)
           tc.cocktailItems.forEach { cItem ->
             cardCoveredDatesAndNames.add("${key}|${sessDate}|${cItem.name.lowercase(Locale.US)}")
             val isHalf = cItem.dosage.contains("0.5") || cItem.dosage.contains("½") || cItem.dosage.contains("1/2")
@@ -818,28 +821,47 @@ private fun buildPatientAuditUsageGroups(
                 itemName = cItem.name,
                 categoryKey = "INJECTION",
                 categoryLabel = "${tc.routeDisplay} #${sess.sessionNumber}",
-                detailText = listOfNotNull(cItem.dosage.takeIf { it.isNotBlank() }, "Cocktail").joinToString(" • "),
+                detailText = listOfNotNull(
+                  cItem.dosage.takeIf { it.isNotBlank() },
+                  "Cocktail",
+                  if (!isTrulyExternal && isSessPrepaid) "Prepaid in Inv" else null
+                ).joinToString(" • "),
                 qtyDisplay = if (isHalf) "0.5" else cItem.quantity.toString(),
-                unitPrice = if (tc.isPatientSupplied || !sess.isClinicMed || sess.isPrepaid) 0.0 else cItem.unitPrice,
-                totalCost = if (tc.isPatientSupplied || !sess.isClinicMed || sess.isPrepaid) 0.0 else cItem.totalPrice,
-                isExternal = tc.isPatientSupplied || !sess.isClinicMed
+                unitPrice = if (isTrulyExternal) 0.0 else cItem.unitPrice,
+                totalCost = if (isTrulyExternal) 0.0 else cItem.totalPrice,
+                isExternal = isTrulyExternal
               )
             )
           }
         } else if (tc.medicationName.isNotBlank() && tc.route != TreatmentRoute.DRESSING) {
           cardCoveredDatesAndNames.add("${key}|${sessDate}|${tc.medicationName.lowercase(Locale.US)}")
           val isHalf = tc.dosage.contains("0.5") || tc.dosage.contains("½") || tc.dosage.contains("1/2")
+          val isSameDaySplitSecond = isHalf && !seenHalfDates.add(sessDate) && sess.medicationFee <= 0.0
+          val isTrulyExternal = tc.isPatientSupplied || (!sess.isClinicMed && !isSessPrepaid && !isSameDaySplitSecond)
+          val resolvedMedFee = when {
+            isTrulyExternal || isSameDaySplitSecond -> 0.0
+            sess.medicationFee > 0.0 -> sess.medicationFee
+            else -> tc.medicationFee
+          }
           linesByGroup.getOrPut(key) { mutableListOf() }.add(
             PatientUsageAuditLine(
               date = sessDate,
               itemName = tc.medicationName,
               categoryKey = "INJECTION",
               categoryLabel = "${tc.routeDisplay} #${sess.sessionNumber}",
-              detailText = listOfNotNull(tc.dosage.takeIf { it.isNotBlank() }, sess.administeredBy.takeIf { it.isNotBlank() }?.let { "By $it" }).joinToString(" • "),
+              detailText = listOfNotNull(
+                tc.dosage.takeIf { it.isNotBlank() },
+                sess.administeredBy.takeIf { it.isNotBlank() }?.let { "By $it" },
+                when {
+                  !isTrulyExternal && isSameDaySplitSecond -> "Shared Vial"
+                  !isTrulyExternal && isSessPrepaid -> "Prepaid in Inv"
+                  else -> null
+                }
+              ).joinToString(" • "),
               qtyDisplay = if (isHalf) "0.5" else "1",
-              unitPrice = if (tc.isPatientSupplied || !sess.isClinicMed || sess.isPrepaid) 0.0 else sess.medicationFee,
-              totalCost = if (tc.isPatientSupplied || !sess.isClinicMed || sess.isPrepaid) 0.0 else sess.medicationFee,
-              isExternal = tc.isPatientSupplied || !sess.isClinicMed
+              unitPrice = resolvedMedFee,
+              totalCost = resolvedMedFee,
+              isExternal = isTrulyExternal
             )
           )
         }
@@ -859,8 +881,25 @@ private fun buildPatientAuditUsageGroups(
           )
         }
       }
-    } else if (dateFilter(tc.prescribedDate)) {
-      if (tc.medicationName.isNotBlank() && tc.route != TreatmentRoute.DRESSING) {
+    } else if (!tc.isDiscontinued && dateFilter(tc.prescribedDate)) {
+      if (tc.isCocktail && tc.cocktailItems.isNotEmpty()) {
+        tc.cocktailItems.forEach { cItem ->
+          val isHalf = cItem.dosage.contains("0.5") || cItem.dosage.contains("½") || cItem.dosage.contains("1/2")
+          linesByGroup.getOrPut(key) { mutableListOf() }.add(
+            PatientUsageAuditLine(
+              date = tc.prescribedDate,
+              itemName = cItem.name,
+              categoryKey = "INJECTION",
+              categoryLabel = "${tc.routeDisplay} (Ordered)",
+              detailText = listOfNotNull(cItem.dosage.takeIf { it.isNotBlank() }, "Cocktail").joinToString(" • "),
+              qtyDisplay = if (isHalf) "0.5" else cItem.quantity.toString(),
+              unitPrice = if (tc.isPatientSupplied) 0.0 else cItem.unitPrice,
+              totalCost = if (tc.isPatientSupplied) 0.0 else cItem.totalPrice,
+              isExternal = tc.isPatientSupplied
+            )
+          )
+        }
+      } else if (tc.medicationName.isNotBlank() && tc.route != TreatmentRoute.DRESSING) {
         val isHalf = tc.dosage.contains("0.5") || tc.dosage.contains("½") || tc.dosage.contains("1/2")
         linesByGroup.getOrPut(key) { mutableListOf() }.add(
           PatientUsageAuditLine(
@@ -1073,7 +1112,11 @@ private fun PatientAuditUsageCard(
                     color = SlateDark
                   )
                   Text(
-                    if (item.isExternal) "External / FOC" else "${currencyFmt.format(item.totalCost.toInt())} Ks",
+                    when {
+                      item.isExternal -> "External / FOC"
+                      item.totalCost <= 0.0 && item.detailText.contains("Shared Vial") -> "Shared Vial (0 Ks)"
+                      else -> "${currencyFmt.format(item.totalCost.toInt())} Ks"
+                    },
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (item.isExternal) SlateMuted else MedicalGreenDark

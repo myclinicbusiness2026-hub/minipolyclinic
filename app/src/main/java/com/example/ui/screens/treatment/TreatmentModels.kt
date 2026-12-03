@@ -217,7 +217,9 @@ object TreatmentCardFactory {
     consumables: List<TreatmentConsumable> = emptyList(),
     skipPassedSlotsToday: Boolean = false,
     preserveTotalDoses: Boolean = true,
-    currentHour24: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    currentHour24: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
+    firstSessionTimeLabel: String? = null,
+    customStartHour24: Int? = null
   ): List<TreatmentSession> {
     val list = mutableListOf<TreatmentSession>()
     val cal = Calendar.getInstance()
@@ -227,6 +229,8 @@ object TreatmentCardFactory {
     } catch (_: Exception) {}
 
     val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    val todayStr = dateFormat.format(Date())
+    val effectiveHour24 = customStartHour24 ?: if (startDateStr > todayStr) 0 else currentHour24
 
     fun generateMultiDailySlots(slotsWithCutoffHour: List<Pair<String, Int>>) {
       val slotsPerDay = slotsWithCutoffHour.size
@@ -240,22 +244,22 @@ object TreatmentCardFactory {
         var addedOnDay = 0
         for ((slotIdx, pair) in slotsWithCutoffHour.withIndex()) {
           val (slotTime, cutoffHour) = pair
-          val isPassedOnToday = skipPassedSlotsToday && dayIdx == 0 && currentHour24 >= cutoffHour
+          val isPassedOnToday = skipPassedSlotsToday && dayIdx == 0 && effectiveHour24 >= cutoffHour
           // Always keep at least the final slot of today unless it's past 23:00
-          val keepLastSlotFallback = slotIdx == slotsPerDay - 1 && addedOnDay == 0 && currentHour24 < 23
+          val keepLastSlotFallback = slotIdx == slotsPerDay - 1 && addedOnDay == 0 && effectiveHour24 < 23
           if (isPassedOnToday && !keepLastSlotFallback) continue
           if (preserveTotalDoses && list.size >= targetTotalDoses) break
 
           val isFirstSlotOnCard = list.isEmpty()
           val doseMedFee = if (splitVialMode && !isFirstSlotOnCard && addedOnDay > 0) 0.0 else medicationFee
-          val doseIsClinicMed = !(splitVialMode && !isFirstSlotOnCard && addedOnDay > 0)
+          val resolvedSlotTime = if (isFirstSlotOnCard && !firstSessionTimeLabel.isNullOrBlank()) firstSessionTimeLabel else slotTime
           list.add(
             TreatmentSession(
               sessionNumber = count++,
               scheduledDate = dateStr,
-              scheduledTime = slotTime,
+              scheduledTime = resolvedSlotTime,
               medicationFee = doseMedFee,
-              isClinicMed = doseIsClinicMed,
+              isClinicMed = true,
               sessionFee = sessionFee,
               consumables = consumables
             )
@@ -280,13 +284,15 @@ object TreatmentCardFactory {
       }
       frequency.contains("Stat", ignoreCase = true) -> {
         val dateStr = dateFormat.format(cal.time)
-        list.add(TreatmentSession(sessionNumber = 1, scheduledDate = dateStr, scheduledTime = "Immediate", medicationFee = medicationFee, sessionFee = sessionFee, consumables = consumables))
+        val resolvedTime = firstSessionTimeLabel?.takeIf { it.isNotBlank() } ?: "Immediate"
+        list.add(TreatmentSession(sessionNumber = 1, scheduledDate = dateStr, scheduledTime = resolvedTime, medicationFee = medicationFee, sessionFee = sessionFee, consumables = consumables))
       }
       frequency.contains("Alternate", ignoreCase = true) || frequency.contains("QOD", ignoreCase = true) || frequency.contains("တစ်ရက်ခြား", ignoreCase = true) -> {
         // Alternate Day (every 2 days)
         for (d in 1..days) {
           val dateStr = dateFormat.format(cal.time)
-          val timeLabel = if (d == 1 && skipPassedSlotsToday && currentHour24 >= 15) "06:00 PM" else "09:00 AM"
+          val defaultTime = if (d == 1 && skipPassedSlotsToday && effectiveHour24 >= 15) "06:00 PM" else "09:00 AM"
+          val timeLabel = if (d == 1 && !firstSessionTimeLabel.isNullOrBlank()) firstSessionTimeLabel else defaultTime
           list.add(TreatmentSession(sessionNumber = d, scheduledDate = dateStr, scheduledTime = timeLabel, medicationFee = medicationFee, sessionFee = sessionFee, consumables = consumables))
           cal.add(Calendar.DAY_OF_YEAR, 2)
         }
@@ -295,7 +301,8 @@ object TreatmentCardFactory {
         // Daily
         for (d in 1..days) {
           val dateStr = dateFormat.format(cal.time)
-          val timeLabel = if (d == 1 && skipPassedSlotsToday && currentHour24 >= 15) "06:00 PM" else "09:00 AM"
+          val defaultTime = if (d == 1 && skipPassedSlotsToday && effectiveHour24 >= 15) "06:00 PM" else "09:00 AM"
+          val timeLabel = if (d == 1 && !firstSessionTimeLabel.isNullOrBlank()) firstSessionTimeLabel else defaultTime
           list.add(TreatmentSession(sessionNumber = d, scheduledDate = dateStr, scheduledTime = timeLabel, medicationFee = medicationFee, sessionFee = sessionFee, consumables = consumables))
           cal.add(Calendar.DAY_OF_YEAR, 1)
         }

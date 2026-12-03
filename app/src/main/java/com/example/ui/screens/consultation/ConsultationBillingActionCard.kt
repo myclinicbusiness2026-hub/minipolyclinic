@@ -155,7 +155,11 @@ fun ConsultationBillingActionCard(
         ).show()
       }
 
-      val isPresetSelected = (followUpAppointmentText.contains("၁ ရက်") || followUpAppointmentText.contains("မနက်ဖြန်") || followUpAppointmentText.contains("Daily")) ||
+      val isDailyPreset = followUpAppointmentText.contains("နေ့စဉ်") ||
+          followUpAppointmentText.startsWith("Daily", ignoreCase = true)
+      val isPresetSelected = isDailyPreset ||
+          (followUpAppointmentText.contains("PRN", ignoreCase = true) || followUpAppointmentText.contains("မသက်သာမှ")) ||
+          (followUpAppointmentText.contains("၁ ရက်") || followUpAppointmentText.contains("မနက်ဖြန်")) ||
           (followUpAppointmentText.contains("၃ ရက်") || followUpAppointmentText.contains("3 Days")) ||
           (followUpAppointmentText.contains("၅ ရက်") || followUpAppointmentText.contains("5 Days")) ||
           (followUpAppointmentText.contains("၁ ပတ်") || followUpAppointmentText.contains("1 Week")) ||
@@ -176,7 +180,8 @@ fun ConsultationBillingActionCard(
       ) {
         listOf(
           "PRN (မသက်သာမှ ပြန်ပြရန်)" to 0,
-          "၁ ရက် (Daily / မနက်ဖြန်)" to 1,
+          "Daily (နေ့စဉ် လာပြရန်)" to -1,
+          "၁ ရက် (မနက်ဖြန်)" to 1,
           "၃ ရက် (3 Days)" to 3,
           "၅ ရက် (5 Days)" to 5,
           "၁ ပတ် (1 Week)" to 7,
@@ -186,7 +191,8 @@ fun ConsultationBillingActionCard(
           "၂ လ (2 Months)" to 60
         ).forEach { (label, days) ->
           val isSelected = (days == 0 && (followUpAppointmentText.contains("PRN", ignoreCase = true) || followUpAppointmentText.contains("မသက်သာမှ"))) ||
-              (days == 1 && (followUpAppointmentText.contains("၁ ရက်") || followUpAppointmentText.contains("မနက်ဖြန်") || followUpAppointmentText.contains("Daily"))) ||
+              (days == -1 && isDailyPreset) ||
+              (days == 1 && !isDailyPreset && (followUpAppointmentText.contains("၁ ရက်") || followUpAppointmentText.contains("မနက်ဖြန်"))) ||
               (days == 3 && (followUpAppointmentText.contains("၃ ရက်") || followUpAppointmentText.contains("3 Days"))) ||
               (days == 5 && (followUpAppointmentText.contains("၅ ရက်") || followUpAppointmentText.contains("5 Days"))) ||
               (days == 7 && (followUpAppointmentText.contains("၁ ပတ်") || followUpAppointmentText.contains("1 Week"))) ||
@@ -198,11 +204,16 @@ fun ConsultationBillingActionCard(
           FilterChip(
             selected = isSelected,
             onClick = {
-              if (days == 0) {
-                onFollowUpAppointmentChange("PRN (မသက်သာမှသာပြန်ပြရန်)")
-              } else {
-                val schedule = com.example.util.BurmeseDateUtils.calculateFollowUp(days, "ပြန်လည်စစ်ဆေးရန်")
-                onFollowUpAppointmentChange(schedule.fullDisplayBurmese)
+              when (days) {
+                0 -> onFollowUpAppointmentChange("PRN (မသက်သာမှသာပြန်ပြရန်)")
+                -1 -> {
+                  val tomorrow = com.example.util.BurmeseDateUtils.calculateFollowUp(1, "နေ့စဉ် ပြန်လည်ပြသ/ကုသမှုခံယူရန်")
+                  onFollowUpAppointmentChange("Daily (နေ့စဉ် လာပြရန်) • ${tomorrow.dateFormatted} (${tomorrow.dayOfWeekBurmese}) မှစ၍ - နေ့စဉ်ပြန်လည်စစ်ဆေးရန်")
+                }
+                else -> {
+                  val schedule = com.example.util.BurmeseDateUtils.calculateFollowUp(days, "ပြန်လည်စစ်ဆေးရန်")
+                  onFollowUpAppointmentChange(schedule.fullDisplayBurmese)
+                }
               }
             },
             label = { Text(label, fontSize = 9.5.sp) },

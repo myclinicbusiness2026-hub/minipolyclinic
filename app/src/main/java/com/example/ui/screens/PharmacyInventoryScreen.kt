@@ -194,80 +194,90 @@ fun PharmacyInventoryScreen(
       .background(BackgroundSurface)
       .padding(horizontal = 10.dp, vertical = 6.dp)
   ) {
-    // Top Bar: Ultra-Compact Header & Tab Switcher
+    // Top Bar: Ultra-Compact Responsive Header & Tab Switcher
     Surface(
       modifier = Modifier.fillMaxWidth(),
       shape = RoundedCornerShape(6.dp),
       color = PureWhite,
       border = BorderStroke(1.dp, BorderGrey)
     ) {
-      Row(
+      BoxWithConstraints(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 8.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+          .padding(horizontal = 8.dp, vertical = 5.dp)
       ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Icon(Icons.Default.LocalPharmacy, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(16.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text(
-            "Pharmacy",
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.5.sp,
-            color = DarkGrayText
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = SoftGreenContainer
-          ) {
-            Text(
-              "${medicines.size} Items",
-              fontWeight = FontWeight.Bold,
-              fontSize = 10.sp,
-              color = MedicalGreenDark,
-              modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-            )
-          }
-        }
-
-        // Sub-Navigation Tabs & Quick Stock-In Button
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(3.dp),
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          PharmacyViewTab.entries.forEach { tab ->
-            val isSel = currentTab == tab
-            Surface(
-              shape = RoundedCornerShape(4.dp),
-              color = if (isSel) MedicalGreen else Color(0xFFF4F6F8),
-              border = if (isSel) null else BorderStroke(1.dp, BorderGrey),
-              modifier = Modifier.clickable { currentTab = tab }
-            ) {
+        val isMobilePortrait = maxWidth < 600.dp
+        val titleBadgeRow: @Composable () -> Unit = {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.LocalPharmacy, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Pharmacy", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = DarkGrayText)
+            Spacer(modifier = Modifier.width(6.dp))
+            Surface(shape = RoundedCornerShape(8.dp), color = SoftGreenContainer) {
               Text(
-                tab.label,
-                fontSize = 10.5.sp,
-                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                color = if (isSel) PureWhite else DarkGrayText,
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                "${medicines.size} Items",
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                color = MedicalGreenDark,
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
               )
             }
           }
-
-          if (currentTab == PharmacyViewTab.INVENTORY && !isReadOnly) {
-            Spacer(modifier = Modifier.width(2.dp))
-            Button(
-              onClick = { currentTab = PharmacyViewTab.STOCK_IN },
-              colors = ButtonDefaults.buttonColors(containerColor = OceanGreenPrimary),
-              shape = RoundedCornerShape(4.dp),
-              contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-              modifier = Modifier.height(26.dp)
-            ) {
-              Icon(Icons.Default.AddBox, contentDescription = null, modifier = Modifier.size(12.dp))
-              Spacer(modifier = Modifier.width(2.dp))
-              Text("Stock", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+        }
+        val tabsAndStockRow: @Composable () -> Unit = {
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = if (isMobilePortrait) Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()) else Modifier
+          ) {
+            PharmacyViewTab.entries.forEach { tab ->
+              val isSel = currentTab == tab
+              Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = if (isSel) MedicalGreen else Color(0xFFF4F6F8),
+                border = if (isSel) null else BorderStroke(1.dp, BorderGrey),
+                modifier = Modifier.clickable { currentTab = tab }
+              ) {
+                Text(
+                  tab.label,
+                  fontSize = 10.5.sp,
+                  fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                  color = if (isSel) PureWhite else DarkGrayText,
+                  modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                )
+              }
             }
+
+            if (currentTab == PharmacyViewTab.INVENTORY && !isReadOnly) {
+              Spacer(modifier = Modifier.width(2.dp))
+              Button(
+                onClick = { currentTab = PharmacyViewTab.STOCK_IN },
+                colors = ButtonDefaults.buttonColors(containerColor = OceanGreenPrimary),
+                shape = RoundedCornerShape(4.dp),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                modifier = Modifier.height(26.dp)
+              ) {
+                Icon(Icons.Default.AddBox, contentDescription = null, modifier = Modifier.size(12.dp))
+                Spacer(modifier = Modifier.width(2.dp))
+                Text("Stock", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+              }
+            }
+          }
+        }
+
+        if (isMobilePortrait) {
+          Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            titleBadgeRow()
+            tabsAndStockRow()
+          }
+        } else {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            titleBadgeRow()
+            tabsAndStockRow()
           }
         }
       }
@@ -883,7 +893,7 @@ fun EnhancedMedicineItemCard(
   val isCriticalExpiry = earliestDays <= 90
   val isWarningExpiry = earliestDays in 91..180
 
-  val supplierInfo = suppliers.find { it.name.equals(medicine.primarySupplier, ignoreCase = true) }
+  val supplierInfo = suppliers.find { it.name.equals(medicine.activeSupplierName, ignoreCase = true) }
   val categoryColor = remember(medicine.category) { getMedicineCategoryColor(medicine.category) }
 
   Card(
@@ -1118,7 +1128,7 @@ fun EnhancedMedicineItemCard(
         verticalAlignment = Alignment.CenterVertically
       ) {
         Text(
-          "Supplier: ${medicine.primarySupplier}${if (supplierInfo != null) " • ${supplierInfo.phone}" else ""}",
+          "Supplier: ${medicine.activeSupplierName.ifBlank { "-" }}${if (supplierInfo != null) " • ${supplierInfo.phone}" else ""}",
           fontSize = 9.sp,
           color = SlateMuted,
           maxLines = 1,
@@ -1415,12 +1425,16 @@ class EditableBatchState(
   batchNumber: String,
   expiryDate: String,
   quantityText: String,
-  costPriceText: String
+  costPriceText: String,
+  supplierName: String = "",
+  sellingPriceText: String = ""
 ) {
   var batchNumber by mutableStateOf(batchNumber)
   var expiryDate by mutableStateOf(expiryDate)
   var quantityText by mutableStateOf(quantityText)
   var costPriceText by mutableStateOf(costPriceText)
+  var supplierName by mutableStateOf(supplierName)
+  var sellingPriceText by mutableStateOf(sellingPriceText)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1502,15 +1516,20 @@ fun EditMedicineDialog(
     mutableStateListOf<EditableBatchState>().apply {
       if (medicine.batches.isNotEmpty()) {
         addAll(medicine.batches.map {
+          val bSellStr = it.sellingPricePerUnit?.takeIf { s -> s > 0.0 }?.let { s ->
+            if (s % 1.0 == 0.0) s.toInt().toString() else s.toString()
+          } ?: ""
           EditableBatchState(
             batchNumber = it.batchNumber,
             expiryDate = it.expiryDate,
             quantityText = if (it.quantity % 1.0 == 0.0) it.quantity.toInt().toString() else it.quantity.toString(),
-            costPriceText = if (it.costPricePerUnit % 1.0 == 0.0) it.costPricePerUnit.toInt().toString() else it.costPricePerUnit.toString()
+            costPriceText = if (it.costPricePerUnit % 1.0 == 0.0) it.costPricePerUnit.toInt().toString() else it.costPricePerUnit.toString(),
+            supplierName = it.supplierName?.ifBlank { null } ?: medicine.primarySupplier,
+            sellingPriceText = bSellStr
           )
         })
       } else {
-        add(EditableBatchState(batchNumber = "B1", expiryDate = "2027-12-31", quantityText = "0", costPriceText = "0"))
+        add(EditableBatchState(batchNumber = "B1", expiryDate = "2027-12-31", quantityText = "0", costPriceText = "0", supplierName = medicine.primarySupplier, sellingPriceText = ""))
       }
     }
   }
@@ -1835,7 +1854,16 @@ fun EditMedicineDialog(
                 onClick = {
                   val nextNum = ""
                   val defExp = String.format(Locale.US, "%04d-12-31", calendar.get(Calendar.YEAR) + 2)
-                  batchListState.add(EditableBatchState(batchNumber = nextNum, expiryDate = defExp, quantityText = "50", costPriceText = "1000"))
+                  batchListState.add(
+                    EditableBatchState(
+                      batchNumber = nextNum,
+                      expiryDate = defExp,
+                      quantityText = "50",
+                      costPriceText = "1000",
+                      supplierName = selectedSupplier,
+                      sellingPriceText = sellingPriceText
+                    )
+                  )
                 },
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
               ) {
@@ -1899,11 +1927,52 @@ fun EditMedicineDialog(
                     ClinicOutlinedTextField(
                       value = batchState.costPriceText,
                       onValueChange = { batchState.costPriceText = it },
-                      label = { Text("Cost Price (Ks)", fontSize = 10.sp) },
+                      label = { Text("Cost (Ks)", fontSize = 10.sp) },
                       modifier = Modifier.weight(1f),
                       shape = RoundedCornerShape(4.dp),
                       singleLine = true
                     )
+                    ClinicOutlinedTextField(
+                      value = batchState.sellingPriceText,
+                      onValueChange = { batchState.sellingPriceText = it },
+                      label = { Text("Sell (Ks)", fontSize = 10.sp) },
+                      placeholder = { Text(sellingPriceText, fontSize = 9.sp) },
+                      modifier = Modifier.weight(1f),
+                      shape = RoundedCornerShape(4.dp),
+                      singleLine = true
+                    )
+                  }
+                  var batchSupplierExpanded by remember { mutableStateOf(false) }
+                  ExposedDropdownMenuBox(
+                    expanded = batchSupplierExpanded,
+                    onExpandedChange = { batchSupplierExpanded = it },
+                    modifier = Modifier.fillMaxWidth()
+                  ) {
+                    ClinicOutlinedTextField(
+                      value = batchState.supplierName,
+                      onValueChange = { batchState.supplierName = it },
+                      label = { Text("Batch Supplier (ဆေးဆိုင် / ကုမ္ပဏီ)", fontSize = 9.5.sp) },
+                      trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = batchSupplierExpanded) },
+                      modifier = Modifier.menuAnchor().fillMaxWidth(),
+                      shape = RoundedCornerShape(4.dp),
+                      singleLine = true
+                    )
+                    if (suppliers.isNotEmpty()) {
+                      ExposedDropdownMenu(
+                        expanded = batchSupplierExpanded,
+                        onDismissRequest = { batchSupplierExpanded = false }
+                      ) {
+                        suppliers.forEach { sup ->
+                          DropdownMenuItem(
+                            text = { Text(sup.name, fontSize = 11.sp) },
+                            onClick = {
+                              batchState.supplierName = sup.name
+                              batchSupplierExpanded = false
+                            }
+                          )
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -1919,15 +1988,18 @@ fun EditMedicineDialog(
           val updatedBatches = batchListState.mapNotNull { bs ->
             val qty = bs.quantityText.toDoubleOrNull() ?: return@mapNotNull null
             val cost = bs.costPriceText.toDoubleOrNull() ?: return@mapNotNull null
+            val bSell = bs.sellingPriceText.toDoubleOrNull()?.takeIf { it > 0.0 }?.let { kotlin.math.round(it) }
             val bNum = bs.batchNumber.trim().ifBlank { "B1" }
             val exp = bs.expiryDate.trim().ifBlank { "2027-12-31" }
+            val bSup = bs.supplierName.trim().ifBlank { selectedSupplier.trim() }.ifBlank { null }
             StockBatch(
               batchNumber = bNum,
               expiryDate = exp,
               quantity = qty,
               costPricePerUnit = cost,
-              supplierName = selectedSupplier.trim(),
-              lastUpdated = System.currentTimeMillis()
+              supplierName = bSup,
+              lastUpdated = System.currentTimeMillis(),
+              sellingPricePerUnit = bSell
             )
           }
           val exactSelling = sellingPriceText.toDoubleOrNull()?.let { kotlin.math.round(it) }
@@ -2056,9 +2128,9 @@ fun MedicineDetailsDialog(
   onWastageClick: () -> Unit
 ) {
   val isLowStock = medicine.isLowStock
-  val supplierInfo = suppliers.find { it.name.equals(medicine.primarySupplier, ignoreCase = true) }
+  val supplierInfo = suppliers.find { it.name.equals(medicine.activeSupplierName, ignoreCase = true) }
   val totalValuationCost = medicine.batches.sumOf { it.quantity * it.costPricePerUnit }
-  val totalValuationSelling = medicine.batches.sumOf { it.quantity * medicine.calculatedSellingPrice }
+  val totalValuationSelling = medicine.batches.sumOf { it.quantity * (it.sellingPricePerUnit?.takeIf { s -> s > 0.0 } ?: medicine.calculatedSellingPrice) }
 
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -2196,7 +2268,7 @@ fun MedicineDetailsDialog(
             Icon(Icons.Default.Business, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Column {
-              Text("ပေးသွင်းသူ: ${medicine.primarySupplier}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+              Text("ပေးသွင်းသူ: ${medicine.activeSupplierName.ifBlank { "-" }}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
               if (supplierInfo != null && supplierInfo.phone.isNotBlank()) {
                 Text("ဖုန်း: ${supplierInfo.phone}${if (supplierInfo.contactPerson.isNotBlank()) " (${supplierInfo.contactPerson})" else ""}", fontSize = 9.5.sp, color = SlateMedium)
               }
@@ -2241,10 +2313,10 @@ fun MedicineDetailsDialog(
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically
             ) {
-              Text("Batch #", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateDark, modifier = Modifier.weight(1f))
-              Text("Exp Date", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateDark, modifier = Modifier.weight(1.3f))
-              Text("Qty", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateDark, modifier = Modifier.weight(0.8f))
-              Text("Cost (Ks)", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateDark, modifier = Modifier.weight(0.9f))
+              Text("Batch / Supplier", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateDark, modifier = Modifier.weight(1.25f))
+              Text("Exp Date", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateDark, modifier = Modifier.weight(1.1f))
+              Text("Qty", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateDark, modifier = Modifier.weight(0.75f))
+              Text("Cost / Sell", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateDark, modifier = Modifier.weight(0.95f))
             }
             HorizontalDivider(color = BorderGray, thickness = 0.5.dp)
 
@@ -2255,6 +2327,8 @@ fun MedicineDetailsDialog(
                 daysLeft <= 90 -> Triple(Color(0xFFEA580C), Color(0xFFFFEDD5), "$daysLeft d")
                 else -> Triple(Color(0xFF16A34A), Color(0xFFDCFCE7), "$daysLeft d")
               }
+              val bSupName = batch.supplierName?.takeIf { it.isNotBlank() } ?: medicine.primarySupplier
+              val bSellAmt = batch.sellingPricePerUnit?.takeIf { it > 0.0 } ?: medicine.sellingPrice
 
               Row(
                 modifier = Modifier
@@ -2264,20 +2338,27 @@ fun MedicineDetailsDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
               ) {
-                Text(batch.batchNumber, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText, modifier = Modifier.weight(1f))
+                Column(modifier = Modifier.weight(1.25f)) {
+                  Text(batch.batchNumber, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+                  if (bSupName.isNotBlank()) {
+                    Text(bSupName, fontSize = 8.sp, color = SlateMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                  }
+                }
 
-                Row(modifier = Modifier.weight(1.3f), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1.1f)) {
                   Text(batch.expiryDate, fontSize = 9.sp, color = DarkGrayText)
-                  Spacer(modifier = Modifier.width(3.dp))
                   Surface(shape = RoundedCornerShape(3.dp), color = badgeBg) {
                     Text(badgeText, fontSize = 7.5.sp, fontWeight = FontWeight.Bold, color = badgeColor, modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp))
                   }
                 }
 
                 val qStr = if (batch.quantity % 1.0 == 0.0) batch.quantity.toInt().toString() else batch.quantity.toString()
-                Text("$qStr ${medicine.unitType}", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark, modifier = Modifier.weight(0.8f))
+                Text("$qStr ${medicine.unitType}", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark, modifier = Modifier.weight(0.75f))
 
-                Text(currencyFmt.format(batch.costPricePerUnit.toInt()), fontSize = 9.5.sp, color = SlateDark, modifier = Modifier.weight(0.9f))
+                Column(modifier = Modifier.weight(0.95f)) {
+                  Text("ဝယ်: ${currencyFmt.format(batch.costPricePerUnit.toInt())}", fontSize = 8.5.sp, color = SlateDark)
+                  Text("ရောင်း: ${currencyFmt.format(bSellAmt.toInt())}", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
+                }
               }
               if (idx < medicine.allBatches.size - 1) {
                 HorizontalDivider(color = Color(0xFFE2E8F0), thickness = 0.5.dp)

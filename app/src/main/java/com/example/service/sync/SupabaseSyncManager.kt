@@ -58,21 +58,32 @@ CREATE TABLE IF NOT EXISTS clinic_cloud_sync (
     treatment_cards JSONB DEFAULT '[]'::jsonb,
     lab_orders JSONB DEFAULT '[]'::jsonb,
     lab_invoices JSONB DEFAULT '[]'::jsonb,
+    lab_templates JSONB DEFAULT '[]'::jsonb,
+    audit_logs JSONB DEFAULT '[]'::jsonb,
     settings JSONB DEFAULT '{}'::jsonb,
     deleted_patient_ids JSONB DEFAULT '[]'::jsonb,
     deleted_consultation_ids JSONB DEFAULT '[]'::jsonb,
     deleted_medicine_ids JSONB DEFAULT '[]'::jsonb,
     deleted_invoice_ids JSONB DEFAULT '[]'::jsonb,
     deleted_treatment_card_ids JSONB DEFAULT '[]'::jsonb,
+    deleted_lab_order_ids JSONB DEFAULT '[]'::jsonb,
+    deleted_lab_invoice_ids JSONB DEFAULT '[]'::jsonb,
+    deleted_lab_template_ids JSONB DEFAULT '[]'::jsonb,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
 ALTER TABLE clinic_cloud_sync ADD COLUMN IF NOT EXISTS treatment_cards JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE clinic_cloud_sync ADD COLUMN IF NOT EXISTS deleted_consultation_ids JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE clinic_cloud_sync ADD COLUMN IF NOT EXISTS deleted_invoice_ids JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE clinic_cloud_sync ADD COLUMN IF NOT EXISTS deleted_treatment_card_ids JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE clinic_cloud_sync ADD COLUMN IF NOT EXISTS lab_orders JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE clinic_cloud_sync ADD COLUMN IF NOT EXISTS lab_invoices JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE clinic_cloud_sync ADD COLUMN IF NOT EXISTS lab_templates JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE clinic_cloud_sync ADD COLUMN IF NOT EXISTS audit_logs JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE clinic_cloud_sync ADD COLUMN IF NOT EXISTS deleted_lab_order_ids JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE clinic_cloud_sync ADD COLUMN IF NOT EXISTS deleted_lab_invoice_ids JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE clinic_cloud_sync ADD COLUMN IF NOT EXISTS deleted_lab_template_ids JSONB DEFAULT '[]'::jsonb;
 
 ALTER TABLE clinic_cloud_sync ENABLE ROW LEVEL SECURITY;
 
@@ -222,8 +233,12 @@ END $$;
       }
 
       val deletedConsultationIds = mutableSetOf<String>()
-      if (root.has("deletedConsultationIds")) {
-        val dArr = root.optJSONArray("deletedConsultationIds")
+      val delConsArrIn = root.optJSONArray("deletedConsultationIds") ?: root.optJSONArray("deleted_consultation_ids")
+      if (delConsArrIn != null) {
+        for (k in 0 until delConsArrIn.length()) deletedConsultationIds.add(delConsArrIn.optString(k))
+      }
+      if (remoteDoc != null && (remoteDoc.has("deleted_consultation_ids") || remoteDoc.has("deletedConsultationIds"))) {
+        val dArr = remoteDoc.optJSONArray("deleted_consultation_ids") ?: remoteDoc.optJSONArray("deletedConsultationIds")
         if (dArr != null) {
           for (k in 0 until dArr.length()) deletedConsultationIds.add(dArr.optString(k))
         }
@@ -282,6 +297,22 @@ END $$;
           for (k in 0 until dArr.length()) deletedUserIds.add(dArr.optString(k))
         }
       }
+
+      fun collectTombstones(camelKey: String, snakeKey: String): Set<String> {
+        val set = mutableSetOf<String>()
+        (root.optJSONArray(camelKey) ?: root.optJSONArray(snakeKey))?.let { arr ->
+          for (k in 0 until arr.length()) set.add(arr.optString(k))
+        }
+        if (remoteDoc != null) {
+          (remoteDoc.optJSONArray(snakeKey) ?: remoteDoc.optJSONArray(camelKey))?.let { arr ->
+            for (k in 0 until arr.length()) set.add(arr.optString(k))
+          }
+        }
+        return set
+      }
+      val deletedLabOrderIds = collectTombstones("deletedLabOrderIds", "deleted_lab_order_ids")
+      val deletedLabInvoiceIds = collectTombstones("deletedLabInvoiceIds", "deleted_lab_invoice_ids")
+      val deletedLabTemplateIds = collectTombstones("deletedLabTemplateIds", "deleted_lab_template_ids")
 
       // --- Merge Consultations ---
       val mergedConsArr = JSONArray()
@@ -405,6 +436,16 @@ END $$;
                   if (obCost <= 0.0 && exCost > 0.0) {
                     bo.put("costPricePerUnit", exCost)
                   }
+                  val exSell = exBo?.optDouble("sellingPricePerUnit", 0.0) ?: 0.0
+                  val obSell = bo.optDouble("sellingPricePerUnit", 0.0)
+                  if (obSell <= 0.0 && exSell > 0.0) {
+                    bo.put("sellingPricePerUnit", exSell)
+                  }
+                  val exSup = exBo?.optString("supplierName", "") ?: ""
+                  val obSup = bo.optString("supplierName", "")
+                  if (obSup.isBlank() && exSup.isNotBlank()) {
+                    bo.put("supplierName", exSup)
+                  }
                   bMap[key] = bo
                 }
               }
@@ -420,7 +461,7 @@ END $$;
       }
       medMap.values.forEach { mergedMedArr.put(it) }
 
-      // --- Merge Treatment Cards ---
+      // --- Merge Treatment Cards (Tombstone-filtered & Session-level non-destructive merge) ---
       val mergedTcArr = JSONArray()
       val tcMap = mutableMapOf<String, JSONObject>()
       val remoteTcArr = when {
@@ -432,7 +473,10 @@ END $$;
         for (i in 0 until remoteTcArr.length()) {
           val o = remoteTcArr.getJSONObject(i)
           val tcid = o.optString("id")
-          if (tcid.isNotBlank()) tcMap[tcid] = o
+          val pid = o.optString("patientId")
+          if (tcid.isNotBlank() && !deletedTreatmentCardIds.contains(tcid) && !deletedPatientIds.contains(pid)) {
+            tcMap[tcid] = o
+          }
         }
       }
       val localTcArr = root.optJSONArray("treatmentCards") ?: root.optJSONArray("treatment_cards")
@@ -440,34 +484,64 @@ END $$;
         for (i in 0 until localTcArr.length()) {
           val o = localTcArr.getJSONObject(i)
           val tcid = o.optString("id")
-          if (tcid.isNotBlank()) {
+          val pid = o.optString("patientId")
+          if (tcid.isNotBlank() && !deletedTreatmentCardIds.contains(tcid) && !deletedPatientIds.contains(pid)) {
             val ex = tcMap[tcid]
             if (ex == null) {
               tcMap[tcid] = o
             } else {
               val localDisc = o.optString("cardStatus") == "DISCONTINUED" || o.optString("discontinuedAt").isNotBlank()
               val remoteDisc = ex.optString("cardStatus") == "DISCONTINUED" || ex.optString("discontinuedAt").isNotBlank()
-              val localDone = o.optString("cardStatus") == "COMPLETED"
-              val remoteDone = ex.optString("cardStatus") == "COMPLETED"
-              fun countDoneSessions(obj: JSONObject): Int {
-                val arr = obj.optJSONArray("sessions") ?: return 0
-                var c = 0
-                for (si in 0 until arr.length()) {
-                  if (arr.optJSONObject(si)?.optString("status") == "COMPLETED") c++
+              val isDiscontinued = localDisc || remoteDisc
+
+              val exSessArr = ex.optJSONArray("sessions") ?: JSONArray()
+              val loSessArr = o.optJSONArray("sessions") ?: JSONArray()
+              val exByNo = mutableMapOf<Int, JSONObject>()
+              val loByNo = mutableMapOf<Int, JSONObject>()
+              for (si in 0 until exSessArr.length()) {
+                exSessArr.optJSONObject(si)?.let { s -> exByNo[s.optInt("sessionNumber", si + 1)] = s }
+              }
+              for (si in 0 until loSessArr.length()) {
+                loSessArr.optJSONObject(si)?.let { s -> loByNo[s.optInt("sessionNumber", si + 1)] = s }
+              }
+              val allSessionNos = (exByNo.keys + loByNo.keys).sorted()
+              val mergedSessArr = JSONArray()
+              var completedCount = 0
+              var allFinished = allSessionNos.isNotEmpty()
+              for (sNo in allSessionNos) {
+                val s1 = loByNo[sNo]
+                val s2 = exByNo[sNo]
+                val winnerSess = when {
+                  s1?.optString("status") == "COMPLETED" -> s1
+                  s2?.optString("status") == "COMPLETED" -> s2
+                  isDiscontinued -> JSONObject((s1 ?: s2).toString()).apply { put("status", "DISCONTINUED") }
+                  s1 != null && s1.optString("status") != "PENDING" -> s1
+                  s2 != null && s2.optString("status") != "PENDING" -> s2
+                  else -> s1 ?: s2
                 }
-                return c
+                if (winnerSess != null) {
+                  val st = winnerSess.optString("status")
+                  if (st == "COMPLETED") completedCount++
+                  if (st != "COMPLETED" && st != "CANCELLED") allFinished = false
+                  mergedSessArr.put(winnerSess)
+                }
               }
-              val localCount = countDoneSessions(o)
-              val remoteCount = countDoneSessions(ex)
-              val winner = when {
-                localDisc && !remoteDisc -> o
-                remoteDisc && !localDisc -> ex
-                localDone && !remoteDone -> o
-                remoteDone && !localDone -> ex
-                remoteCount > localCount -> ex
-                else -> o
+
+              val base = if (loByNo.size >= exByNo.size) JSONObject(o.toString()) else JSONObject(ex.toString())
+              val mergedStatus = when {
+                isDiscontinued -> "DISCONTINUED"
+                allFinished -> "COMPLETED"
+                completedCount > 0 -> "IN_PROGRESS"
+                else -> base.optString("cardStatus", "IN_PROGRESS")
               }
-              tcMap[tcid] = winner
+              base.put("sessions", mergedSessArr)
+              base.put("totalSessions", mergedSessArr.length())
+              base.put("cardStatus", mergedStatus)
+              if (base.optString("consultationInvoiceId").isBlank()) {
+                val invId = o.optString("consultationInvoiceId").ifBlank { ex.optString("consultationInvoiceId") }
+                if (invId.isNotBlank()) base.put("consultationInvoiceId", invId)
+              }
+              tcMap[tcid] = base
             }
           }
         }
@@ -587,7 +661,7 @@ END $$;
       }
       userMap.values.forEach { mergedUserArr.put(it) }
 
-      // --- Merge Lab Orders ---
+      // --- Merge Lab Orders (tombstone-filtered) ---
       val mergedLabOrdersArr = JSONArray()
       val labOrdersMap = mutableMapOf<String, JSONObject>()
       if (remoteDoc != null && (remoteDoc.has("lab_orders") || remoteDoc.has("labOrders"))) {
@@ -596,7 +670,10 @@ END $$;
           for (i in 0 until rArr.length()) {
             val o = rArr.getJSONObject(i)
             val lid = o.optString("id")
-            if (lid.isNotBlank()) labOrdersMap[lid] = o
+            val pid = o.optString("patientId")
+            if (lid.isNotBlank() && !deletedLabOrderIds.contains(lid) && !deletedPatientIds.contains(pid)) {
+              labOrdersMap[lid] = o
+            }
           }
         }
       }
@@ -606,7 +683,8 @@ END $$;
           for (i in 0 until lArr.length()) {
             val o = lArr.getJSONObject(i)
             val lid = o.optString("id")
-            if (lid.isNotBlank()) {
+            val pid = o.optString("patientId")
+            if (lid.isNotBlank() && !deletedLabOrderIds.contains(lid) && !deletedPatientIds.contains(pid)) {
               val ex = labOrdersMap[lid]
               if (ex == null) {
                 labOrdersMap[lid] = o
@@ -629,7 +707,7 @@ END $$;
       }
       labOrdersMap.values.forEach { mergedLabOrdersArr.put(it) }
 
-      // --- Merge Lab Invoices ---
+      // --- Merge Lab Invoices (tombstone-filtered) ---
       val mergedLabInvoicesArr = JSONArray()
       val labInvoicesMap = mutableMapOf<String, JSONObject>()
       if (remoteDoc != null && (remoteDoc.has("lab_invoices") || remoteDoc.has("labInvoices"))) {
@@ -638,7 +716,10 @@ END $$;
           for (i in 0 until rArr.length()) {
             val o = rArr.getJSONObject(i)
             val liid = o.optString("id")
-            if (liid.isNotBlank()) labInvoicesMap[liid] = o
+            val pid = o.optString("patientId")
+            if (liid.isNotBlank() && !deletedLabInvoiceIds.contains(liid) && !deletedPatientIds.contains(pid)) {
+              labInvoicesMap[liid] = o
+            }
           }
         }
       }
@@ -648,7 +729,10 @@ END $$;
           for (i in 0 until lArr.length()) {
             val o = lArr.getJSONObject(i)
             val liid = o.optString("id")
-            if (liid.isNotBlank()) labInvoicesMap[liid] = o
+            val pid = o.optString("patientId")
+            if (liid.isNotBlank() && !deletedLabInvoiceIds.contains(liid) && !deletedPatientIds.contains(pid)) {
+              labInvoicesMap[liid] = o
+            }
           }
         }
       }
@@ -672,6 +756,48 @@ END $$;
         com.example.data.ClinicDataPersistence.settingsToJson(preferred)
       } else localSettingsObj ?: remoteSettingsObj
 
+      // --- Merge Lab Templates & Audit Logs (optional columns, newest-wins / ID union) ---
+      val mergedLabTemplatesArr = JSONArray()
+      val labTmplMap = mutableMapOf<String, JSONObject>()
+      (remoteDoc?.optJSONArray("lab_templates") ?: remoteDoc?.optJSONArray("labTemplates"))?.let { arr ->
+        for (i in 0 until arr.length()) {
+          val o = arr.getJSONObject(i)
+          val id = o.optString("id")
+          if (id.isNotBlank() && !deletedLabTemplateIds.contains(id)) labTmplMap[id] = o
+        }
+      }
+      (root.optJSONArray("labTemplates") ?: root.optJSONArray("lab_templates"))?.let { arr ->
+        for (i in 0 until arr.length()) {
+          val o = arr.getJSONObject(i)
+          val id = o.optString("id")
+          if (id.isNotBlank() && !deletedLabTemplateIds.contains(id)) {
+            val ex = labTmplMap[id]
+            if (ex == null || o.optLong("updatedAt", 0L) >= ex.optLong("updatedAt", 0L)) {
+              labTmplMap[id] = o
+            }
+          }
+        }
+      }
+      labTmplMap.values.forEach { mergedLabTemplatesArr.put(it) }
+
+      val mergedAuditLogsArr = JSONArray()
+      val auditMap = mutableMapOf<String, JSONObject>()
+      (remoteDoc?.optJSONArray("audit_logs") ?: remoteDoc?.optJSONArray("auditLogs"))?.let { arr ->
+        for (i in 0 until arr.length()) {
+          val o = arr.getJSONObject(i)
+          val id = o.optString("id")
+          if (id.isNotBlank()) auditMap[id] = o
+        }
+      }
+      (root.optJSONArray("auditLogs") ?: root.optJSONArray("audit_logs"))?.let { arr ->
+        for (i in 0 until arr.length()) {
+          val o = arr.getJSONObject(i)
+          val id = o.optString("id")
+          if (id.isNotBlank()) auditMap[id] = o
+        }
+      }
+      auditMap.values.sortedByDescending { it.optString("timestamp") }.take(1500).forEach { mergedAuditLogsArr.put(it) }
+
       // Build complete merged document for local persistence update
       val localFullMergedDoc = JSONObject().apply {
         put("id", "shwe_khit_primary_db")
@@ -689,19 +815,21 @@ END $$;
         put("users", mergedUserArr)
         put("labOrders", mergedLabOrdersArr)
         put("labInvoices", mergedLabInvoicesArr)
+        put("labTemplates", mergedLabTemplatesArr)
+        put("auditLogs", mergedAuditLogsArr)
         if (mergedSettingsObj != null) {
           put("clinicSettings", mergedSettingsObj)
           put("settings", mergedSettingsObj)
         }
-        val delPatArr = JSONArray()
-        deletedPatientIds.forEach { delPatArr.put(it) }
-        put("deletedPatientIds", delPatArr)
-        val delMedArr = JSONArray()
-        deletedMedicineIds.forEach { delMedArr.put(it) }
-        put("deletedMedicineIds", delMedArr)
-        val delTcArrOut = JSONArray()
-        deletedTreatmentCardIds.forEach { delTcArrOut.put(it) }
-        put("deletedTreatmentCardIds", delTcArrOut)
+        put("deletedPatientIds", JSONArray(deletedPatientIds.toList()))
+        put("deletedConsultationIds", JSONArray(deletedConsultationIds.toList()))
+        put("deletedMedicineIds", JSONArray(deletedMedicineIds.toList()))
+        put("deletedInvoiceIds", JSONArray(deletedInvoiceIds.toList()))
+        put("deletedUserIds", JSONArray(deletedUserIds.toList()))
+        put("deletedTreatmentCardIds", JSONArray(deletedTreatmentCardIds.toList()))
+        put("deletedLabOrderIds", JSONArray(deletedLabOrderIds.toList()))
+        put("deletedLabInvoiceIds", JSONArray(deletedLabInvoiceIds.toList()))
+        put("deletedLabTemplateIds", JSONArray(deletedLabTemplateIds.toList()))
       }
 
       // Build cloud payload matching remote table column capabilities
@@ -734,31 +862,51 @@ END $$;
           val colName = if (remoteDoc.has("lab_invoices")) "lab_invoices" else "labInvoices"
           put(colName, mergedLabInvoicesArr)
         }
+        if (remoteDoc != null && (remoteDoc.has("lab_templates") || remoteDoc.has("labTemplates"))) {
+          val colName = if (remoteDoc.has("lab_templates")) "lab_templates" else "labTemplates"
+          put(colName, mergedLabTemplatesArr)
+        }
+        if (remoteDoc != null && (remoteDoc.has("audit_logs") || remoteDoc.has("auditLogs"))) {
+          val colName = if (remoteDoc.has("audit_logs")) "audit_logs" else "auditLogs"
+          put(colName, mergedAuditLogsArr)
+        }
         if (mergedSettingsObj != null && (remoteDoc == null || remoteDoc.has("settings") || remoteDoc.has("clinicSettings"))) {
           put("settings", mergedSettingsObj)
         }
         if (remoteDoc != null && remoteDoc.has("deleted_patient_ids")) {
-          val delArr = JSONArray()
-          deletedPatientIds.forEach { delArr.put(it) }
-          put("deleted_patient_ids", delArr)
+          put("deleted_patient_ids", JSONArray(deletedPatientIds.toList()))
+        }
+        if (remoteDoc != null && (remoteDoc.has("deleted_consultation_ids") || remoteDoc.has("deletedConsultationIds"))) {
+          val colName = if (remoteDoc.has("deleted_consultation_ids")) "deleted_consultation_ids" else "deletedConsultationIds"
+          put(colName, JSONArray(deletedConsultationIds.toList()))
+        }
+        if (remoteDoc != null && (remoteDoc.has("deleted_treatment_card_ids") || remoteDoc.has("deletedTreatmentCardIds"))) {
+          val colName = if (remoteDoc.has("deleted_treatment_card_ids")) "deleted_treatment_card_ids" else "deletedTreatmentCardIds"
+          put(colName, JSONArray(deletedTreatmentCardIds.toList()))
         }
         if (remoteDoc != null && (remoteDoc.has("deleted_medicine_ids") || remoteDoc.has("deletedMedicineIds"))) {
-          val delArr = JSONArray()
-          deletedMedicineIds.forEach { delArr.put(it) }
           val colName = if (remoteDoc.has("deleted_medicine_ids")) "deleted_medicine_ids" else "deletedMedicineIds"
-          put(colName, delArr)
+          put(colName, JSONArray(deletedMedicineIds.toList()))
         }
         if (remoteDoc != null && (remoteDoc.has("deleted_invoice_ids") || remoteDoc.has("deletedInvoiceIds"))) {
-          val delArr = JSONArray()
-          deletedInvoiceIds.forEach { delArr.put(it) }
           val colName = if (remoteDoc.has("deleted_invoice_ids")) "deleted_invoice_ids" else "deletedInvoiceIds"
-          put(colName, delArr)
+          put(colName, JSONArray(deletedInvoiceIds.toList()))
         }
         if (remoteDoc != null && (remoteDoc.has("deleted_user_ids") || remoteDoc.has("deletedUserIds"))) {
-          val delArr = JSONArray()
-          deletedUserIds.forEach { delArr.put(it) }
           val colName = if (remoteDoc.has("deleted_user_ids")) "deleted_user_ids" else "deletedUserIds"
-          put(colName, delArr)
+          put(colName, JSONArray(deletedUserIds.toList()))
+        }
+        if (remoteDoc != null && (remoteDoc.has("deleted_lab_order_ids") || remoteDoc.has("deletedLabOrderIds"))) {
+          val colName = if (remoteDoc.has("deleted_lab_order_ids")) "deleted_lab_order_ids" else "deletedLabOrderIds"
+          put(colName, JSONArray(deletedLabOrderIds.toList()))
+        }
+        if (remoteDoc != null && (remoteDoc.has("deleted_lab_invoice_ids") || remoteDoc.has("deletedLabInvoiceIds"))) {
+          val colName = if (remoteDoc.has("deleted_lab_invoice_ids")) "deleted_lab_invoice_ids" else "deletedLabInvoiceIds"
+          put(colName, JSONArray(deletedLabInvoiceIds.toList()))
+        }
+        if (remoteDoc != null && (remoteDoc.has("deleted_lab_template_ids") || remoteDoc.has("deletedLabTemplateIds"))) {
+          val colName = if (remoteDoc.has("deleted_lab_template_ids")) "deleted_lab_template_ids" else "deletedLabTemplateIds"
+          put(colName, JSONArray(deletedLabTemplateIds.toList()))
         }
       }
 

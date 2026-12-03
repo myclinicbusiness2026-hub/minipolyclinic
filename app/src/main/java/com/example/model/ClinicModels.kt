@@ -116,7 +116,8 @@ data class StockBatch(
   val quantity: Double,
   val costPricePerUnit: Double,
   val supplierName: String? = null,
-  val lastUpdated: Long = System.currentTimeMillis()
+  val lastUpdated: Long = System.currentTimeMillis(),
+  val sellingPricePerUnit: Double? = null
 ) {
   constructor(
     batchNumber: String,
@@ -124,8 +125,9 @@ data class StockBatch(
     quantity: Int,
     costPricePerUnit: Double,
     supplierName: String? = null,
-    lastUpdated: Long = System.currentTimeMillis()
-  ) : this(batchNumber, expiryDate, quantity.toDouble(), costPricePerUnit, supplierName, lastUpdated)
+    lastUpdated: Long = System.currentTimeMillis(),
+    sellingPricePerUnit: Double? = null
+  ) : this(batchNumber, expiryDate, quantity.toDouble(), costPricePerUnit, supplierName, lastUpdated, sellingPricePerUnit)
 }
 
 data class Medicine(
@@ -175,8 +177,12 @@ data class Medicine(
   val sortedBatches: List<StockBatch> get() = batches.filter { it.quantity > 0.0 }.sortedBy { it.expiryDate }
   val allBatches: List<StockBatch> get() = batches.sortedBy { it.expiryDate }
   val earliestExpiry: String get() = sortedBatches.firstOrNull()?.expiryDate ?: (batches.firstOrNull()?.expiryDate ?: "N/A")
+  val activeBatch: StockBatch? get() = sortedBatches.firstOrNull() ?: batches.firstOrNull()
+  val activeSupplierName: String get() = activeBatch?.supplierName?.takeIf { it.isNotBlank() } ?: primarySupplier
   val latestCostPrice: Double get() = sortedBatches.firstOrNull()?.costPricePerUnit ?: (batches.firstOrNull()?.costPricePerUnit ?: 0.0)
   val calculatedSellingPrice: Double get() {
+    val activeBatchPrice = sortedBatches.firstOrNull()?.sellingPricePerUnit
+    if (activeBatchPrice != null && activeBatchPrice > 0.0) return kotlin.math.round(activeBatchPrice)
     if (customSellingPrice != null && customSellingPrice > 0.0) return kotlin.math.round(customSellingPrice)
     val cost = latestCostPrice
     return kotlin.math.round(cost + (cost * (profitMarginPercent / 100.0)))

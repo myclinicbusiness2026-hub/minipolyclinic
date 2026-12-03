@@ -17,8 +17,8 @@ android {
         applicationId = "com.aistudio.shwekhitclinic.vxqmp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 97
-        versionName = "1.5.73"
+        versionCode = 98
+        versionName = "1.5.74"
     }
 
     signingConfigs {

@@ -343,6 +343,7 @@ fun StockInScreen(
           }
 
           if (isExistingMedicineSelected) {
+            val matchedExisting = medicines.find { it.name.equals(tradeName.trim(), ignoreCase = true) }
             Spacer(modifier = Modifier.height(4.dp))
             Surface(
               modifier = Modifier.fillMaxWidth(),
@@ -350,18 +351,29 @@ fun StockInScreen(
               color = SoftGreenContainer,
               border = BorderStroke(0.8.dp, MedicalGreen.copy(alpha = 0.5f))
             ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(13.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                  "ရှိပြီးသားဆေးဝါးဖြစ်ပါသည်။ Batch အသစ် (သို့) Expire Date အသစ်ဖြင့် ထပ်မံဖြည့်သွင်းပါမည် (FEFO နီးရာမှ အရင်နှုတ်ပါမည်)။",
-                  fontSize = 9.5.sp,
-                  fontWeight = FontWeight.Medium,
-                  color = MedicalGreenDark
-                )
+              Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(13.dp))
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(
+                    "ရှိပြီးသားဆေးဝါးဖြစ်ပါသည်။ ဆေးဆိုင်နှင့် ဝယ်/ရောင်းဈေး မတူလျှင် Batch အသစ်အဖြစ် သီးခြားမှတ်သားပေးပါမည် (FEFO နီးရာမှ အရင်နှုတ်ပါမည်)။",
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MedicalGreenDark
+                  )
+                }
+                if (matchedExisting != null && matchedExisting.batches.isNotEmpty()) {
+                  val batchSummary = matchedExisting.allBatches.joinToString(" | ") { b ->
+                    val sup = b.supplierName?.takeIf { it.isNotBlank() } ?: matchedExisting.primarySupplier.ifBlank { "-" }
+                    val sell = b.sellingPricePerUnit?.toInt() ?: matchedExisting.sellingPrice.toInt()
+                    "${b.batchNumber}: $sup (ဝယ် ${b.costPricePerUnit.toInt()} / ရောင်း $sell Ks, Qty ${b.quantity.toInt()})"
+                  }
+                  Text(
+                    "လက်ရှိ Batch များ: $batchSummary",
+                    fontSize = 8.5.sp,
+                    color = SlateDark
+                  )
+                }
               }
             }
           }

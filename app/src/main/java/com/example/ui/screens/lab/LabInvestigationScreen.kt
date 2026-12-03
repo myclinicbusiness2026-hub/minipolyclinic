@@ -60,6 +60,52 @@ import java.util.*
  * - Walk-in direct lab patient support (no OPD consultation queue required).
  * - Canon A4 letterhead printing (blank for analyzer feed / full report) & thermal cash vouchers.
  */
+private fun normalizeLabDateToIso(raw: String): String {
+  if (raw.isBlank()) return ""
+  val ascii = raw.trim()
+    .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
+    .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
+  val isoMatch = Regex("""(\d{4}-\d{2}-\d{2})""").find(ascii)
+  if (isoMatch != null) return isoMatch.groupValues[1]
+  val dmyMatch = Regex("""(\d{1,2})[/-](\d{1,2})[/-](\d{4})""").find(ascii)
+  if (dmyMatch != null) {
+    val d = dmyMatch.groupValues[1].toIntOrNull() ?: 1
+    val m = dmyMatch.groupValues[2].toIntOrNull() ?: 1
+    val y = dmyMatch.groupValues[3].toIntOrNull() ?: 2026
+    return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
+  }
+  return ascii.take(10)
+}
+
+private fun matchesLabDateFilter(
+  rawDate: String,
+  filterCode: String,
+  todayStr: String,
+  yesterdayStr: String,
+  weekStartStr: String,
+  thisMonthStr: String,
+  lastMonthStr: String,
+  customFromStr: String,
+  customToStr: String
+): Boolean {
+  if (filterCode == "ALL") return true
+  val iso = normalizeLabDateToIso(rawDate)
+  if (iso.isBlank()) return false
+  return when (filterCode) {
+    "TODAY" -> iso == todayStr
+    "YESTERDAY" -> iso == yesterdayStr
+    "WEEK" -> iso in weekStartStr..todayStr
+    "MONTH" -> iso.startsWith(thisMonthStr)
+    "LAST_MONTH" -> iso.startsWith(lastMonthStr)
+    "CUSTOM" -> {
+      val low = minOf(customFromStr, customToStr)
+      val high = maxOf(customFromStr, customToStr)
+      iso in low..high
+    }
+    else -> true
+  }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LabInvestigationScreen(
@@ -81,20 +127,27 @@ fun LabInvestigationScreen(
 
   var selectedTab by remember { mutableStateOf(0) }
   var searchQuery by remember { mutableStateOf("") }
-  var selectedDateFilter by remember { mutableStateOf("ALL") } // "ALL", "TODAY", "YESTERDAY", "MONTH", "LAST_MONTH"
+  var selectedDateFilter by remember { mutableStateOf("ALL") } // "ALL", "TODAY", "YESTERDAY", "WEEK", "MONTH", "LAST_MONTH", "CUSTOM"
 
-  val todayStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
+  val todayStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
   val yesterdayStr = remember {
     val cal = Calendar.getInstance()
     cal.add(Calendar.DAY_OF_YEAR, -1)
-    SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(cal.time)
+    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
   }
-  val thisMonthStr = remember { SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(Date()) }
+  val weekStartStr = remember {
+    val cal = Calendar.getInstance()
+    cal.add(Calendar.DAY_OF_YEAR, -6)
+    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+  }
+  val thisMonthStr = remember { SimpleDateFormat("yyyy-MM", Locale.US).format(Date()) }
   val lastMonthStr = remember {
     val cal = Calendar.getInstance()
     cal.add(Calendar.MONTH, -1)
-    SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(cal.time)
+    SimpleDateFormat("yyyy-MM", Locale.US).format(cal.time)
   }
+  var customFromDate by remember { mutableStateOf("$thisMonthStr-01") }
+  var customToDate by remember { mutableStateOf(todayStr) }
 
   // Modals state
   var showNewOrderDialog by remember { mutableStateOf(false) }
@@ -115,53 +168,67 @@ fun LabInvestigationScreen(
   }
 
   // Filtered orders
-  val queueOrders = remember(labOrders, searchQuery, selectedDateFilter) {
+  val queueOrders = remember(labOrders, searchQuery, selectedDateFilter, customFromDate, customToDate) {
     labOrders.filter { it.status == LabOrderStatus.ORDERED || it.status == LabOrderStatus.SAMPLE_COLLECTED }
       .filter { ord ->
-        val matchesDate = when (selectedDateFilter) {
-          "TODAY" -> ord.orderDate.startsWith(todayStr)
-          "YESTERDAY" -> ord.orderDate.startsWith(yesterdayStr)
-          "MONTH" -> ord.orderDate.startsWith(thisMonthStr)
-          "LAST_MONTH" -> ord.orderDate.startsWith(lastMonthStr)
-          else -> true
-        }
+        val matchesDate = matchesLabDateFilter(
+          rawDate = ord.orderDate,
+          filterCode = selectedDateFilter,
+          todayStr = todayStr,
+          yesterdayStr = yesterdayStr,
+          weekStartStr = weekStartStr,
+          thisMonthStr = thisMonthStr,
+          lastMonthStr = lastMonthStr,
+          customFromStr = customFromDate,
+          customToStr = customToDate
+        )
         val matchesQuery = searchQuery.isBlank() ||
           ord.patientName.contains(searchQuery, ignoreCase = true) ||
           ord.patientHn.contains(searchQuery, ignoreCase = true) ||
           ord.orderNumber.contains(searchQuery, ignoreCase = true) ||
-          ord.orderDate.contains(searchQuery, ignoreCase = true)
+          ord.orderDate.contains(searchQuery, ignoreCase = true) ||
+          ord.items.any { it.testName.contains(searchQuery, ignoreCase = true) }
         matchesDate && matchesQuery
       }
   }
 
-  val completedOrders = remember(labOrders, searchQuery, selectedDateFilter) {
+  val completedOrders = remember(labOrders, searchQuery, selectedDateFilter, customFromDate, customToDate) {
     labOrders.filter { it.status == LabOrderStatus.COMPLETED }
       .filter { ord ->
-        val matchesDate = when (selectedDateFilter) {
-          "TODAY" -> ord.orderDate.startsWith(todayStr)
-          "YESTERDAY" -> ord.orderDate.startsWith(yesterdayStr)
-          "MONTH" -> ord.orderDate.startsWith(thisMonthStr)
-          "LAST_MONTH" -> ord.orderDate.startsWith(lastMonthStr)
-          else -> true
-        }
+        val matchesDate = matchesLabDateFilter(
+          rawDate = ord.orderDate,
+          filterCode = selectedDateFilter,
+          todayStr = todayStr,
+          yesterdayStr = yesterdayStr,
+          weekStartStr = weekStartStr,
+          thisMonthStr = thisMonthStr,
+          lastMonthStr = lastMonthStr,
+          customFromStr = customFromDate,
+          customToStr = customToDate
+        )
         val matchesQuery = searchQuery.isBlank() ||
           ord.patientName.contains(searchQuery, ignoreCase = true) ||
           ord.patientHn.contains(searchQuery, ignoreCase = true) ||
           ord.orderNumber.contains(searchQuery, ignoreCase = true) ||
-          ord.orderDate.contains(searchQuery, ignoreCase = true)
+          ord.orderDate.contains(searchQuery, ignoreCase = true) ||
+          ord.items.any { it.testName.contains(searchQuery, ignoreCase = true) }
         matchesDate && matchesQuery
       }
   }
 
-  val filteredInvoices = remember(labInvoices, searchQuery, selectedDateFilter) {
+  val filteredInvoices = remember(labInvoices, searchQuery, selectedDateFilter, customFromDate, customToDate) {
     labInvoices.filter { inv ->
-      val matchesDate = when (selectedDateFilter) {
-        "TODAY" -> inv.timestamp.startsWith(todayStr)
-        "YESTERDAY" -> inv.timestamp.startsWith(yesterdayStr)
-        "MONTH" -> inv.timestamp.startsWith(thisMonthStr)
-        "LAST_MONTH" -> inv.timestamp.startsWith(lastMonthStr)
-        else -> true
-      }
+      val matchesDate = matchesLabDateFilter(
+        rawDate = inv.timestamp,
+        filterCode = selectedDateFilter,
+        todayStr = todayStr,
+        yesterdayStr = yesterdayStr,
+        weekStartStr = weekStartStr,
+        thisMonthStr = thisMonthStr,
+        lastMonthStr = lastMonthStr,
+        customFromStr = customFromDate,
+        customToStr = customToDate
+      )
       val matchesQuery = searchQuery.isBlank() ||
         inv.patientName.contains(searchQuery, ignoreCase = true) ||
         inv.patientHn.contains(searchQuery, ignoreCase = true) ||
@@ -171,16 +238,20 @@ fun LabInvestigationScreen(
     }
   }
 
-  val filteredExpenses = remember(labExpenses, searchQuery, selectedDateFilter) {
+  val filteredExpenses = remember(labExpenses, searchQuery, selectedDateFilter, customFromDate, customToDate) {
     labExpenses.filter { exp ->
       val expDate = exp.date.ifBlank { exp.timestamp }
-      val matchesDate = when (selectedDateFilter) {
-        "TODAY" -> expDate.startsWith(todayStr)
-        "YESTERDAY" -> expDate.startsWith(yesterdayStr)
-        "MONTH" -> expDate.startsWith(thisMonthStr)
-        "LAST_MONTH" -> expDate.startsWith(lastMonthStr)
-        else -> true
-      }
+      val matchesDate = matchesLabDateFilter(
+        rawDate = expDate,
+        filterCode = selectedDateFilter,
+        todayStr = todayStr,
+        yesterdayStr = yesterdayStr,
+        weekStartStr = weekStartStr,
+        thisMonthStr = thisMonthStr,
+        lastMonthStr = lastMonthStr,
+        customFromStr = customFromDate,
+        customToStr = customToDate
+      )
       val matchesQuery = searchQuery.isBlank() ||
         exp.title.contains(searchQuery, ignoreCase = true) ||
         exp.description.contains(searchQuery, ignoreCase = true) ||
@@ -200,100 +271,133 @@ fun LabInvestigationScreen(
         modifier = Modifier.fillMaxWidth()
       ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-          // Mobile Top Row
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              modifier = Modifier.weight(1f)
-            ) {
-              if (onNavigateBack != null) {
-                IconButton(onClick = onNavigateBack, modifier = Modifier.size(32.dp)) {
-                  Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = DarkGrayText, modifier = Modifier.size(20.dp))
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-              }
-              Surface(
-                shape = CircleShape,
-                color = Color(0xFFE0F2FE),
-                modifier = Modifier.size(32.dp)
+          // Responsive Top Row: stacks actions cleanly on mobile portrait
+          BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isMobilePortrait = maxWidth < 600.dp
+            val actionButtonsRow: @Composable () -> Unit = {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = if (isMobilePortrait) Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()) else Modifier
               ) {
-                Box(contentAlignment = Alignment.Center) {
-                  Icon(Icons.Default.Science, contentDescription = null, tint = Color(0xFF0284C7), modifier = Modifier.size(18.dp))
+                if (!isMobilePortrait) {
+                  IconButton(
+                    onClick = {
+                      viewModel.triggerWifiSync()
+                      if (clinicSettings.enableSupabaseSync && clinicSettings.supabaseUrl.isNotBlank() && clinicSettings.supabaseAnonKey.isNotBlank()) {
+                        viewModel.autoSyncToSupabaseIfEnabled()
+                        Toast.makeText(context, "Local & Cloud Sync စတင်နေပါသည်...", Toast.LENGTH_SHORT).show()
+                      } else {
+                        Toast.makeText(context, "Local Sync ပြုလုပ်နေပါသည်...", Toast.LENGTH_SHORT).show()
+                      }
+                    },
+                    modifier = Modifier.size(34.dp)
+                  ) {
+                    Icon(Icons.Default.Sync, contentDescription = "Sync", tint = Color(0xFF0284C7), modifier = Modifier.size(19.dp))
+                  }
                 }
-              }
-              Spacer(modifier = Modifier.width(8.dp))
-              Column {
-                Text(
-                  "ဓာတ်ခွဲခန်း (Laboratory)",
-                  fontSize = 14.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = SlateDark,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                  "B2B Module • A4 & Thermal",
-                  fontSize = 9.5.sp,
-                  color = SlateMuted,
-                  maxLines = 1
-                )
+                OutlinedButton(
+                  onClick = {
+                    LabPrintHelper.printBlankLetterheadA4(context, clinicSettings)
+                  },
+                  shape = RoundedCornerShape(6.dp),
+                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                  modifier = Modifier.height(32.dp),
+                  border = BorderStroke(1.dp, Color(0xFF0D9488))
+                ) {
+                  Icon(Icons.Default.Print, contentDescription = null, tint = Color(0xFF0D9488), modifier = Modifier.size(13.dp))
+                  Spacer(modifier = Modifier.width(3.dp))
+                  Text("Blank Letterhead", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D9488))
+                }
+                OutlinedButton(
+                  onClick = { showLabExpenseDialog = true },
+                  shape = RoundedCornerShape(6.dp),
+                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                  modifier = Modifier.height(32.dp),
+                  border = BorderStroke(1.dp, Color(0xFFEA580C))
+                ) {
+                  Icon(Icons.Default.ReceiptLong, contentDescription = null, tint = Color(0xFFEA580C), modifier = Modifier.size(13.dp))
+                  Spacer(modifier = Modifier.width(3.dp))
+                  Text("Lab စရိတ်", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEA580C))
+                }
+                Button(
+                  onClick = { showNewOrderDialog = true },
+                  colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                  shape = RoundedCornerShape(6.dp),
+                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                  modifier = Modifier.height(32.dp)
+                ) {
+                  Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(13.dp))
+                  Spacer(modifier = Modifier.width(3.dp))
+                  Text("စစ်ဆေးမှုအသစ်", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
               }
             }
 
-            // Mobile Action Buttons: Sync, Blank Letterhead, Lab Expense & New Order
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-              IconButton(
-                onClick = {
-                  viewModel.triggerWifiSync()
-                  if (clinicSettings.enableSupabaseSync && clinicSettings.supabaseUrl.isNotBlank() && clinicSettings.supabaseAnonKey.isNotBlank()) {
-                    viewModel.autoSyncToSupabaseIfEnabled()
-                    Toast.makeText(context, "Local & Cloud Sync စတင်နေပါသည်...", Toast.LENGTH_SHORT).show()
-                  } else {
-                    Toast.makeText(context, "Local Sync ပြုလုပ်နေပါသည်...", Toast.LENGTH_SHORT).show()
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  modifier = Modifier.weight(1f)
+                ) {
+                  if (onNavigateBack != null) {
+                    IconButton(onClick = onNavigateBack, modifier = Modifier.size(32.dp)) {
+                      Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = DarkGrayText, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
                   }
-                },
-                modifier = Modifier.size(34.dp)
-              ) {
-                Icon(Icons.Default.Sync, contentDescription = "Sync", tint = Color(0xFF0284C7), modifier = Modifier.size(19.dp))
+                  Surface(
+                    shape = CircleShape,
+                    color = Color(0xFFE0F2FE),
+                    modifier = Modifier.size(32.dp)
+                  ) {
+                    Box(contentAlignment = Alignment.Center) {
+                      Icon(Icons.Default.Science, contentDescription = null, tint = Color(0xFF0284C7), modifier = Modifier.size(18.dp))
+                    }
+                  }
+                  Spacer(modifier = Modifier.width(8.dp))
+                  Column {
+                    Text(
+                      "ဓာတ်ခွဲခန်း (Laboratory)",
+                      fontSize = 14.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = SlateDark,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                      "B2B Module • A4 & Thermal",
+                      fontSize = 9.5.sp,
+                      color = SlateMuted,
+                      maxLines = 1
+                    )
+                  }
+                }
+                if (isMobilePortrait) {
+                  IconButton(
+                    onClick = {
+                      viewModel.triggerWifiSync()
+                      if (clinicSettings.enableSupabaseSync && clinicSettings.supabaseUrl.isNotBlank() && clinicSettings.supabaseAnonKey.isNotBlank()) {
+                        viewModel.autoSyncToSupabaseIfEnabled()
+                        Toast.makeText(context, "Local & Cloud Sync စတင်နေပါသည်...", Toast.LENGTH_SHORT).show()
+                      } else {
+                        Toast.makeText(context, "Local Sync ပြုလုပ်နေပါသည်...", Toast.LENGTH_SHORT).show()
+                      }
+                    },
+                    modifier = Modifier.size(34.dp)
+                  ) {
+                    Icon(Icons.Default.Sync, contentDescription = "Sync", tint = Color(0xFF0284C7), modifier = Modifier.size(19.dp))
+                  }
+                } else {
+                  actionButtonsRow()
+                }
               }
-              OutlinedButton(
-                onClick = {
-                  LabPrintHelper.printBlankLetterheadA4(context, clinicSettings)
-                },
-                shape = RoundedCornerShape(6.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                modifier = Modifier.height(34.dp),
-                border = BorderStroke(1.dp, Color(0xFF0D9488))
-              ) {
-                Icon(Icons.Default.Print, contentDescription = null, tint = Color(0xFF0D9488), modifier = Modifier.size(13.dp))
-                Spacer(modifier = Modifier.width(3.dp))
-                Text("📄 Blank Letterhead", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D9488))
-              }
-              OutlinedButton(
-                onClick = { showLabExpenseDialog = true },
-                shape = RoundedCornerShape(6.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                modifier = Modifier.height(34.dp),
-                border = BorderStroke(1.dp, Color(0xFFEA580C))
-              ) {
-                Icon(Icons.Default.ReceiptLong, contentDescription = null, tint = Color(0xFFEA580C), modifier = Modifier.size(13.dp))
-                Spacer(modifier = Modifier.width(3.dp))
-                Text("Lab စရိတ်", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEA580C))
-              }
-              Button(
-                onClick = { showNewOrderDialog = true },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
-                shape = RoundedCornerShape(6.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                modifier = Modifier.height(34.dp)
-              ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(13.dp))
-                Spacer(modifier = Modifier.width(3.dp))
-                Text("စစ်ဆေးမှုအသစ်", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+              if (isMobilePortrait) {
+                actionButtonsRow()
               }
             }
           }
@@ -396,8 +500,10 @@ fun LabInvestigationScreen(
                 Pair("ALL", "အားလုံး (All)"),
                 Pair("TODAY", "ယနေ့ (Today)"),
                 Pair("YESTERDAY", "ယမန်နေ့"),
+                Pair("WEEK", "၇ ရက် (7 Days)"),
                 Pair("MONTH", "ဒီလ (This Month)"),
-                Pair("LAST_MONTH", "ပြီးခဲ့သည့်လ")
+                Pair("LAST_MONTH", "ပြီးခဲ့သည့်လ"),
+                Pair("CUSTOM", "ရက်အပိုင်းအခြား (Range)")
               ).forEach { (code, label) ->
                 val isSel = selectedDateFilter == code
                 FilterChip(
@@ -411,6 +517,52 @@ fun LabInvestigationScreen(
                   shape = RoundedCornerShape(14.dp),
                   modifier = Modifier.height(26.dp)
                 )
+              }
+            }
+
+            if (selectedDateFilter == "CUSTOM") {
+              Spacer(modifier = Modifier.height(6.dp))
+              fun pickRangeDate(currentIso: String, onPicked: (String) -> Unit) {
+                val cal = Calendar.getInstance()
+                try {
+                  SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(currentIso)?.let { cal.time = it }
+                } catch (_: Exception) {}
+                android.app.DatePickerDialog(
+                  context,
+                  { _, y, m, d ->
+                    onPicked(String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d))
+                  },
+                  cal.get(Calendar.YEAR),
+                  cal.get(Calendar.MONTH),
+                  cal.get(Calendar.DAY_OF_MONTH)
+                ).show()
+              }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                OutlinedButton(
+                  onClick = { pickRangeDate(customFromDate) { customFromDate = it } },
+                  modifier = Modifier.weight(1f).height(30.dp),
+                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                  shape = RoundedCornerShape(6.dp)
+                ) {
+                  Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(13.dp), tint = Color(0xFF0284C7))
+                  Spacer(modifier = Modifier.width(4.dp))
+                  Text("မှ: $customFromDate", fontSize = 10.sp, color = DarkGrayText)
+                }
+                Text("→", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SlateMuted)
+                OutlinedButton(
+                  onClick = { pickRangeDate(customToDate) { customToDate = it } },
+                  modifier = Modifier.weight(1f).height(30.dp),
+                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                  shape = RoundedCornerShape(6.dp)
+                ) {
+                  Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(13.dp), tint = Color(0xFF0284C7))
+                  Spacer(modifier = Modifier.width(4.dp))
+                  Text("ထိ: $customToDate", fontSize = 10.sp, color = DarkGrayText)
+                }
               }
             }
           }

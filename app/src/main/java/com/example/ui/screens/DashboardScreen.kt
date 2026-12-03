@@ -78,6 +78,7 @@ fun DashboardScreen(
   val todayNetBalance = todayRevenue - todayExpenses
 
   val currencyFmt = NumberFormat.getNumberInstance(Locale.US)
+  val isMobilePortrait = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
 
   // ---------------- 1. DATA PREPARATION FOR DAILY & MONTHLY TRENDS ----------------
   val dailyStats = remember(consultations, invoices, patients) {
@@ -338,55 +339,115 @@ fun DashboardScreen(
 
     // 2. Real-time Live Queue & Financial Status Ticker
     item {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-      ) {
-        DashboardMetricBadge(
-          title = "Waiting",
-          labelMm = "စောင့်ဆိုင်း",
-          value = "$waitingCount",
-          color = StatusWarning,
-          icon = Icons.Default.HourglassEmpty,
-          modifier = Modifier.weight(1f),
-          onClick = { onNavigateToTab(1) }
-        )
-        DashboardMetricBadge(
-          title = "Consulting",
-          labelMm = "စမ်းသပ်ဆဲ",
-          value = "$inConsultCount",
-          color = OceanGreenPrimary,
-          icon = Icons.Default.MedicalServices,
-          modifier = Modifier.weight(1f),
-          onClick = { onNavigateToTab(2) }
-        )
-        DashboardMetricBadge(
-          title = "Pharmacy",
-          labelMm = "ဆေးထုတ်",
-          value = "$pharmacyCount",
-          color = Color(0xFF0F766E),
-          icon = Icons.Default.Medication,
-          modifier = Modifier.weight(1f),
-          onClick = { onNavigateToTab(3) }
-        )
-        DashboardMetricBadge(
-          title = "Low Stock",
-          labelMm = "စတော့နည်း",
-          value = "$lowStockCount",
-          color = if (lowStockCount > 0) StatusCritical else StatusSuccess,
-          icon = Icons.Default.WarningAmber,
-          modifier = Modifier.weight(1f),
-          onClick = { onNavigateToTab(6) }
-        )
-        DashboardMetricBadge(
-          title = "Today Net",
-          labelMm = "ဝင်ငွေ",
-          value = "${currencyFmt.format(todayNetBalance.toInt())} K",
-          color = MedicalGreenDark,
-          icon = Icons.Default.AccountBalanceWallet,
-          modifier = Modifier.weight(1.3f),
-          onClick = { onNavigateToTab(7) }
-        )
+      if (isMobilePortrait) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            DashboardMetricBadge(
+              title = "Waiting",
+              labelMm = "စောင့်ဆိုင်း",
+              value = "$waitingCount",
+              color = StatusWarning,
+              icon = Icons.Default.HourglassEmpty,
+              modifier = Modifier.weight(1f),
+              onClick = { onNavigateToTab(1) }
+            )
+            DashboardMetricBadge(
+              title = "Consulting",
+              labelMm = "စမ်းသပ်ဆဲ",
+              value = "$inConsultCount",
+              color = OceanGreenPrimary,
+              icon = Icons.Default.MedicalServices,
+              modifier = Modifier.weight(1f),
+              onClick = { onNavigateToTab(2) }
+            )
+            DashboardMetricBadge(
+              title = "Pharmacy",
+              labelMm = "ဆေးထုတ်",
+              value = "$pharmacyCount",
+              color = Color(0xFF0F766E),
+              icon = Icons.Default.Medication,
+              modifier = Modifier.weight(1f),
+              onClick = { onNavigateToTab(3) }
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            DashboardMetricBadge(
+              title = "Low Stock",
+              labelMm = "စတော့နည်း",
+              value = "$lowStockCount",
+              color = if (lowStockCount > 0) StatusCritical else StatusSuccess,
+              icon = Icons.Default.WarningAmber,
+              modifier = Modifier.weight(1f),
+              onClick = { onNavigateToTab(6) }
+            )
+            DashboardMetricBadge(
+              title = "Today Net",
+              labelMm = "ဝင်ငွေ",
+              value = "${currencyFmt.format(todayNetBalance.toInt())} K",
+              color = MedicalGreenDark,
+              icon = Icons.Default.AccountBalanceWallet,
+              modifier = Modifier.weight(1.4f),
+              onClick = { onNavigateToTab(7) }
+            )
+          }
+        }
+      } else {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          DashboardMetricBadge(
+            title = "Waiting",
+            labelMm = "စောင့်ဆိုင်း",
+            value = "$waitingCount",
+            color = StatusWarning,
+            icon = Icons.Default.HourglassEmpty,
+            modifier = Modifier.weight(1f),
+            onClick = { onNavigateToTab(1) }
+          )
+          DashboardMetricBadge(
+            title = "Consulting",
+            labelMm = "စမ်းသပ်ဆဲ",
+            value = "$inConsultCount",
+            color = OceanGreenPrimary,
+            icon = Icons.Default.MedicalServices,
+            modifier = Modifier.weight(1f),
+            onClick = { onNavigateToTab(2) }
+          )
+          DashboardMetricBadge(
+            title = "Pharmacy",
+            labelMm = "ဆေးထုတ်",
+            value = "$pharmacyCount",
+            color = Color(0xFF0F766E),
+            icon = Icons.Default.Medication,
+            modifier = Modifier.weight(1f),
+            onClick = { onNavigateToTab(3) }
+          )
+          DashboardMetricBadge(
+            title = "Low Stock",
+            labelMm = "စတော့နည်း",
+            value = "$lowStockCount",
+            color = if (lowStockCount > 0) StatusCritical else StatusSuccess,
+            icon = Icons.Default.WarningAmber,
+            modifier = Modifier.weight(1f),
+            onClick = { onNavigateToTab(6) }
+          )
+          DashboardMetricBadge(
+            title = "Today Net",
+            labelMm = "ဝင်ငွေ",
+            value = "${currencyFmt.format(todayNetBalance.toInt())} K",
+            color = MedicalGreenDark,
+            icon = Icons.Default.AccountBalanceWallet,
+            modifier = Modifier.weight(1.3f),
+            onClick = { onNavigateToTab(7) }
+          )
+        }
       }
     }
 
@@ -547,14 +608,10 @@ fun DashboardScreen(
 
           Spacer(modifier = Modifier.height(8.dp))
 
-          // Row 2: Injection/Treatment, Pharmacy OTC, Lab Direct
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-          ) {
-            // Category 3: Injection / Treatment Only
+          // Row 2: Injection/Treatment, Pharmacy OTC, Lab Direct (2+1 grid on narrow portrait screens)
+          val catInjCard: @Composable (Modifier) -> Unit = { mod ->
             Surface(
-              modifier = Modifier.weight(1f),
+              modifier = mod,
               shape = RoundedCornerShape(8.dp),
               color = Color(0xFFFFFBEB),
               border = BorderStroke(1.dp, Color(0xFFFDE68A))
@@ -565,21 +622,16 @@ fun DashboardScreen(
               ) {
                 Icon(Icons.Default.Healing, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("ဆေးလာထိုးသူ", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
-                Text("Injection / Treatment", fontSize = 8.5.sp, color = SlateMuted)
+                Text("ဆေးလာထိုးသူ", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Injection / Treatment", fontSize = 8.5.sp, color = SlateMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                  "$todayTreatmentOnlyCount ဦး",
-                  fontSize = 15.sp,
-                  fontWeight = FontWeight.ExtraBold,
-                  color = Color(0xFFD97706)
-                )
+                Text("$todayTreatmentOnlyCount ဦး", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFD97706))
               }
             }
-
-            // Category 4: Pharmacy Walk-in / Direct OTC
+          }
+          val catOtcCard: @Composable (Modifier) -> Unit = { mod ->
             Surface(
-              modifier = Modifier.weight(1f),
+              modifier = mod,
               shape = RoundedCornerShape(8.dp),
               color = Color(0xFFF0FDFA),
               border = BorderStroke(1.dp, Color(0xFF99F6E4))
@@ -590,21 +642,16 @@ fun DashboardScreen(
               ) {
                 Icon(Icons.Default.Medication, contentDescription = null, tint = Color(0xFF0D9488), modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("ဆေးလာဝယ်သူ", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
-                Text("Pharmacy OTC", fontSize = 8.5.sp, color = SlateMuted)
+                Text("ဆေးလာဝယ်သူ", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Pharmacy OTC", fontSize = 8.5.sp, color = SlateMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                  "$todayOtcCount ဦး",
-                  fontSize = 15.sp,
-                  fontWeight = FontWeight.ExtraBold,
-                  color = Color(0xFF0D9488)
-                )
+                Text("$todayOtcCount ဦး", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0D9488))
               }
             }
-
-            // Category 5: Direct Lab Only
+          }
+          val catLabCard: @Composable (Modifier) -> Unit = { mod ->
             Surface(
-              modifier = Modifier.weight(1f),
+              modifier = mod,
               shape = RoundedCornerShape(8.dp),
               color = Color(0xFFFAF5FF),
               border = BorderStroke(1.dp, Color(0xFFE9D5FF))
@@ -615,16 +662,27 @@ fun DashboardScreen(
               ) {
                 Icon(Icons.Default.Science, contentDescription = null, tint = Color(0xFF7E22CE), modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("ဓာတ်ခွဲခန်းသီးသန့်", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
-                Text("Lab Direct", fontSize = 8.5.sp, color = SlateMuted)
+                Text("ဓာတ်ခွဲခန်းသီးသန့်", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Lab Direct", fontSize = 8.5.sp, color = SlateMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                  "$todayLabCount ဦး",
-                  fontSize = 15.sp,
-                  fontWeight = FontWeight.ExtraBold,
-                  color = Color(0xFF7E22CE)
-                )
+                Text("$todayLabCount ဦး", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF7E22CE))
               }
+            }
+          }
+
+          if (isMobilePortrait) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                catInjCard(Modifier.weight(1f))
+                catOtcCard(Modifier.weight(1f))
+              }
+              catLabCard(Modifier.fillMaxWidth())
+            }
+          } else {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              catInjCard(Modifier.weight(1f))
+              catOtcCard(Modifier.weight(1f))
+              catLabCard(Modifier.weight(1f))
             }
           }
         }

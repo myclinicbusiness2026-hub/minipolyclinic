@@ -5,9 +5,11 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -261,113 +263,133 @@ fun ClinicLedgerScreen(
       modifier = Modifier.fillMaxWidth()
     ) {
       Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          // Filter Mode Segmented Buttons (Compact)
-          Row(
-            modifier = Modifier
-              .clip(RoundedCornerShape(6.dp))
-              .background(SoftGreenContainer)
-              .padding(2.dp)
-          ) {
-            LedgerDateFilterMode.values().forEach { mode ->
-              val isSelected = filterMode == mode
-              Box(
-                modifier = Modifier
-                  .clip(RoundedCornerShape(4.dp))
-                  .background(if (isSelected) MedicalGreen else Color.Transparent)
-                  .clickable { filterMode = mode }
-                  .padding(horizontal = 10.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center
-              ) {
-                Text(
-                  mode.myanmarLabel,
-                  fontSize = 11.sp,
-                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                  color = if (isSelected) PureWhite else DarkGrayText
-                )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+          val isMobilePortrait = maxWidth < 600.dp
+          val filterSegmentedContent: @Composable () -> Unit = {
+            Row(
+              modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(SoftGreenContainer)
+                .horizontalScroll(rememberScrollState())
+                .padding(2.dp)
+            ) {
+              LedgerDateFilterMode.values().forEach { mode ->
+                val isSelected = filterMode == mode
+                Box(
+                  modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (isSelected) MedicalGreen else Color.Transparent)
+                    .clickable { filterMode = mode }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Text(
+                    mode.myanmarLabel,
+                    fontSize = 11.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) PureWhite else DarkGrayText,
+                    maxLines = 1
+                  )
+                }
               }
             }
           }
+          val ledgerActionButtons: @Composable () -> Unit = {
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              modifier = if (isMobilePortrait) Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()) else Modifier
+            ) {
+              if (!isReadOnly) {
+                Button(
+                  onClick = { showAddExpenseDialog = true },
+                  colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
+                  shape = RoundedCornerShape(6.dp),
+                  modifier = Modifier.height(34.dp),
+                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) {
+                  Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                  Spacer(modifier = Modifier.width(3.dp))
+                  Text("ထွက်ငွေထည့်မည်", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                }
+              }
 
-          // Action Buttons: Add Expense, A4 Print & Export CSV
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!isReadOnly) {
               Button(
-                onClick = { showAddExpenseDialog = true },
-                colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
+                onClick = {
+                  val pInvoices = when (filterMode) {
+                    LedgerDateFilterMode.DAILY -> invoices.filter { it.dateString == selectedDateStr }
+                    LedgerDateFilterMode.MONTHLY -> invoices.filter { it.dateString.startsWith(selectedMonthStr) }
+                    LedgerDateFilterMode.CUSTOM_RANGE -> invoices.filter { it.dateString in customStartDateStr..customEndDateStr }
+                  }
+                  val pExpenses = when (filterMode) {
+                    LedgerDateFilterMode.DAILY -> expenses.filter { it.date == selectedDateStr }
+                    LedgerDateFilterMode.MONTHLY -> expenses.filter { it.date.startsWith(selectedMonthStr) }
+                    LedgerDateFilterMode.CUSTOM_RANGE -> expenses.filter { it.date in customStartDateStr..customEndDateStr }
+                  }
+                  val title = when (filterMode) {
+                    LedgerDateFilterMode.DAILY -> "နေ့စဉ် စာရင်းချုပ် အစီရင်ခံစာ (Daily Close Report)"
+                    LedgerDateFilterMode.MONTHLY -> "လစဉ် စာရင်းချုပ် အစီရင်ခံစာ (Monthly Close Report)"
+                    LedgerDateFilterMode.CUSTOM_RANGE -> "ကာလအပိုင်းအခြား စာရင်းချုပ် (Custom Date Range Report)"
+                  }
+                  val period = when (filterMode) {
+                    LedgerDateFilterMode.DAILY -> selectedDateStr
+                    LedgerDateFilterMode.MONTHLY -> selectedMonthStr
+                    LedgerDateFilterMode.CUSTOM_RANGE -> "$customStartDateStr မှ $customEndDateStr"
+                  }
+
+                  com.example.service.printing.triggerLedgerCloseA4Print(
+                    context = context,
+                    reportTitle = title,
+                    periodLabel = period,
+                    invoices = pInvoices,
+                    patients = patients,
+                    consultations = consultations,
+                    expenses = pExpenses,
+                    clinicSettings = clinicSettings,
+                    preparedByName = currentUser?.fullName ?: "Staff"
+                  )
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = OceanGreenPrimary),
                 shape = RoundedCornerShape(6.dp),
                 modifier = Modifier.height(34.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
               ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(3.dp))
-                Text("ထွက်ငွေထည့်မည်", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                Text("A4 Print", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+              }
+
+              OutlinedButton(
+                onClick = {
+                  val csv = ClinicDataPersistence.generateExpensesCsv(expenses)
+                  Toast.makeText(context, "Ledger CSV exported (${expenses.size} vouchers)", Toast.LENGTH_SHORT).show()
+                  showExportDialog = true
+                },
+                shape = RoundedCornerShape(6.dp),
+                border = BorderStroke(1.dp, MedicalGreen),
+                modifier = Modifier.height(34.dp),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+              ) {
+                Icon(Icons.Default.Download, contentDescription = null, tint = MedicalGreenDark, modifier = Modifier.size(14.dp))
+                Spacer(modifier = Modifier.width(2.dp))
+                Text("CSV", fontSize = 10.sp, color = MedicalGreenDark, fontWeight = FontWeight.Bold)
               }
             }
+          }
 
-            Button(
-              onClick = {
-                val pInvoices = when (filterMode) {
-                  LedgerDateFilterMode.DAILY -> invoices.filter { it.dateString == selectedDateStr }
-                  LedgerDateFilterMode.MONTHLY -> invoices.filter { it.dateString.startsWith(selectedMonthStr) }
-                  LedgerDateFilterMode.CUSTOM_RANGE -> invoices.filter { it.dateString in customStartDateStr..customEndDateStr }
-                }
-                val pExpenses = when (filterMode) {
-                  LedgerDateFilterMode.DAILY -> expenses.filter { it.date == selectedDateStr }
-                  LedgerDateFilterMode.MONTHLY -> expenses.filter { it.date.startsWith(selectedMonthStr) }
-                  LedgerDateFilterMode.CUSTOM_RANGE -> expenses.filter { it.date in customStartDateStr..customEndDateStr }
-                }
-                val title = when (filterMode) {
-                  LedgerDateFilterMode.DAILY -> "နေ့စဉ် စာရင်းချုပ် အစီရင်ခံစာ (Daily Close Report)"
-                  LedgerDateFilterMode.MONTHLY -> "လစဉ် စာရင်းချုပ် အစီရင်ခံစာ (Monthly Close Report)"
-                  LedgerDateFilterMode.CUSTOM_RANGE -> "ကာလအပိုင်းအခြား စာရင်းချုပ် (Custom Date Range Report)"
-                }
-                val period = when (filterMode) {
-                  LedgerDateFilterMode.DAILY -> selectedDateStr
-                  LedgerDateFilterMode.MONTHLY -> selectedMonthStr
-                  LedgerDateFilterMode.CUSTOM_RANGE -> "$customStartDateStr မှ $customEndDateStr"
-                }
-
-                com.example.service.printing.triggerLedgerCloseA4Print(
-                  context = context,
-                  reportTitle = title,
-                  periodLabel = period,
-                  invoices = pInvoices,
-                  patients = patients,
-                  consultations = consultations,
-                  expenses = pExpenses,
-                  clinicSettings = clinicSettings,
-                  preparedByName = currentUser?.fullName ?: "Staff"
-                )
-              },
-              colors = ButtonDefaults.buttonColors(containerColor = OceanGreenPrimary),
-              shape = RoundedCornerShape(6.dp),
-              modifier = Modifier.height(34.dp),
-              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-            ) {
-              Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(14.dp))
-              Spacer(modifier = Modifier.width(3.dp))
-              Text("A4 Print", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+          if (isMobilePortrait) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              filterSegmentedContent()
+              ledgerActionButtons()
             }
-
-            OutlinedButton(
-              onClick = {
-                val csv = ClinicDataPersistence.generateExpensesCsv(expenses)
-                Toast.makeText(context, "Ledger CSV exported (${expenses.size} vouchers)", Toast.LENGTH_SHORT).show()
-                showExportDialog = true
-              },
-              shape = RoundedCornerShape(6.dp),
-              border = BorderStroke(1.dp, MedicalGreen),
-              modifier = Modifier.height(34.dp),
-              contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+          } else {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
             ) {
-              Icon(Icons.Default.Download, contentDescription = null, tint = MedicalGreenDark, modifier = Modifier.size(14.dp))
-              Spacer(modifier = Modifier.width(2.dp))
-              Text("CSV", fontSize = 10.sp, color = MedicalGreenDark, fontWeight = FontWeight.Bold)
+              filterSegmentedContent()
+              ledgerActionButtons()
             }
           }
         }

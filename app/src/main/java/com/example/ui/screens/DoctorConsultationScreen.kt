@@ -99,6 +99,7 @@ private fun calculateFollowUpDueDate(followUpText: String): String? {
 
   // 3. Duration keywords fallback
   val daysToAdd = when {
+    followUpText.contains("Daily", ignoreCase = true) || followUpText.contains("နေ့စဉ်") || followUpText.contains("၁ ရက်") || followUpText.contains("မနက်ဖြန်") -> 1
     followUpText.contains("3 Days", ignoreCase = true) || followUpText.contains("၃ ရက်") -> 3
     followUpText.contains("5 Days", ignoreCase = true) || followUpText.contains("၅ ရက်") -> 5
     followUpText.contains("1 Week", ignoreCase = true) || followUpText.contains("၁ ပတ်") -> 7
@@ -113,7 +114,7 @@ private fun calculateFollowUpDueDate(followUpText: String): String? {
   }
   val cal = java.util.Calendar.getInstance()
   cal.add(java.util.Calendar.DAY_OF_YEAR, daysToAdd)
-  return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(cal.time)
+  return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(cal.time)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

@@ -482,6 +482,9 @@ object ClinicDataPersistence {
             put("costPricePerUnit", b.costPricePerUnit)
             put("supplierName", b.supplierName ?: "")
             put("lastUpdated", b.lastUpdated)
+            if (b.sellingPricePerUnit != null && b.sellingPricePerUnit > 0.0) {
+              put("sellingPricePerUnit", b.sellingPricePerUnit)
+            }
           }
           bArr.put(bObj)
         }
@@ -504,6 +507,7 @@ object ClinicDataPersistence {
         if (bArr != null) {
           for (j in 0 until bArr.length()) {
             val bo = bArr.getJSONObject(j)
+            val bSell = if (bo.has("sellingPricePerUnit") && !bo.isNull("sellingPricePerUnit")) bo.optDouble("sellingPricePerUnit", 0.0).takeIf { it > 0.0 } else null
             batches.add(
               StockBatch(
                 batchNumber = bo.optString("batchNumber"),
@@ -511,7 +515,8 @@ object ClinicDataPersistence {
                 quantity = maxOf(0.0, bo.optDouble("quantity", 0.0)),
                 costPricePerUnit = bo.optDouble("costPricePerUnit", 0.0),
                 supplierName = if (bo.has("supplierName") && !bo.isNull("supplierName")) bo.optString("supplierName") else null,
-                lastUpdated = bo.optLong("lastUpdated", System.currentTimeMillis())
+                lastUpdated = bo.optLong("lastUpdated", System.currentTimeMillis()),
+                sellingPricePerUnit = bSell
               )
             )
           }

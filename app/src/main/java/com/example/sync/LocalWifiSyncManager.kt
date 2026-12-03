@@ -53,6 +53,10 @@ class LocalWifiSyncManager(
   val syncLogs: StateFlow<List<SyncAuditEntry>> = _syncLogs.asStateFlow()
 
   private val activeSyncingPeers = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+  private val activeFastQueuePeers = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+  /** Optional lightweight callback when only queue/patient records changed via fast sync. */
+  var onPatientsOnlyUpdated: (() -> Unit)? = null
 
   private var nsdManager: NsdManager? = null
   private var nsdRegistrationListener: NsdManager.RegistrationListener? = null
@@ -225,6 +229,42 @@ class LocalWifiSyncManager(
         _localIp.value = wifiHelper.getLocalIpAddress()
         if (_isAutoSyncEnabled.value && _discoveredPeers.value.isNotEmpty()) {
           syncWithAllPeers()
+        }
+      }
+    }
+  }
+
+  /**
+   * Immediately pushes lightweight patient queue & tombstones JSON to all peers without waiting
+   * behind full payload serialization or heavy Base64 attachment transfers.
+   */
+  fun syncQueueFastNow() {
+    scope.launch(Dispatchers.IO) {
+      val peers = _discoveredPeers.value.toList()
+      if (peers.isEmpty()) return@launch
+      val deletedPatients = ClinicDataPersistence.loadDeletedPatientIds(context).toList()
+      val patients = (ClinicDataPersistence.loadPatients(context) ?: emptyList())
+        .filter { !deletedPatients.contains(it.id) }
+      val fastPayload = SyncDataPayload(
+        deviceId = deviceId,
+        deviceName = deviceName,
+        timestamp = System.currentTimeMillis(),
+        patients = patients,
+        consultations = emptyList(),
+        invoices = emptyList(),
+        medicines = emptyList(),
+        deletedPatientIds = deletedPatients
+      ).toPatientsQueueJsonString()
+
+      peers.forEach { peer ->
+        launch(Dispatchers.IO) {
+          if (!activeFastQueuePeers.add(peer.ipAddress)) return@launch
+          try {
+            httpPost("${peer.baseUrl}/sync/push", fastPayload)
+          } catch (_: Exception) {
+          } finally {
+            activeFastQueuePeers.remove(peer.ipAddress)
+          }
         }
       }
     }
@@ -622,10 +662,22 @@ class LocalWifiSyncManager(
                 exBatch.costPricePerUnit > 0.0 -> exBatch.costPricePerUnit
                 else -> 0.0
               }
+              val effectiveSell = when {
+                (rb.sellingPricePerUnit ?: 0.0) > 0.0 && (exBatch.sellingPricePerUnit ?: 0.0) > 0.0 ->
+                  if (rb.lastUpdated > exBatch.lastUpdated) rb.sellingPricePerUnit else exBatch.sellingPricePerUnit
+                (rb.sellingPricePerUnit ?: 0.0) > 0.0 -> rb.sellingPricePerUnit
+                else -> exBatch.sellingPricePerUnit
+              }
+              val effectiveSupplier = when {
+                !rb.supplierName.isNullOrBlank() && !exBatch.supplierName.isNullOrBlank() ->
+                  if (rb.lastUpdated >= exBatch.lastUpdated) rb.supplierName else exBatch.supplierName
+                !rb.supplierName.isNullOrBlank() -> rb.supplierName
+                else -> exBatch.supplierName
+              }
               val winner = if (rb.lastUpdated > exBatch.lastUpdated) {
-                rb.copy(costPricePerUnit = effectiveCost)
+                rb.copy(costPricePerUnit = effectiveCost, sellingPricePerUnit = effectiveSell, supplierName = effectiveSupplier)
               } else {
-                exBatch.copy(costPricePerUnit = effectiveCost)
+                exBatch.copy(costPricePerUnit = effectiveCost, sellingPricePerUnit = effectiveSell, supplierName = effectiveSupplier)
               }
               batchMap[key] = winner
             }
@@ -878,9 +930,14 @@ class LocalWifiSyncManager(
         }
       }
 
+      val isFastQueueOnly = root.optBoolean("isFastQueueSync", false)
       if (anyDataChanged) {
         scope.launch(Dispatchers.Main) {
-          onDataUpdated()
+          if (isFastQueueOnly && onPatientsOnlyUpdated != null) {
+            onPatientsOnlyUpdated?.invoke()
+          } else {
+            onDataUpdated()
+          }
           if (newPatCount > 0) {
           com.example.util.SoundHelper.playNewPatientIncomingSound(context)
           com.example.service.notification.ClinicNotificationHelper.showGenericClinicNotification(

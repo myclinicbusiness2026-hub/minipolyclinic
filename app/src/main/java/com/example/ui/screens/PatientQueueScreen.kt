@@ -161,7 +161,7 @@ fun PatientQueueScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
           ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
               Box(
                 modifier = Modifier
                   .size(32.dp)
@@ -177,21 +177,23 @@ fun PatientQueueScreen(
                 )
               }
               Spacer(modifier = Modifier.width(8.dp))
-              Column {
+              Column(modifier = Modifier.weight(1f, fill = false)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                   Text(
-                    "Patient Queue & EMR",
+                    "Patient Queue",
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.5.sp,
-                    color = DarkGrayText
+                    color = DarkGrayText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                   )
-                  Spacer(modifier = Modifier.width(6.dp))
+                  Spacer(modifier = Modifier.width(5.dp))
                   Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = SoftGreenContainer
                   ) {
                     Text(
-                      "${patients.size} Total",
+                      "${patients.size}",
                       fontWeight = FontWeight.Bold,
                       fontSize = 10.5.sp,
                       color = MedicalGreenDark,
@@ -202,10 +204,14 @@ fun PatientQueueScreen(
                 Text(
                   "Reception & Clinical Workflow",
                   fontSize = 10.sp,
-                  color = SlateMuted
+                  color = SlateMuted,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
                 )
               }
             }
+
+            Spacer(modifier = Modifier.width(6.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
               // Follow-up Alerts (Phone & SMS Reminders) - Always visible & prominent

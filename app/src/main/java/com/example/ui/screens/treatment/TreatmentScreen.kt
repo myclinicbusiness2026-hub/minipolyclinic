@@ -64,6 +64,7 @@ fun TreatmentScreen(
   var showCreateCardDialog by remember { mutableStateOf(false) }
   var cardToDiscontinue by remember { mutableStateOf<TreatmentCard?>(null) }
   var sessionToAdminister by remember { mutableStateOf<Pair<TreatmentCard, TreatmentSession>?>(null) }
+  var sessionToReschedule by remember { mutableStateOf<Pair<TreatmentCard, TreatmentSession>?>(null) }
   var cardToPrint by remember { mutableStateOf<TreatmentCard?>(null) }
   var cardToEdit by remember { mutableStateOf<TreatmentCard?>(null) }
   val vaccineRecords by viewModel.vaccineRecords.collectAsState()
@@ -737,18 +738,21 @@ fun TreatmentScreen(
                       ) {
                         card.sessions.forEach { s ->
                           val isDone = s.status == TreatmentStatus.COMPLETED
+                          val canReschedule = !isReadOnly && !isDone && !card.isDiscontinued
                           Surface(
                             shape = RoundedCornerShape(4.dp),
                             color = if (isDone) MedicalGreen else if (card.isDiscontinued) Color(0xFFE2E8F0) else Color(0xFFF3E5F5),
                             modifier = Modifier
-                              .widthIn(min = 32.dp)
-                              .height(24.dp),
-                            border = BorderStroke(1.dp, if (isDone) MedicalGreenDark else SlateLight)
+                              .widthIn(min = 44.dp)
+                              .height(26.dp)
+                              .then(if (canReschedule) Modifier.clickable { sessionToReschedule = Pair(card, s) } else Modifier),
+                            border = BorderStroke(1.dp, if (isDone) MedicalGreenDark else if (canReschedule) Color(0xFF7C3AED).copy(alpha = 0.6f) else SlateLight)
                           ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 5.dp)) {
+                              val dateHint = s.scheduledDate.takeLast(5)
                               Text(
-                                "D" + s.sessionNumber,
-                                fontSize = 9.5.sp,
+                                if (isDone) "✓ D${s.sessionNumber}" else "D${s.sessionNumber} ($dateHint)",
+                                fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isDone) PureWhite else if (card.isDiscontinued) SlateMedium else Color(0xFF5E35B1)
                               )
@@ -874,12 +878,30 @@ fun TreatmentScreen(
   cardToEdit?.let { card ->
     EditTreatmentCardModal(
       card = card,
+      medicines = medicines,
       clinicSettings = clinicSettings,
       onDismiss = { cardToEdit = null },
       onSave = { updatedCard ->
         viewModel.updateTreatmentCard(updatedCard)
         Toast.makeText(context, "ကုသမှုကတ်နှင့် EMR မှတ်တမ်းအား အောင်မြင်စွာ ပြင်ဆင်ပြီးပါပြီ", Toast.LENGTH_SHORT).show()
         cardToEdit = null
+      }
+    )
+  }
+
+  // 4.2 1-Tap Reschedule Dose Modal
+  sessionToReschedule?.let { (card, session) ->
+    RescheduleTreatmentSessionDialog(
+      card = card,
+      session = session,
+      onDismiss = { sessionToReschedule = null },
+      onSave = { newDate, newTime ->
+        val updatedSessions = card.sessions.map { s ->
+          if (s.id == session.id) s.copy(scheduledDate = newDate, scheduledTime = newTime) else s
+        }
+        viewModel.updateTreatmentCard(card.copy(sessions = updatedSessions))
+        Toast.makeText(context, "Dose ${session.sessionNumber} ရက်/အချိန် ($newDate $newTime) သို့ ပြောင်းလဲပြီးပါပြီ", Toast.LENGTH_SHORT).show()
+        sessionToReschedule = null
       }
     )
   }
@@ -1008,8 +1030,10 @@ fun AdministerSessionModal(
   onConfirm: (isClinicMed: Boolean, medPrice: Double, sessionFee: Double, consumables: List<TreatmentConsumable>, isConsumablesFoc: Boolean, notes: String) -> Unit
 ) {
   val isPrepaid = session.isPrepaid || card.isPrepaidFullCourse
-  var isClinicMed by remember { mutableStateOf(!isPrepaid && session.isClinicMed && session.medicationFee > 0) }
-  var medPriceText by remember { mutableStateOf((if (isPrepaid) 0.0 else (if (session.medicationFee > 0) session.medicationFee else card.medicationFee)).toInt().toString()) }
+  val initialIsClinicMed = if (card.isPatientSupplied) false else if (isPrepaid) true else session.isClinicMed
+  var isClinicMed by remember { mutableStateOf(initialIsClinicMed) }
+  val recordedMedFee = if (session.medicationFee > 0) session.medicationFee else card.medicationFee
+  var medPriceText by remember { mutableStateOf((if (isPrepaid || !initialIsClinicMed) 0.0 else recordedMedFee).toInt().toString()) }
   var sessionFeeText by remember { mutableStateOf((if (isPrepaid) 0.0 else card.sessionFee).toInt().toString()) }
   var notes by remember { mutableStateOf(session.notes) }
   val initialConsumables = remember(session, card) {
@@ -1129,8 +1153,18 @@ fun AdministerSessionModal(
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
               selected = isClinicMed,
-              onClick = { isClinicMed = true },
-              label = { Text("ဆေးခန်းဆေး (Clinic Stock)", fontSize = 10.5.sp) },
+              onClick = {
+                isClinicMed = true
+                if (!isPrepaid && (medPriceText == "0" || medPriceText.isBlank()) && recordedMedFee > 0) {
+                  medPriceText = recordedMedFee.toInt().toString()
+                }
+              },
+              label = {
+                Text(
+                  if (isPrepaid) "ဆေးခန်းဆေး (ကြိုရှင်းပြီး)" else "ဆေးခန်းဆေး (Clinic Stock)",
+                  fontSize = 10.5.sp
+                )
+              },
               colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MedicalGreen, selectedLabelColor = PureWhite)
             )
             FilterChip(
@@ -1139,7 +1173,7 @@ fun AdministerSessionModal(
                 isClinicMed = false
                 medPriceText = "0"
               },
-              label = { Text("လူနာပါဆေး / ကြိုရှင်းပြီး (0 Ks)", fontSize = 10.5.sp) },
+              label = { Text("လူနာပါဆေး / External (0 Ks)", fontSize = 10.5.sp) },
               colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF5E35B1), selectedLabelColor = PureWhite)
             )
           }
@@ -1151,10 +1185,14 @@ fun AdministerSessionModal(
           Spacer(modifier = Modifier.height(4.dp))
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ClinicOutlinedTextField(
-              value = if (isClinicMed) medPriceText else "0 (လူနာပါဆေး)",
-              onValueChange = { if (isClinicMed) medPriceText = it },
+              value = when {
+                !isClinicMed -> "0 (လူနာပါဆေး)"
+                isPrepaid -> "0 (ကြိုရှင်းပြီး • ${recordedMedFee.toInt()} Ks)"
+                else -> medPriceText
+              },
+              onValueChange = { if (isClinicMed && !isPrepaid) medPriceText = it },
               label = { Text("ဆေးဖိုး (Med Price Ks)", fontSize = 10.sp) },
-              enabled = isClinicMed,
+              enabled = isClinicMed && !isPrepaid,
               singleLine = true,
               modifier = Modifier.weight(1f)
             )
@@ -1616,6 +1654,9 @@ fun CreateTreatmentCardModal(
   var storeSearchQuery by remember { mutableStateOf("") }
   var splitVialMode by remember { mutableStateOf(false) }
   var isPayPerVisit by remember { mutableStateOf(true) }
+  var startDateStr by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())) }
+  var customStartTimeLabel by remember { mutableStateOf<String?>(null) }
+  var customStartHour24 by remember { mutableStateOf<Int?>(null) }
   val isAfternoonStartCreate = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 12 }
   var skipPassedTodayCreate by remember { mutableStateOf(isAfternoonStartCreate) }
   var preserveFullCourseCreate by remember { mutableStateOf(true) }
@@ -2704,76 +2745,28 @@ fun CreateTreatmentCardModal(
             }
           }
 
-          // 4. Frequency & Duration
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ClinicOutlinedTextField(
-              value = frequency,
-              onValueChange = { frequency = it },
-              label = { Text("ကြိမ်နှုန်း (Frequency)", fontSize = 11.sp) },
-              placeholder = { Text("12 hrly, BD, Stat") },
-              singleLine = true,
-              modifier = Modifier.weight(1f)
-            )
-            ClinicOutlinedTextField(
-              value = totalDaysText,
-              onValueChange = { totalDaysText = it },
-              label = { Text("ရက်ပေါင်း (Days)", fontSize = 11.sp) },
-              singleLine = true,
-              modifier = Modifier.weight(0.8f)
-            )
-          }
-
-          // Quick Frequency Chips
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-          ) {
-            listOf("Stat (1 time)", "12 hrly", "BD (2 times/day)", "TDS (3 times/day)", "Daily (OD)").forEach { f ->
-              ElevatedAssistChip(
-                onClick = {
-                  frequency = f.split(" ").first()
-                  if (f.startsWith("Stat")) totalDaysText = "1"
-                },
-                label = { Text(f, fontSize = 9.5.sp) }
-              )
-            }
-          }
-
-          if (!frequency.contains("Stat", true) && (frequency.contains("12", true) || frequency.contains("BD", true) || frequency.contains("8", true) || frequency.contains("TDS", true) || isAfternoonStartCreate)) {
-            val todayPrev = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
-            val previewDays = totalDaysText.toIntOrNull()?.coerceAtLeast(1) ?: 1
-            val previewSess = remember(frequency, previewDays, skipPassedTodayCreate, preserveFullCourseCreate, todayPrev) {
-              TreatmentCardFactory.generateSessions(
-                startDateStr = todayPrev,
-                frequency = frequency.ifBlank { "Stat" },
-                days = previewDays,
-                skipPassedSlotsToday = skipPassedTodayCreate,
-                preserveTotalDoses = preserveFullCourseCreate
-              )
-            }
-            Row(
-              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-              horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-              FilterChip(
-                selected = skipPassedTodayCreate && preserveFullCourseCreate,
-                onClick = { skipPassedTodayCreate = true; preserveFullCourseCreate = true },
-                label = { Text("ယခုအချိန်မှစ • Dose ပြည့် (${previewSess.size})", fontSize = 9.5.sp) }
-              )
-              FilterChip(
-                selected = skipPassedTodayCreate && !preserveFullCourseCreate,
-                onClick = { skipPassedTodayCreate = true; preserveFullCourseCreate = false },
-                label = { Text("ယခုအချိန်မှစ • ရက်သတ်မှတ်", fontSize = 9.5.sp) }
-              )
-              FilterChip(
-                selected = !skipPassedTodayCreate,
-                onClick = { skipPassedTodayCreate = false; preserveFullCourseCreate = true },
-                label = { Text("မနက်မှစ (အကြိမ်စုံ)", fontSize = 9.5.sp) }
-              )
-            }
-          }
+          // 4. Frequency & Duration + Custom Start Date/Time + Live Dose Schedule
+          TreatmentScheduleConfigSection(
+            frequency = frequency,
+            onFrequencyChange = { frequency = it },
+            totalDaysText = totalDaysText,
+            onTotalDaysChange = { totalDaysText = it },
+            startDateStr = startDateStr,
+            onStartDateChange = { startDateStr = it },
+            customStartTimeLabel = customStartTimeLabel,
+            customStartHour24 = customStartHour24,
+            onCustomStartTimeChange = { lbl, hr ->
+              customStartTimeLabel = lbl
+              customStartHour24 = hr
+            },
+            skipPassedToday = skipPassedTodayCreate,
+            preserveFullCourse = preserveFullCourseCreate,
+            onScheduleModeChange = { skip, preserve ->
+              skipPassedTodayCreate = skip
+              preserveFullCourseCreate = preserve
+            },
+            isAfternoonDefault = isAfternoonStartCreate
+          )
 
           // 5. Billing Calculation Mode
           Text("ဆေးပုလင်း တွက်ချက်မှုပုံစံ (Billing Calculation):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateDark)
@@ -3020,7 +3013,7 @@ fun CreateTreatmentCardModal(
             val effectiveSessionFee = sessionFeeText.toDoubleOrNull() ?: selectedRoute.getDefaultFee(clinicSettings)
 
             val sessions = TreatmentCardFactory.generateSessions(
-              startDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
+              startDateStr = startDateStr,
               frequency = frequency.ifBlank { "Stat" },
               days = days,
               medicationFee = medFee,
@@ -3028,7 +3021,9 @@ fun CreateTreatmentCardModal(
               splitVialMode = splitVialMode,
               consumables = consumablesList.toList(),
               skipPassedSlotsToday = skipPassedTodayCreate,
-              preserveTotalDoses = preserveFullCourseCreate
+              preserveTotalDoses = preserveFullCourseCreate,
+              firstSessionTimeLabel = customStartTimeLabel,
+              customStartHour24 = customStartHour24
             )
             val newCard = TreatmentCard(
               patientId = selectedPatient?.id ?: "",
@@ -3075,29 +3070,75 @@ fun CreateTreatmentCardModal(
 }
 
 /**
- * Modal to edit an existing Treatment Card (Total days, dosage, frequency, fees, remarks)
+ * Modal to edit an existing Treatment Card (Total days, dosage, 0.5x amps, frequency, schedule, consumables, fees, billing mode)
  * Preserves completed doses while recalculating remaining pending doses.
  */
 @Composable
 fun EditTreatmentCardModal(
   card: TreatmentCard,
+  medicines: List<Medicine> = emptyList(),
   clinicSettings: ClinicSettings,
   onDismiss: () -> Unit,
   onSave: (TreatmentCard) -> Unit
 ) {
   var medicationName by remember { mutableStateOf(card.medicationName) }
   var dosage by remember { mutableStateOf(card.dosage) }
+  var singleDrugQuantity by remember {
+    mutableStateOf(
+      when {
+        card.dosage.contains("0.5") || card.dosage.contains("½") || card.dosage.contains("1/2") -> 0.5
+        card.dosage.contains("1.5") -> 1.5
+        card.dosage.contains("2 Amp", ignoreCase = true) -> 2.0
+        else -> 1.0
+      }
+    )
+  }
   var totalDaysText by remember { mutableStateOf(card.totalDays.toString()) }
   var frequency by remember { mutableStateOf(card.frequency) }
   var selectedRoute by remember { mutableStateOf(card.route) }
   var customRouteText by remember { mutableStateOf(card.customRoute) }
   var sessionFeeText by remember { mutableStateOf(card.sessionFee.toInt().toString()) }
   var medFeeText by remember { mutableStateOf(card.medicationFee.toInt().toString()) }
+  var isPatientSupplied by remember { mutableStateOf(card.isPatientSupplied) }
+  var isPayPerVisit by remember { mutableStateOf(card.isPayPerVisit && !card.isPrepaidFullCourse) }
+  var splitVialMode by remember {
+    mutableStateOf(
+      (card.dosage.contains("0.5") || card.dosage.contains("½") || card.dosage.contains("1/2")) &&
+        card.sessions.any { it.medicationFee == 0.0 && !card.isPatientSupplied }
+    )
+  }
   var instructions by remember { mutableStateOf(card.instructions) }
+  var startDateStr by remember {
+    mutableStateOf(card.sessions.firstOrNull()?.scheduledDate?.takeIf { it.isNotBlank() } ?: card.prescribedDate)
+  }
+  var customStartTimeLabel by remember { mutableStateOf<String?>(null) }
+  var customStartHour24 by remember { mutableStateOf<Int?>(null) }
+  val isAfternoonDefault = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 12 }
+  var skipPassedToday by remember { mutableStateOf(false) }
+  var preserveFullCourse by remember { mutableStateOf(true) }
+
+  val cocktailItems = remember { mutableStateListOf<CocktailDrugItem>().apply { addAll(card.cocktailItems) } }
+  val consumablesList = remember { mutableStateListOf<TreatmentConsumable>().apply { addAll(card.consumables) } }
+  var consumableSearchQuery by remember { mutableStateOf("") }
+  val matchedStoreMed = remember(medicines, card.medicationId, medicationName) {
+    medicines.find { it.id == card.medicationId }
+      ?: medicines.find { it.name.equals(medicationName.trim(), ignoreCase = true) }
+  }
+  val filteredConsumables = remember(medicines, consumableSearchQuery) {
+    if (consumableSearchQuery.isBlank()) emptyList()
+    else medicines.filter {
+      (it.effectiveMedicineType == "Consumables" ||
+        it.dosageForm.contains("Consumable", ignoreCase = true) ||
+        it.category.contains("Consumable", ignoreCase = true) ||
+        it.name.contains(consumableSearchQuery, ignoreCase = true)) &&
+      (it.name.contains(consumableSearchQuery, ignoreCase = true) ||
+        it.genericName.contains(consumableSearchQuery, ignoreCase = true))
+    }.take(8)
+  }
 
   val days = totalDaysText.toIntOrNull() ?: card.totalDays
   val sessionFee = sessionFeeText.toDoubleOrNull() ?: card.sessionFee
-  val medFee = medFeeText.toDoubleOrNull() ?: card.medicationFee
+  val medFee = if (isPatientSupplied) 0.0 else (medFeeText.toDoubleOrNull() ?: card.medicationFee)
   val completedCount = card.completedSessionsCount
 
   Dialog(
@@ -3163,7 +3204,7 @@ fun EditTreatmentCardModal(
             }
           }
 
-          // Medicine Name & Dosage
+          // Medicine Name & Dosage + 0.5x Amps Stepper
           ClinicOutlinedTextField(
             value = medicationName,
             onValueChange = { medicationName = it },
@@ -3172,7 +3213,11 @@ fun EditTreatmentCardModal(
             modifier = Modifier.fillMaxWidth()
           )
 
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
             ClinicOutlinedTextField(
               value = dosage,
               onValueChange = { dosage = it },
@@ -3180,32 +3225,264 @@ fun EditTreatmentCardModal(
               singleLine = true,
               modifier = Modifier.weight(1f)
             )
-            ClinicOutlinedTextField(
-              value = totalDaysText,
-              onValueChange = { totalDaysText = it },
-              label = { Text("ရက်ပေါင်း (Total Days)", fontSize = 11.sp) },
-              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-              singleLine = true,
-              modifier = Modifier.weight(1f)
-            )
+            // Qty/Amps 0.5x Stepper
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = Color(0xFFF1F5F9),
+              border = BorderStroke(1.dp, BorderGrey),
+              modifier = Modifier.weight(0.85f).height(56.dp)
+            ) {
+              Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+              ) {
+                Text("အလုံးရေ (Qty/Amps)", fontSize = 8.5.sp, color = SlateMuted)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                  IconButton(
+                    onClick = {
+                      if (singleDrugQuantity > 0.5) {
+                        singleDrugQuantity = ((singleDrugQuantity - 0.5) * 2).toInt() / 2.0
+                        val qLbl = if (singleDrugQuantity % 1.0 == 0.0) singleDrugQuantity.toInt().toString() else singleDrugQuantity.toString()
+                        dosage = if (singleDrugQuantity == 0.5) "0.5 Amp" else "$qLbl Amps"
+                        matchedStoreMed?.let { m ->
+                          if (!isPatientSupplied) medFeeText = (m.sellingPrice * singleDrugQuantity).toInt().toString()
+                        }
+                      }
+                    },
+                    modifier = Modifier.size(24.dp)
+                  ) {
+                    Icon(Icons.Default.Remove, contentDescription = "Minus 0.5", modifier = Modifier.size(12.dp), tint = SlateDark)
+                  }
+                  Text(
+                    if (singleDrugQuantity % 1.0 == 0.0) singleDrugQuantity.toInt().toString() else singleDrugQuantity.toString(),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = MedicalGreenDark,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                  )
+                  IconButton(
+                    onClick = {
+                      singleDrugQuantity = ((singleDrugQuantity + 0.5) * 2).toInt() / 2.0
+                      val qLbl = if (singleDrugQuantity % 1.0 == 0.0) singleDrugQuantity.toInt().toString() else singleDrugQuantity.toString()
+                      dosage = if (singleDrugQuantity == 1.0) "1 Amp" else "$qLbl Amps"
+                      matchedStoreMed?.let { m ->
+                        if (!isPatientSupplied) medFeeText = (m.sellingPrice * singleDrugQuantity).toInt().toString()
+                      }
+                    },
+                    modifier = Modifier.size(24.dp)
+                  ) {
+                    Icon(Icons.Default.Add, contentDescription = "Plus 0.5", modifier = Modifier.size(12.dp), tint = MedicalGreenDark)
+                  }
+                }
+              }
+            }
           }
 
-          // Frequency Chips
-          Text("အကြိမ်အရေအတွက် (Frequency):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateDark)
+          // Quick Dosage Chips (includes 0.5 Amp)
           Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
           ) {
-            listOf("Stat", "Daily", "BD (2 times/day)", "TDS (3 times/day)", "12 hrly").forEach { f ->
-              val fCode = f.split(" ").first()
-              FilterChip(
-                selected = frequency.startsWith(fCode, ignoreCase = true),
+            AssistChip(
+              onClick = {
+                singleDrugQuantity = 0.5
+                dosage = "0.5 Amp"
+                matchedStoreMed?.let { m ->
+                  if (!isPatientSupplied) medFeeText = (m.sellingPrice * 0.5).toInt().toString()
+                }
+              },
+              label = { Text("½ Amp (0.5x)", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark) }
+            )
+            listOf("1 Amp", "1.5 Amps", "2 Amps", "30 mg", "500 mg", "1 g", "500ml Drip", "1 nebule").forEach { d ->
+              AssistChip(
                 onClick = {
-                  frequency = fCode
-                  if (fCode.equals("Stat", ignoreCase = true)) totalDaysText = "1"
+                  dosage = d
+                  val newQty = when (d) {
+                    "1.5 Amps" -> 1.5
+                    "2 Amps" -> 2.0
+                    else -> 1.0
+                  }
+                  singleDrugQuantity = newQty
+                  matchedStoreMed?.let { m ->
+                    if (!isPatientSupplied) medFeeText = (m.sellingPrice * newQty).toInt().toString()
+                  }
                 },
-                label = { Text(f, fontSize = 9.5.sp) }
+                label = { Text(d, fontSize = 9.5.sp) }
               )
+            }
+          }
+
+          // Cocktail Items editor (if cocktail)
+          if (card.isCocktail && cocktailItems.isNotEmpty()) {
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = Color(0xFFF8FAFC),
+              border = BorderStroke(1.dp, BorderGrey),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Cocktail ပါဝင်ဆေးများ (${cocktailItems.size} items):", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
+                cocktailItems.forEachIndexed { idx, cItem ->
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(cItem.name, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                      Text("${cItem.dosage} • ${cItem.unitPrice.toInt()} Ks x ${cItem.quantity}", fontSize = 9.sp, color = SlateMuted)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                      IconButton(
+                        onClick = {
+                          if (cItem.quantity > 1) {
+                            cocktailItems[idx] = cItem.copy(quantity = cItem.quantity - 1)
+                          } else {
+                            cocktailItems.removeAt(idx)
+                          }
+                          if (!isPatientSupplied) medFeeText = cocktailItems.sumOf { it.totalPrice }.toInt().toString()
+                        },
+                        modifier = Modifier.size(22.dp)
+                      ) { Text("-", fontWeight = FontWeight.Bold) }
+                      Text("${cItem.quantity}", fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
+                      IconButton(
+                        onClick = {
+                          cocktailItems[idx] = cItem.copy(quantity = cItem.quantity + 1)
+                          if (!isPatientSupplied) medFeeText = cocktailItems.sumOf { it.totalPrice }.toInt().toString()
+                        },
+                        modifier = Modifier.size(22.dp)
+                      ) { Text("+", fontWeight = FontWeight.Bold) }
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          // Patient's Own Medicine Toggle
+          Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = if (isPatientSupplied) Color(0xFFFEF3C7) else Color(0xFFF8FAFC),
+            border = BorderStroke(1.dp, if (isPatientSupplied) Color(0xFFF59E0B) else BorderGrey),
+            modifier = Modifier.fillMaxWidth().clickable {
+              isPatientSupplied = !isPatientSupplied
+              if (isPatientSupplied) medFeeText = "0"
+              else matchedStoreMed?.let { medFeeText = (it.sellingPrice * singleDrugQuantity).toInt().toString() }
+            }
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Checkbox(
+                checked = isPatientSupplied,
+                onCheckedChange = { checked ->
+                  isPatientSupplied = checked
+                  if (checked) medFeeText = "0"
+                  else matchedStoreMed?.let { medFeeText = (it.sellingPrice * singleDrugQuantity).toInt().toString() }
+                },
+                modifier = Modifier.size(20.dp)
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                if (isPatientSupplied) "လူနာပါဆေး (External • 0 Ks)" else "ဆေးခန်းဆေး (Clinic Stock)",
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isPatientSupplied) Color(0xFF92400E) else SlateDark
+              )
+            }
+          }
+
+          // Frequency, Duration (with 1..10d & Alternate Day), Start Date/Time, Schedule Mode & Live Preview
+          TreatmentScheduleConfigSection(
+            frequency = frequency,
+            onFrequencyChange = { frequency = it },
+            totalDaysText = totalDaysText,
+            onTotalDaysChange = { totalDaysText = it },
+            startDateStr = startDateStr,
+            onStartDateChange = { startDateStr = it },
+            customStartTimeLabel = customStartTimeLabel,
+            customStartHour24 = customStartHour24,
+            onCustomStartTimeChange = { lbl, hr ->
+              customStartTimeLabel = lbl
+              customStartHour24 = hr
+            },
+            skipPassedToday = skipPassedToday,
+            preserveFullCourse = preserveFullCourse,
+            onScheduleModeChange = { skip, preserve ->
+              skipPassedToday = skip
+              preserveFullCourse = preserve
+            },
+            isAfternoonDefault = isAfternoonDefault
+          )
+
+          // Consumables Picker in Edit Modal
+          Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = Color(0xFFF8FAFC),
+            border = BorderStroke(1.dp, BorderGrey),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("အသုံးပစ္စည်းများ (Consumables - ${consumablesList.size}):", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
+                if (consumablesList.isNotEmpty()) {
+                  Text("${consumablesList.sumOf { it.totalPrice }.toInt()} Ks", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                }
+              }
+              ClinicOutlinedTextField(
+                value = consumableSearchQuery,
+                onValueChange = { consumableSearchQuery = it },
+                placeholder = { Text("+ Syringe, Needle, Cannula, Gauze ရှာထည့်ရန်...", fontSize = 10.sp) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+              )
+              if (filteredConsumables.isNotEmpty()) {
+                Column(modifier = Modifier.fillMaxWidth().background(PureWhite)) {
+                  filteredConsumables.forEach { med ->
+                    Row(
+                      modifier = Modifier.fillMaxWidth().clickable {
+                        val idx = consumablesList.indexOfFirst { it.medicineId == med.id || it.name.equals(med.name, ignoreCase = true) }
+                        if (idx >= 0) consumablesList[idx] = consumablesList[idx].copy(quantity = consumablesList[idx].quantity + 1)
+                        else consumablesList.add(TreatmentConsumable(medicineId = med.id, name = med.name, quantity = 1, unitPrice = med.sellingPrice))
+                        consumableSearchQuery = ""
+                      }.padding(6.dp),
+                      horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                      Text("${med.name} (${med.sellingPrice.toInt()} Ks)", fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                      Text("+ Add", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                    }
+                    HorizontalDivider(color = Color(0xFFE2E8F0), thickness = 0.5.dp)
+                  }
+                }
+              }
+              consumablesList.forEachIndexed { idx, cons ->
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Text("${cons.name} (${cons.unitPrice.toInt()} Ks x ${cons.quantity})", fontSize = 10.sp, modifier = Modifier.weight(1f))
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                      onClick = {
+                        if (cons.quantity > 1) consumablesList[idx] = cons.copy(quantity = cons.quantity - 1)
+                        else consumablesList.removeAt(idx)
+                      },
+                      modifier = Modifier.size(22.dp)
+                    ) { Text("-", fontWeight = FontWeight.Bold) }
+                    Text("${cons.quantity}", fontSize = 10.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                    IconButton(
+                      onClick = { consumablesList[idx] = cons.copy(quantity = cons.quantity + 1) },
+                      modifier = Modifier.size(22.dp)
+                    ) { Text("+", fontWeight = FontWeight.Bold) }
+                    IconButton(onClick = { consumablesList.removeAt(idx) }, modifier = Modifier.size(22.dp)) {
+                      Icon(Icons.Default.Delete, contentDescription = "Remove", tint = Color(0xFFDC2626), modifier = Modifier.size(13.dp))
+                    }
+                  }
+                }
+              }
             }
           }
 
@@ -3218,7 +3495,12 @@ fun EditTreatmentCardModal(
             TreatmentRoute.entries.forEach { r ->
               FilterChip(
                 selected = selectedRoute == r,
-                onClick = { selectedRoute = r },
+                onClick = {
+                  selectedRoute = r
+                  if (sessionFeeText == card.sessionFee.toInt().toString()) {
+                    sessionFeeText = r.getDefaultFee(clinicSettings).toInt().toString()
+                  }
+                },
                 label = { Text(r.label.split(" ").first(), fontSize = 9.5.sp) }
               )
             }
@@ -3233,11 +3515,36 @@ fun EditTreatmentCardModal(
             )
           }
 
+          // Split-Vial & Pay Per Visit Options
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(
+              selected = !splitVialMode,
+              onClick = { splitVialMode = false },
+              label = { Text("Dose တိုင်း ၁ လုံး", fontSize = 9.5.sp) }
+            )
+            FilterChip(
+              selected = splitVialMode,
+              onClick = { splitVialMode = true },
+              label = { Text("Split-Vial (ခွဲထိုး)", fontSize = 9.5.sp) }
+            )
+            FilterChip(
+              selected = isPayPerVisit,
+              onClick = { isPayPerVisit = true },
+              label = { Text("Pay/Visit", fontSize = 9.5.sp) }
+            )
+            FilterChip(
+              selected = !isPayPerVisit,
+              onClick = { isPayPerVisit = false },
+              label = { Text("Full Course", fontSize = 9.5.sp) }
+            )
+          }
+
           // Fees
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ClinicOutlinedTextField(
-              value = medFeeText,
-              onValueChange = { medFeeText = it },
+              value = if (isPatientSupplied) "0 (လူနာပါဆေး)" else medFeeText,
+              onValueChange = { if (!isPatientSupplied) medFeeText = it },
+              enabled = !isPatientSupplied,
               label = { Text("ဆေးဖိုး (Med Fee Ks)", fontSize = 11.sp) },
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
               singleLine = true,
@@ -3281,13 +3588,17 @@ fun EditTreatmentCardModal(
             onClick = {
               val completedSessions = card.sessions.filter { it.status == TreatmentStatus.COMPLETED }
               val newBaseSessions = TreatmentCardFactory.generateSessions(
-                startDateStr = card.sessions.firstOrNull()?.scheduledDate ?: card.prescribedDate,
+                startDateStr = startDateStr,
                 frequency = frequency.ifBlank { "Stat" },
                 days = days.coerceAtLeast(1),
                 medicationFee = medFee,
                 sessionFee = sessionFee,
-                splitVialMode = false,
-                consumables = card.consumables
+                splitVialMode = splitVialMode,
+                consumables = consumablesList.toList(),
+                skipPassedSlotsToday = skipPassedToday,
+                preserveTotalDoses = preserveFullCourse,
+                firstSessionTimeLabel = customStartTimeLabel,
+                customStartHour24 = customStartHour24
               )
 
               val reconciledSessions = mutableListOf<TreatmentSession>()
@@ -3300,7 +3611,8 @@ fun EditTreatmentCardModal(
                   reconciledSessions.add(
                     tmpl.copy(
                       sessionNumber = i + 1,
-                      isPrepaid = card.isPrepaidFullCourse
+                      isPrepaid = !isPayPerVisit,
+                      consumables = consumablesList.toList()
                     )
                   )
                 }
@@ -3317,6 +3629,11 @@ fun EditTreatmentCardModal(
                 sessions = reconciledSessions,
                 sessionFee = sessionFee,
                 medicationFee = medFee,
+                cocktailItems = if (card.isCocktail) cocktailItems.toList() else card.cocktailItems,
+                consumables = consumablesList.toList(),
+                isPatientSupplied = isPatientSupplied,
+                isPayPerVisit = isPayPerVisit,
+                isPrepaidFullCourse = !isPayPerVisit,
                 instructions = instructions.trim(),
                 cardStatus = if (reconciledSessions.isNotEmpty() && reconciledSessions.all { it.status == TreatmentStatus.COMPLETED }) TreatmentStatus.COMPLETED else TreatmentStatus.IN_PROGRESS
               )
@@ -3334,6 +3651,310 @@ fun EditTreatmentCardModal(
       }
     }
   }
+}
+
+@Composable
+private fun TreatmentScheduleConfigSection(
+  frequency: String,
+  onFrequencyChange: (String) -> Unit,
+  totalDaysText: String,
+  onTotalDaysChange: (String) -> Unit,
+  startDateStr: String,
+  onStartDateChange: (String) -> Unit,
+  customStartTimeLabel: String?,
+  customStartHour24: Int?,
+  onCustomStartTimeChange: (String?, Int?) -> Unit,
+  skipPassedToday: Boolean,
+  preserveFullCourse: Boolean,
+  onScheduleModeChange: (Boolean, Boolean) -> Unit,
+  isAfternoonDefault: Boolean
+) {
+  val context = LocalContext.current
+  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    ClinicOutlinedTextField(
+      value = frequency,
+      onValueChange = onFrequencyChange,
+      label = { Text("ကြိမ်နှုန်း (Frequency)", fontSize = 11.sp) },
+      placeholder = { Text("12 hrly, BD, Stat") },
+      singleLine = true,
+      modifier = Modifier.weight(1f)
+    )
+    ClinicOutlinedTextField(
+      value = totalDaysText,
+      onValueChange = onTotalDaysChange,
+      label = { Text("ရက်ပေါင်း (Days)", fontSize = 11.sp) },
+      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+      singleLine = true,
+      modifier = Modifier.weight(0.8f)
+    )
+  }
+
+  // Quick Frequency Chips (includes Alternate Day)
+  Row(
+    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    horizontalArrangement = Arrangement.spacedBy(4.dp)
+  ) {
+    listOf(
+      "Stat (1 time)" to "Stat",
+      "Daily (OD)" to "Daily",
+      "Alternate Day (တစ်ရက်ခြား)" to "Alternate Day",
+      "12 hrly" to "12 hrly",
+      "BD (2 times/day)" to "BD",
+      "TDS (3 times/day)" to "TDS"
+    ).forEach { (label, code) ->
+      ElevatedAssistChip(
+        onClick = {
+          onFrequencyChange(code)
+          if (code == "Stat") onTotalDaysChange("1")
+        },
+        label = { Text(label, fontSize = 9.5.sp) }
+      )
+    }
+  }
+
+  // Quick Duration Chips (1, 2, 3, 5, 7, 10 Days)
+  Row(
+    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    horizontalArrangement = Arrangement.spacedBy(4.dp)
+  ) {
+    listOf(1, 2, 3, 5, 7, 10).forEach { d ->
+      AssistChip(
+        onClick = { onTotalDaysChange(d.toString()) },
+        label = { Text("$d ရက် ($d Days)", fontSize = 9.5.sp) }
+      )
+    }
+  }
+
+  // Custom Start Date & Start Time Row
+  Row(
+    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    verticalAlignment = Alignment.CenterVertically
+  ) {
+    OutlinedButton(
+      onClick = {
+        val cal = Calendar.getInstance()
+        try {
+          SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(startDateStr)?.let { cal.time = it }
+        } catch (_: Exception) {}
+        android.app.DatePickerDialog(
+          context,
+          { _, y, m, day ->
+            onStartDateChange(String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, day))
+          },
+          cal.get(Calendar.YEAR),
+          cal.get(Calendar.MONTH),
+          cal.get(Calendar.DAY_OF_MONTH)
+        ).show()
+      },
+      contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+      modifier = Modifier.height(30.dp)
+    ) {
+      Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(13.dp), tint = MedicalGreen)
+      Spacer(modifier = Modifier.width(4.dp))
+      Text("စတင်ရက်: $startDateStr", fontSize = 10.sp, color = SlateDark)
+    }
+
+    OutlinedButton(
+      onClick = {
+        val cal = Calendar.getInstance()
+        android.app.TimePickerDialog(
+          context,
+          { _, hourOfDay, minute ->
+            val amPm = if (hourOfDay >= 12) "PM" else "AM"
+            val hour12 = when {
+              hourOfDay == 0 -> 12
+              hourOfDay > 12 -> hourOfDay - 12
+              else -> hourOfDay
+            }
+            val label = String.format(Locale.US, "%02d:%02d %s", hour12, minute, amPm)
+            onCustomStartTimeChange(label, hourOfDay)
+          },
+          cal.get(Calendar.HOUR_OF_DAY),
+          cal.get(Calendar.MINUTE),
+          false
+        ).show()
+      },
+      contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+      modifier = Modifier.height(30.dp)
+    ) {
+      Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(13.dp), tint = Color(0xFF0284C7))
+      Spacer(modifier = Modifier.width(4.dp))
+      Text(
+        if (customStartTimeLabel != null) "အချိန်: $customStartTimeLabel" else "အချိန်: Auto",
+        fontSize = 10.sp,
+        color = SlateDark
+      )
+    }
+
+    if (customStartTimeLabel != null) {
+      TextButton(
+        onClick = { onCustomStartTimeChange(null, null) },
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+        modifier = Modifier.height(28.dp)
+      ) {
+        Text("Auto ပြန်ထား", fontSize = 9.5.sp, color = SlateMuted)
+      }
+    }
+  }
+
+  // Live Schedule Preview & Evening Mode Switch
+  val previewDays = totalDaysText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+  val previewSessions = remember(frequency, previewDays, startDateStr, skipPassedToday, preserveFullCourse, customStartTimeLabel, customStartHour24) {
+    TreatmentCardFactory.generateSessions(
+      startDateStr = startDateStr,
+      frequency = frequency.ifBlank { "Stat" },
+      days = previewDays,
+      skipPassedSlotsToday = skipPassedToday,
+      preserveTotalDoses = preserveFullCourse,
+      firstSessionTimeLabel = customStartTimeLabel,
+      customStartHour24 = customStartHour24
+    )
+  }
+  val isMultiDaily = frequency.contains("12", true) || frequency.contains("BD", true) ||
+    frequency.contains("8", true) || frequency.contains("TDS", true)
+
+  Surface(
+    shape = RoundedCornerShape(8.dp),
+    color = Color(0xFFF0FDF4),
+    border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
+    modifier = Modifier.fillMaxWidth()
+  ) {
+    Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Text(
+        "အချိန်ဇယား (Schedule • ${startDateStr} တွင် ${previewSessions.count { it.scheduledDate == startDateStr }} ကြိမ် • စုစုပေါင်း ${previewSessions.size} Doses):",
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        color = MedicalGreenDark
+      )
+      if (!frequency.contains("Stat", true) && (isMultiDaily || isAfternoonDefault)) {
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+          FilterChip(
+            selected = skipPassedToday && preserveFullCourse,
+            onClick = { onScheduleModeChange(true, true) },
+            label = { Text("ယခုအချိန်မှစ • Dose ပြည့် (${previewSessions.size})", fontSize = 9.sp) }
+          )
+          FilterChip(
+            selected = skipPassedToday && !preserveFullCourse,
+            onClick = { onScheduleModeChange(true, false) },
+            label = { Text("ယခုအချိန်မှစ • ရက်သတ်မှတ်", fontSize = 9.sp) }
+          )
+          FilterChip(
+            selected = !skipPassedToday,
+            onClick = { onScheduleModeChange(false, true) },
+            label = { Text("မနက်မှစ (တစ်နေ့အကြိမ်စုံ)", fontSize = 9.sp) }
+          )
+        }
+      }
+      Text(
+        previewSessions.take(8).joinToString(" • ") { s ->
+          "D${s.sessionNumber}:${s.scheduledDate.takeLast(5)} ${s.scheduledTime}"
+        } + if (previewSessions.size > 8) " … (+${previewSessions.size - 8})" else "",
+        fontSize = 9.sp,
+        color = SlateDark
+      )
+    }
+  }
+}
+
+@Composable
+private fun RescheduleTreatmentSessionDialog(
+  card: TreatmentCard,
+  session: TreatmentSession,
+  onDismiss: () -> Unit,
+  onSave: (String, String) -> Unit
+) {
+  val context = LocalContext.current
+  var selectedDate by remember { mutableStateOf(session.scheduledDate) }
+  var selectedTime by remember { mutableStateOf(session.scheduledTime) }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = {
+      Column {
+        Text("Dose ${session.sessionNumber} ရက်/အချိန် ပြင်ဆင်ရန်", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
+        Text("${card.patientName} • ${card.medicationName}", fontSize = 10.sp, color = MedicalGreenDark)
+      }
+    },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+          onClick = {
+            val cal = Calendar.getInstance()
+            try {
+              SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(selectedDate)?.let { cal.time = it }
+            } catch (_: Exception) {}
+            android.app.DatePickerDialog(
+              context,
+              { _, y, m, d ->
+                selectedDate = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)
+              },
+              cal.get(Calendar.YEAR),
+              cal.get(Calendar.MONTH),
+              cal.get(Calendar.DAY_OF_MONTH)
+            ).show()
+          },
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(15.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("ရက်စွဲ: $selectedDate", fontSize = 11.sp)
+        }
+
+        OutlinedButton(
+          onClick = {
+            val cal = Calendar.getInstance()
+            android.app.TimePickerDialog(
+              context,
+              { _, h, min ->
+                val amPm = if (h >= 12) "PM" else "AM"
+                val h12 = when {
+                  h == 0 -> 12
+                  h > 12 -> h - 12
+                  else -> h
+                }
+                selectedTime = String.format(Locale.US, "%02d:%02d %s", h12, min, amPm)
+              },
+              cal.get(Calendar.HOUR_OF_DAY),
+              cal.get(Calendar.MINUTE),
+              false
+            ).show()
+          },
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(15.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("အချိန်: $selectedTime", fontSize = 11.sp)
+        }
+
+        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          listOf("08:00 AM", "12:00 PM", "02:00 PM", "06:00 PM", "08:00 PM").forEach { t ->
+            FilterChip(
+              selected = selectedTime == t,
+              onClick = { selectedTime = t },
+              label = { Text(t, fontSize = 9.5.sp) }
+            )
+          }
+        }
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = { onSave(selectedDate, selectedTime) },
+        colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen)
+      ) {
+        Text("သိမ်းမည်", fontSize = 11.sp)
+      }
+    },
+    dismissButton = {
+      OutlinedButton(onClick = onDismiss) {
+        Text("မလုပ်တော့ပါ", fontSize = 11.sp)
+      }
+    }
+  )
 }
 
 
