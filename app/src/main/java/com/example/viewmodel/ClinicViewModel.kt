@@ -2624,8 +2624,12 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     return BatchDeductionOutcome(med.copy(batches = updatedBatches), deducted, totalCost)
   }
 
-  private fun deductInventoryForInvoice(inv: Invoice) {
-    if (inv.isInventoryDeducted) return
+  private fun deductInventoryForInvoice(
+    inv: Invoice,
+    skipMedicationDeduction: Boolean = false,
+    explicitConsumables: List<com.example.ui.screens.treatment.TreatmentConsumable> = emptyList()
+  ) {
+    if (inv.isInventoryDeducted && explicitConsumables.isEmpty()) return
 
     val ctx = getApplication<Application>()
     val medMap = _medicines.value.associateBy { it.id }.toMutableMap()
@@ -2755,13 +2759,27 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       }
     }
 
-    // 3. Deduct direct invoice items (e.g. OTC walk-in pharmacy, direct items, or any item not yet deducted above)
-    for (item in inv.items) {
-      val med = findMatchingMedicine(item.medicineId.ifBlank { null }, item.name, medMap)
-      if (med != null && item.quantity > 0) {
-        if (!deductedMedIds.contains(med.id)) {
-          deductMed(med, item.quantity)
+    // 3. Deduct direct invoice items (e.g. OTC walk-in pharmacy, or any item with pharmacy charge not yet deducted above)
+    if (!skipMedicationDeduction) {
+      val linkedPatientSupplied = linkedCards.any { it.isPatientSupplied }
+      for (item in inv.items) {
+        // Never deduct store medication stock for patient-supplied / pure service items
+        if (item.isProcedure && item.hasExplicitRevenueSplit && item.pharmacyPortion <= 0.0) continue
+        if (item.isProcedure && linkedPatientSupplied && item.pharmacyPortion <= 0.0) continue
+        val med = findMatchingMedicine(item.medicineId.ifBlank { null }, item.name, medMap)
+        if (med != null && item.quantity > 0) {
+          if (!deductedMedIds.contains(med.id)) {
+            deductMed(med, item.quantity)
+          }
         }
+      }
+    }
+
+    // 4. Deduct explicit treatment consumables (if provided directly by administerTreatmentSession)
+    for (c in explicitConsumables) {
+      val med = findMatchingMedicine(c.medicineId, c.name, medMap)
+      if (med != null && c.quantity > 0 && !deductedMedIds.contains(med.id)) {
+        deductMed(med, c.quantity)
       }
     }
 
@@ -3696,7 +3714,13 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         val updatedInvoices = _invoices.value.map { if (it.id == existingUnpaidTodayInv.id) updatedInv else it }
         _invoices.value = updatedInvoices
         ClinicDataPersistence.saveInvoices(ctx, updatedInvoices)
-        deductInventoryForInvoice(Invoice(id = updatedInv.id, invoiceNumber = updatedInv.invoiceNumber, patientId = updatedInv.patientId, items = invoiceItems))
+        val skipMedDeduction = !isClinicMed || card.isPatientSupplied
+        val explicitConsToDeduct = if (!isConsumablesFoc && consTotal > 0.0) consumables else emptyList()
+        deductInventoryForInvoice(
+          inv = Invoice(id = updatedInv.id, invoiceNumber = updatedInv.invoiceNumber, patientId = updatedInv.patientId, items = invoiceItems),
+          skipMedicationDeduction = skipMedDeduction,
+          explicitConsumables = explicitConsToDeduct
+        )
         invoice = updatedInv
       } else {
         val invId = "INV-TC-" + UUID.randomUUID().toString().take(8)
@@ -3718,7 +3742,13 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         val updatedInvoices = _invoices.value + newInv
         _invoices.value = updatedInvoices
         ClinicDataPersistence.saveInvoices(ctx, updatedInvoices)
-        deductInventoryForInvoice(newInv)
+        val skipMedDeduction = !isClinicMed || card.isPatientSupplied
+        val explicitConsToDeduct = if (!isConsumablesFoc && consTotal > 0.0) consumables else emptyList()
+        deductInventoryForInvoice(
+          inv = newInv,
+          skipMedicationDeduction = skipMedDeduction,
+          explicitConsumables = explicitConsToDeduct
+        )
         com.example.service.notification.ClinicNotificationHelper.showInvoiceNotification(
           context = ctx,
           title = "ကုသမှုပြေစာအသစ်: ${newInv.invoiceNumber}",

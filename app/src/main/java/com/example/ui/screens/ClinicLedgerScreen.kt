@@ -94,6 +94,8 @@ fun ClinicLedgerScreen(
   val context = LocalContext.current
   val invoices by viewModel.invoices.collectAsState()
   val medicines by viewModel.medicines.collectAsState()
+  val treatmentCards by viewModel.treatmentCards.collectAsState()
+  val procedures by viewModel.procedures.collectAsState()
   val expenses by viewModel.expenses.collectAsState()
   val currentUser by viewModel.currentUser.collectAsState()
   val patients by viewModel.patients.collectAsState()
@@ -176,8 +178,8 @@ fun ClinicLedgerScreen(
   val paidInvoicesInPeriod = remember(dateFilteredEntries) {
     dateFilteredEntries.filterIsInstance<LedgerEntry.IncomeEntry>().map { it.invoice }
   }
-  val docServiceFinancials = remember(paidInvoicesInPeriod, medicines) {
-    ClinicFinancialCalculator.calculateDoctorServiceSplit(paidInvoicesInPeriod, medicines)
+  val docServiceFinancials = remember(paidInvoicesInPeriod, medicines, treatmentCards, procedures) {
+    ClinicFinancialCalculator.calculateDoctorServiceSplit(paidInvoicesInPeriod, medicines, treatmentCards, procedures)
   }
   val doctorAndServiceIncome = docServiceFinancials.netDoctorService
   val pharmacyIncome = docServiceFinancials.netPharmacy

@@ -1,12 +1,12 @@
 {
-  "versionCode": 101,
-  "versionName": "1.5.77",
+  "versionCode": 102,
+  "versionName": "1.5.78",
   "minSupportedVersion": 1,
-  "releaseNotes": "• 4-Way Clinic Revenue Breakdown & Per-Category FOC/Discounts: Replaced the combined 3-column summary in both Income & Expense Ledger and Inventory Master with a shared responsive 4-category breakdown (2x2 grid on phones, 4-column strip on tablets) showing Consultation Fee, Service Fee, Pharmacy Cost (COGS), and Pharmacy Profit alongside each bucket's specific FOC/discount (and Net Pharmacy Sales under Cost).\n• Accurate FIFO Batch Cost Tracking (COGS): Added pharmacyCostTotal snapshotting on Invoice during FIFO batch deduction/add-ons/returns (with fallback lookup for historical invoices) and persisted/synced it across local storage, Wi-Fi LAN sync, and Cloud backup, while keeping Lab invoices 100% independent.\n• Inventory Revenue Date Filter: Added quick Today / This Month / All Time filter chips right on the Inventory Master breakdown card.",
-  "releaseNotesMm": "• ဝင်ငွေ ၄ ပိုင်းခွဲခြားမှုနှင့် Category အလိုက် FOC/လျှော့ငွေ ပြသခြင်း: Income & Expense နှင့် Inventory နှစ်ခုလုံးတွင် ဆရာဝန်ကြည့်ခ၊ ဝန်ဆောင်ခ၊ ဆေးဖိုးအရင်း နှင့် ဆေးဖိုးအမြတ်ငွေ ဟူ၍ ၄ ပိုင်းခွဲပြီး တစ်ကွက်ချင်းစီ၏ အောက်တွင် သက်ဆိုင်ရာ FOC/လျှော့ငွေ (ဆေးဖိုးအရင်းအောက်တွင် ဆေးရောင်းရငွေ) ကို ရှင်းလင်းစွာ ပြသပေးခြင်း\n• ဆေးဖိုးအရင်း (COGS) FIFO တွက်ချက်မှု: ဆေးထုတ်ပေးချိန်/ပြန်အပ်ချိန်တိုင်း Batch ဝယ်ရင်းအတိအကျကို pharmacyCostTotal အဖြစ် Invoice တွင် သိမ်းဆည်းပေးပြီး Lab ငွေကြေးများကို သီးသန့်သာ ဆက်လက်ထားရှိခြင်း\n• Inventory ကာလအလိုက် စစ်ထုတ်မှု: Inventory စာမျက်နှာတွင် ဒီနေ့ / ဒီလ / အားလုံး ခလုတ်များဖြင့် ဝင်ငွေခွဲခြမ်းစိတ်ဖြာမှုကို ကြည့်ရှုနိုင်ခြင်း",
+  "releaseNotes": "• Historical Profit & COGS Fix: Reconstructed pre-v1.5.77 injection, nebulization, and procedure invoice splits from linked TreatmentCards, Procedures, and deducted medications (plus matched-batch fallback COGS) so older paid invoices no longer place drug revenue in Service Fee while subtracting COGS from Pharmacy.\n• Patient-Supplied Stock Protection: Prevented deductInventoryForInvoice from deducting clinic stock for patient-supplied or service-only treatment items while still tracking explicit consumables.\n• Edit Medicine Batch Selling Price Sync: Updating the top Selling Price / Margin in Edit Medicine Dialog now syncs active batches' sellingPricePerUnit (without changing original costPricePerUnit) when enabled.\n• Update Checker Cache Fix: Added cache-busting timestamps and no-cache headers in AppUpdateManager so new releases are detected immediately.",
+  "releaseNotesMm": "• ယခင် Invoice အဟောင်းများတွင် ဆေးဖိုးအမြတ်ငွေ အနှုတ် (-) ပြနေသည့် Bug ဖြေရှင်းခြင်း: v1.5.77 မတိုင်ခင် ထိုးဆေး/Nebulizer/Procedure Invoice အဟောင်းများမှ ဆေးဖိုးနှင့် အသုံးစရိတ်ဝင်ငွေကို TreatmentCard/Procedure နှင့် Batch Cost တို့မှ ပြန်လည်ခွဲထုတ် တွက်ချက်ပေးခြင်း\n• Patient-Supplied ဆေး Stock မနုတ်စေရန် ကာကွယ်ခြင်း: လူနာကိုယ်တိုင်ယူလာသော ထိုးဆေးများတွင် ဆေးခန်း Store Stock နှင့် အရင်းတန်ဖိုး မှားမနုတ်မိစေရန် ပိတ်ပေးခြင်း\n• ရောင်းဈေးပြင်ဆင်မှု Batch Sync: Edit Medicine တွင် ဝယ်ရင်းဈေးမပြောင်းဘဲ ရောင်းဈေး/Margin ပြင်လိုက်ပါက လက်ကျန် Batch များ၏ ရောင်းဈေးပါ တစ်ပြိုင်နက် ပြောင်းလဲပေးခြင်း\n• App Update Cache Fix: AppUpdateManager တွင် CDN cache ကျော်၍ ဗားရှင်းအသစ် ချက်ချင်းစစ်ဆေးတွေ့ရှိစေရန် ပြင်ဆင်ခြင်း",
   "downloadUrl": "https://raw.githubusercontent.com/myclinicbusiness2026-hub/minipolyclinic/main/ShweKhitClinic-debug.apk",
   "publishedAt": "2026-12-04",
-  "apkSizeBytes": 15359750,
+  "apkSizeBytes": 15359762,
   "commitSha": "HEAD",
-  "updatedAt": "2026-12-04T14:42:00.000Z"
+  "updatedAt": "2026-12-04T15:30:00.000Z"
 }

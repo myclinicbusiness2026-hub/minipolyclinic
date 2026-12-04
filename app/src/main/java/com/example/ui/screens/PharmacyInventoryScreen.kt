@@ -1465,9 +1465,11 @@ fun EditMedicineDialog(
     )
   }
   var isUpdatingProgrammatically by remember { mutableStateOf(false) }
+  var syncActiveBatchesSellingPrice by remember { mutableStateOf(true) }
   var sellingPriceText by remember {
-    val initialSelling = if (medicine.customSellingPrice != null && medicine.customSellingPrice > 0.0) {
-      kotlin.math.round(medicine.customSellingPrice)
+    val activeSell = medicine.calculatedSellingPrice
+    val initialSelling = if (activeSell > 0.0) {
+      kotlin.math.round(activeSell)
     } else {
       val initialCost = medicine.latestCostPrice
       val initialMargin = medicine.profitMarginPercent
@@ -1475,42 +1477,6 @@ fun EditMedicineDialog(
     }
     mutableStateOf(initialSelling.toInt().toString())
   }
-
-  fun updateSellingFromMargin(cost: Double, margin: Double) {
-    if (isUpdatingProgrammatically) return
-    isUpdatingProgrammatically = true
-    val calculatedSelling = kotlin.math.round(cost + (cost * (margin / 100.0)))
-    sellingPriceText = calculatedSelling.toInt().toString()
-    isUpdatingProgrammatically = false
-  }
-
-  fun updateMarginFromSelling(cost: Double, selling: Double) {
-    if (isUpdatingProgrammatically) return
-    if (cost <= 0.0) return
-    isUpdatingProgrammatically = true
-    val calculatedMargin = ((selling - cost) / cost) * 100.0
-    profitMarginText = if (calculatedMargin % 1.0 == 0.0) {
-      calculatedMargin.toInt().toString()
-    } else {
-      String.format(Locale.US, "%.2f", calculatedMargin)
-    }
-    isUpdatingProgrammatically = false
-  }
-
-  var minThresholdText by remember { mutableStateOf(medicine.minStockThreshold.toString()) }
-  var isAllergyWarning by remember { mutableStateOf(medicine.isAllergyWarning) }
-  var standardDosage by remember { mutableStateOf(medicine.standardDosage) }
-
-  // Dropdown expansion states
-  var categoryExpanded by remember { mutableStateOf(false) }
-  var showAddCategoryModal by remember { mutableStateOf(false) }
-  var newCategoryModalText by remember { mutableStateOf("") }
-
-  var unitExpanded by remember { mutableStateOf(false) }
-  var showAddUnitModal by remember { mutableStateOf(false) }
-  var newUnitModalText by remember { mutableStateOf("") }
-
-  var supplierExpanded by remember { mutableStateOf(false) }
 
   val batchListState = remember {
     mutableStateListOf<EditableBatchState>().apply {
@@ -1533,6 +1499,57 @@ fun EditMedicineDialog(
       }
     }
   }
+
+  fun syncActiveBatchesWithSellingText(newSellStr: String) {
+    if (!syncActiveBatchesSellingPrice) return
+    val cleanSell = newSellStr.toDoubleOrNull()?.let { kotlin.math.round(it).toInt().toString() } ?: return
+    batchListState.forEach { batch ->
+      val qty = batch.quantityText.toDoubleOrNull() ?: 0.0
+      if (qty > 0.0 || batchListState.size == 1) {
+        batch.sellingPriceText = cleanSell
+      }
+    }
+  }
+
+  fun updateSellingFromMargin(cost: Double, margin: Double) {
+    if (isUpdatingProgrammatically) return
+    isUpdatingProgrammatically = true
+    val calculatedSelling = kotlin.math.round(cost + (cost * (margin / 100.0)))
+    val newSellStr = calculatedSelling.toInt().toString()
+    sellingPriceText = newSellStr
+    syncActiveBatchesWithSellingText(newSellStr)
+    isUpdatingProgrammatically = false
+  }
+
+  fun updateMarginFromSelling(cost: Double, selling: Double) {
+    if (isUpdatingProgrammatically) return
+    isUpdatingProgrammatically = true
+    if (cost > 0.0) {
+      val calculatedMargin = ((selling - cost) / cost) * 100.0
+      profitMarginText = if (calculatedMargin % 1.0 == 0.0) {
+        calculatedMargin.toInt().toString()
+      } else {
+        String.format(Locale.US, "%.2f", calculatedMargin)
+      }
+    }
+    syncActiveBatchesWithSellingText(kotlin.math.round(selling).toInt().toString())
+    isUpdatingProgrammatically = false
+  }
+
+  var minThresholdText by remember { mutableStateOf(medicine.minStockThreshold.toString()) }
+  var isAllergyWarning by remember { mutableStateOf(medicine.isAllergyWarning) }
+  var standardDosage by remember { mutableStateOf(medicine.standardDosage) }
+
+  // Dropdown expansion states
+  var categoryExpanded by remember { mutableStateOf(false) }
+  var showAddCategoryModal by remember { mutableStateOf(false) }
+  var newCategoryModalText by remember { mutableStateOf("") }
+
+  var unitExpanded by remember { mutableStateOf(false) }
+  var showAddUnitModal by remember { mutableStateOf(false) }
+  var newUnitModalText by remember { mutableStateOf("") }
+
+  var supplierExpanded by remember { mutableStateOf(false) }
 
   fun showBatchDatePicker(batchIndex: Int) {
     val currentExp = batchListState[batchIndex].expiryDate
@@ -1759,6 +1776,35 @@ fun EditMedicineDialog(
                 modifier = Modifier.weight(0.9f),
                 shape = RoundedCornerShape(6.dp),
                 singleLine = true
+              )
+            }
+
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                  syncActiveBatchesSellingPrice = !syncActiveBatchesSellingPrice
+                  if (syncActiveBatchesSellingPrice) {
+                    syncActiveBatchesWithSellingText(sellingPriceText)
+                  }
+                }
+            ) {
+              Checkbox(
+                checked = syncActiveBatchesSellingPrice,
+                onCheckedChange = { checked ->
+                  syncActiveBatchesSellingPrice = checked
+                  if (checked) {
+                    syncActiveBatchesWithSellingText(sellingPriceText)
+                  }
+                }
+              )
+              Spacer(modifier = Modifier.width(4.dp))
+              Text(
+                "လက်ကျန် Batch အားလုံး၏ ရောင်းဈေးကိုပါ တစ်ပြိုင်နက် ပြောင်းမည် (ဝယ်ရင်းဈေး မပြောင်းပါ)",
+                fontSize = 10.sp,
+                color = MedicalGreenDark,
+                fontWeight = FontWeight.SemiBold
               )
             }
 

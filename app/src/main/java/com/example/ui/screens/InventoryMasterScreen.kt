@@ -66,6 +66,8 @@ fun InventoryMasterScreen(
   val context = LocalContext.current
   val medicines by viewModel.medicines.collectAsState()
   val suppliers by viewModel.suppliers.collectAsState()
+  val treatmentCards by viewModel.treatmentCards.collectAsState()
+  val procedures by viewModel.procedures.collectAsState()
   val currentUser by viewModel.currentUser.collectAsState()
   val invoices by viewModel.invoices.collectAsState()
 
@@ -198,8 +200,8 @@ fun InventoryMasterScreen(
       else -> paidInvoices
     }
   }
-  val docServiceFinancials = remember(filteredPaidInvoices, medicines) {
-    ClinicFinancialCalculator.calculateDoctorServiceSplit(filteredPaidInvoices, medicines)
+  val docServiceFinancials = remember(filteredPaidInvoices, medicines, treatmentCards, procedures) {
+    ClinicFinancialCalculator.calculateDoctorServiceSplit(filteredPaidInvoices, medicines, treatmentCards, procedures)
   }
   val totalDocServiceRevenue = docServiceFinancials.netDoctorService
   val totalDocServiceDiscount = docServiceFinancials.doctorServiceDiscount

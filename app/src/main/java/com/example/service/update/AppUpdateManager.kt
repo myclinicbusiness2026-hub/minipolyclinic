@@ -140,6 +140,8 @@ object AppUpdateManager {
       var conn: HttpURLConnection? = null
 
       // Follow redirects (e.g. GitHub raw -> cdn / releases -> S3)
+      val cacheBustSep = if (currentUrl.contains("?")) "&" else "?"
+      currentUrl = "$currentUrl${cacheBustSep}t=${System.currentTimeMillis()}"
       while (redirectCount < 5) {
         val url = URL(currentUrl)
         conn = (url.openConnection() as HttpURLConnection).apply {
@@ -147,6 +149,9 @@ object AppUpdateManager {
           readTimeout = 30000
           requestMethod = "GET"
           instanceFollowRedirects = false
+          useCaches = false
+          setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+          setRequestProperty("Pragma", "no-cache")
           setRequestProperty("User-Agent", "ShweKhitClinic-AppUpdateManager")
         }
 
@@ -280,11 +285,16 @@ object AppUpdateManager {
 
   private fun fetchString(targetUrl: String): String? {
     return try {
-      val url = URL(targetUrl)
+      val sep = if (targetUrl.contains("?")) "&" else "?"
+      val bustedUrl = "$targetUrl${sep}t=${System.currentTimeMillis()}"
+      val url = URL(bustedUrl)
       val conn = (url.openConnection() as HttpURLConnection).apply {
         connectTimeout = 8000
         readTimeout = 10000
         requestMethod = "GET"
+        useCaches = false
+        setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+        setRequestProperty("Pragma", "no-cache")
         setRequestProperty("User-Agent", "ShweKhitClinic-AppUpdate")
       }
       if (conn.responseCode in 200..299) {

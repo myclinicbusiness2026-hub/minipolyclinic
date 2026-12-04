@@ -2,6 +2,7 @@ package com.example.model
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import com.example.ui.screens.treatment.TreatmentCard
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -453,28 +454,66 @@ object ClinicFinancialCalculator {
     }
   }
 
-  private fun resolveUnitCost(med: Medicine): Double {
+  private fun resolveUnitCost(med: Medicine, matchingItemUnitPrice: Double = 0.0): Double {
+    val batchesWithCost = med.allBatches.filter { it.costPricePerUnit > 0.0 }
+    if (matchingItemUnitPrice > 0.0 && batchesWithCost.isNotEmpty()) {
+      // Match historical batch whose sellingPricePerUnit equals the invoice item's unitPrice (even if batch Qty is now 0)
+      batchesWithCost.firstOrNull { b ->
+        b.sellingPricePerUnit != null && b.sellingPricePerUnit > 0.0 &&
+          kotlin.math.abs(b.sellingPricePerUnit - matchingItemUnitPrice) <= 2.0
+      }?.let { return it.costPricePerUnit }
+
+      // Guard against batch cost inflation when cheaper historical batch is depleted
+      val expectedCost = if (med.profitMarginPercent > 0.0) {
+        matchingItemUnitPrice / (1.0 + (med.profitMarginPercent / 100.0))
+      } else matchingItemUnitPrice
+      batchesWithCost
+        .filter { it.costPricePerUnit <= matchingItemUnitPrice }
+        .minByOrNull { kotlin.math.abs(it.costPricePerUnit - expectedCost) }
+        ?.let { return it.costPricePerUnit }
+
+      if (med.profitMarginPercent > 0.0) {
+        return expectedCost
+      }
+    }
     return med.sortedBatches.firstOrNull { it.costPricePerUnit > 0.0 }?.costPricePerUnit
       ?: med.batches.firstOrNull { it.costPricePerUnit > 0.0 }?.costPricePerUnit
       ?: 0.0
   }
 
+  private fun findMatchingItemUnitPrice(med: Medicine, inv: Invoice): Double {
+    val exactById = inv.items.firstOrNull { it.medicineId.isNotBlank() && it.medicineId == med.id }
+    if (exactById != null && exactById.unitPrice > 0.0) return exactById.unitPrice
+    return inv.items.firstOrNull { item ->
+      !item.isProcedure && item.unitPrice > 0.0 &&
+        (item.name.contains(med.name, ignoreCase = true) || med.name.contains(item.name.split(" x ").firstOrNull()?.trim() ?: "", ignoreCase = true))
+    }?.unitPrice ?: 0.0
+  }
+
   private fun resolveInvoicePharmacyCost(
     inv: Invoice,
     medById: Map<String, Medicine>,
-    medicines: List<Medicine>
+    medicines: List<Medicine>,
+    linkedCards: List<TreatmentCard>
   ): Double {
     // 1. Prefer exact FIFO batch cost locked at dispense/billing time
     if (inv.pharmacyCostTotal > 0.0) return inv.pharmacyCostTotal
+
+    // Patient-supplied medication IDs should never be charged as clinic drug COGS unless also billed orally
+    val patientSuppliedMedIds = linkedCards
+      .filter { it.isPatientSupplied && it.medicationId.isNotBlank() }
+      .map { it.medicationId }
+      .toSet()
 
     // 2. Fallback for historical invoices using deductedDrugQuantities map
     if (inv.deductedDrugQuantities.isNotEmpty() && medById.isNotEmpty()) {
       var sum = 0.0
       inv.deductedDrugQuantities.forEach { (medId, qty) ->
-        if (qty > 0.0) {
+        if (qty > 0.0 && !patientSuppliedMedIds.contains(medId)) {
           val med = medById[medId]
           if (med != null) {
-            sum += qty * resolveUnitCost(med)
+            val matchedSell = findMatchingItemUnitPrice(med, inv)
+            sum += qty * resolveUnitCost(med, matchedSell)
           }
         }
       }
@@ -488,7 +527,7 @@ object ClinicFinancialCalculator {
         if (item.effectivePharmacyAmount > 0.0 && !item.isProcedure) {
           val med = findMedicineForItem(item, medById, medicines)
           if (med != null) {
-            sum += item.quantity.coerceAtLeast(1) * resolveUnitCost(med)
+            sum += item.quantity.coerceAtLeast(1) * resolveUnitCost(med, item.unitPrice)
           }
         }
       }
@@ -497,9 +536,95 @@ object ClinicFinancialCalculator {
     return 0.0
   }
 
+  /**
+   * Resolves (serviceAmount, pharmacyAmount) for an invoice item, reconstructing historical
+   * pre-v1.5.77 procedure/injection invoices from linked [TreatmentCard]s, [ProcedureItem]s,
+   * or deducted medication costs so COGS and pharmacy revenue stay aligned.
+   */
+  private fun resolveItemSplitForInvoice(
+    inv: Invoice,
+    medById: Map<String, Medicine>,
+    medicines: List<Medicine>,
+    linkedCards: List<TreatmentCard>,
+    procedures: List<ProcedureItem>,
+    invCost: Double
+  ): List<Pair<Double, Double>> {
+    val hasLegacyProcedureItems = inv.items.any { it.isProcedure && !it.hasExplicitRevenueSplit }
+    if (!hasLegacyProcedureItems) {
+      return inv.items.map { it.effectiveServiceAmount to it.effectivePharmacyAmount }
+    }
+
+    var oralItemsCost = 0.0
+    var resolvedFromCardsCost = 0.0
+    val unresolvedIndices = mutableSetOf<Int>()
+
+    val initialSplits = inv.items.mapIndexed { idx, item ->
+      if (!item.isProcedure || item.hasExplicitRevenueSplit) {
+        if (!item.isProcedure && item.effectivePharmacyAmount > 0.0) {
+          val med = findMedicineForItem(item, medById, medicines)
+          if (med != null) {
+            oralItemsCost += item.quantity.coerceAtLeast(1) * resolveUnitCost(med, item.unitPrice)
+          }
+        }
+        item.effectiveServiceAmount to item.effectivePharmacyAmount
+      } else {
+        // Legacy isProcedure item without explicit split
+        val matchedCard = linkedCards.firstOrNull { card ->
+          val cleanMed = card.medicationName.trim()
+          (cleanMed.isNotBlank() && item.name.contains(cleanMed, ignoreCase = true)) ||
+            card.cocktailItems.any { ci -> ci.name.isNotBlank() && item.name.contains(ci.name, ignoreCase = true) }
+        } ?: if (linkedCards.size == 1 && inv.items.count { it.isProcedure } == 1) linkedCards.first() else null
+
+        if (matchedCard != null) {
+          val perDoseMed = if (!matchedCard.isPatientSupplied && matchedCard.medicationFee > 0.0) matchedCard.medicationFee else 0.0
+          val perDoseCons = matchedCard.consumables.sumOf { it.totalPrice }
+          val totalPharm = ((perDoseMed + perDoseCons) * item.quantity.coerceAtLeast(1)).coerceAtMost(item.totalPrice)
+          val totalSvc = (item.totalPrice - totalPharm).coerceAtLeast(0.0)
+          resolvedFromCardsCost += totalPharm / 1.25
+          totalSvc to totalPharm
+        } else {
+          val matchedProc = procedures.firstOrNull { p ->
+            p.name.isNotBlank() && item.name.startsWith(p.name.trim(), ignoreCase = true)
+          }
+          if (matchedProc != null) {
+            val consPart = (matchedProc.consumableItems.sumOf { it.totalPrice } + matchedProc.consumableCost)
+              .coerceAtLeast(0.0)
+              .coerceAtMost(item.totalPrice)
+            val svcPart = (item.totalPrice - consPart).coerceAtLeast(0.0)
+            resolvedFromCardsCost += consPart / 1.25
+            svcPart to consPart
+          } else {
+            unresolvedIndices.add(idx)
+            item.totalPrice to 0.0
+          }
+        }
+      }
+    }.toMutableList()
+
+    // If unmatched legacy procedure items remain AND invoice still has unexplained COGS, allocate pharmacy share cleanly
+    val excessCost = (invCost - oralItemsCost - resolvedFromCardsCost).coerceAtLeast(0.0)
+    if (unresolvedIndices.isNotEmpty() && excessCost > 0.0) {
+      val unresolvedTotal = unresolvedIndices.sumOf { inv.items[it].totalPrice }
+      if (unresolvedTotal > 0.0) {
+        val estPharmSales = (excessCost * 1.25).coerceAtMost(unresolvedTotal)
+        val ratio = estPharmSales / unresolvedTotal
+        unresolvedIndices.forEach { idx ->
+          val itemPrice = inv.items[idx].totalPrice
+          val allocPharm = (itemPrice * ratio).coerceAtMost(itemPrice)
+          val allocSvc = (itemPrice - allocPharm).coerceAtLeast(0.0)
+          initialSplits[idx] = allocSvc to allocPharm
+        }
+      }
+    }
+
+    return initialSplits
+  }
+
   fun calculateDoctorServiceSplit(
     paidInvoices: List<Invoice>,
-    medicines: List<Medicine> = emptyList()
+    medicines: List<Medicine> = emptyList(),
+    treatmentCards: List<TreatmentCard> = emptyList(),
+    procedures: List<ProcedureItem> = emptyList()
   ): DoctorServiceRevenueSplit {
     val medById = medicines.associateBy { it.id }
 
@@ -512,14 +637,29 @@ object ClinicFinancialCalculator {
     var totalPharmacyCost = 0.0
 
     paidInvoices.forEach { inv ->
+      val linkedCards = if (treatmentCards.isNotEmpty()) {
+        treatmentCards.filter { c ->
+          c.consultationInvoiceId == inv.id || c.sessions.any { s -> s.invoiceId == inv.id }
+        }
+      } else emptyList()
+
+      val invCost = resolveInvoicePharmacyCost(inv, medById, medicines, linkedCards)
+      val itemSplits = resolveItemSplitForInvoice(inv, medById, medicines, linkedCards, procedures, invCost)
+
       val gCons = inv.consultationFee
-      val gSvc = inv.serviceFee + inv.items.sumOf { it.effectiveServiceAmount }
-      val gPharm = inv.items.sumOf { it.effectivePharmacyAmount }
+      val gSvc = inv.serviceFee + itemSplits.sumOf { it.first }
+      val gPharm = itemSplits.sumOf { it.second }
       val gSub = gCons + gSvc + gPharm
 
       // Split procedureDiscount proportionally between procedure items' service & pharmacy/consumable portions
-      val procSvcGross = inv.items.filter { it.isProcedure }.sumOf { it.effectiveServiceAmount }
-      val procPharmGross = inv.items.filter { it.isProcedure }.sumOf { it.effectivePharmacyAmount }
+      var procSvcGross = 0.0
+      var procPharmGross = 0.0
+      inv.items.forEachIndexed { idx, item ->
+        if (item.isProcedure) {
+          procSvcGross += itemSplits[idx].first
+          procPharmGross += itemSplits[idx].second
+        }
+      }
       val procGrossTotal = procSvcGross + procPharmGross
       val procDiscToSvc = if (procGrossTotal > 0.0 && inv.procedureDiscount > 0.0) {
         inv.procedureDiscount * (procSvcGross / procGrossTotal)
@@ -547,7 +687,7 @@ object ClinicFinancialCalculator {
       discSvc += splitSvc
       grossPharm += gPharm
       discPharm += splitPharm
-      totalPharmacyCost += resolveInvoicePharmacyCost(inv, medById, medicines)
+      totalPharmacyCost += invCost
     }
 
     val netCons = (grossCons - discCons).coerceAtLeast(0.0)
