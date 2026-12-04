@@ -290,6 +290,7 @@ data class SyncDataPayload(
       val dedObj = JSONObject()
       inv.deductedDrugQuantities.forEach { (k, v) -> dedObj.put(k, v) }
       io.put("deductedDrugQuantities", dedObj)
+      io.put("pharmacyCostTotal", inv.pharmacyCostTotal)
       io.put("doctorFeeDiscount", inv.doctorFeeDiscount)
       io.put("pharmacyDiscount", inv.pharmacyDiscount)
       io.put("procedureDiscount", inv.procedureDiscount)

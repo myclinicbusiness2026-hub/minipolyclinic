@@ -419,64 +419,151 @@ data class InvoiceItem(
 }
 
 data class DoctorServiceRevenueSplit(
-  val netDoctorService: Double,
-  val doctorServiceDiscount: Double,
+  val netConsultation: Double,
+  val consultationDiscount: Double,
+  val netService: Double,
+  val serviceDiscount: Double,
+  val pharmacyCost: Double,
+  val pharmacyProfit: Double,
   val netPharmacy: Double,
   val pharmacyDiscount: Double,
   val totalDiscount: Double,
   val totalNetIncome: Double
-)
+) {
+  val netDoctorService: Double get() = netConsultation + netService
+  val doctorServiceDiscount: Double get() = consultationDiscount + serviceDiscount
+}
 
 object ClinicFinancialCalculator {
-  fun calculateDoctorServiceSplit(paidInvoices: List<Invoice>): DoctorServiceRevenueSplit {
-    var grossDoc = 0.0
-    var discDoc = 0.0
+  private fun findMedicineForItem(
+    item: InvoiceItem,
+    medById: Map<String, Medicine>,
+    medicines: List<Medicine>
+  ): Medicine? {
+    if (item.medicineId.isNotBlank()) {
+      medById[item.medicineId]?.let { return it }
+    }
+    val rawName = item.name.trim()
+    if (rawName.isBlank()) return null
+    val base = rawName.split(" x ").firstOrNull()?.split("(")?.firstOrNull()?.trim() ?: rawName
+    return medicines.firstOrNull { med ->
+      med.name.equals(base, ignoreCase = true) ||
+        base.contains(med.name, ignoreCase = true) ||
+        med.name.contains(base, ignoreCase = true)
+    }
+  }
+
+  private fun resolveUnitCost(med: Medicine): Double {
+    return med.sortedBatches.firstOrNull { it.costPricePerUnit > 0.0 }?.costPricePerUnit
+      ?: med.batches.firstOrNull { it.costPricePerUnit > 0.0 }?.costPricePerUnit
+      ?: 0.0
+  }
+
+  private fun resolveInvoicePharmacyCost(
+    inv: Invoice,
+    medById: Map<String, Medicine>,
+    medicines: List<Medicine>
+  ): Double {
+    // 1. Prefer exact FIFO batch cost locked at dispense/billing time
+    if (inv.pharmacyCostTotal > 0.0) return inv.pharmacyCostTotal
+
+    // 2. Fallback for historical invoices using deductedDrugQuantities map
+    if (inv.deductedDrugQuantities.isNotEmpty() && medById.isNotEmpty()) {
+      var sum = 0.0
+      inv.deductedDrugQuantities.forEach { (medId, qty) ->
+        if (qty > 0.0) {
+          val med = medById[medId]
+          if (med != null) {
+            sum += qty * resolveUnitCost(med)
+          }
+        }
+      }
+      if (sum > 0.0) return sum
+    }
+
+    // 3. Fallback by matching pharmacy/consumable invoice items against store medicines
+    if (medicines.isNotEmpty()) {
+      var sum = 0.0
+      inv.items.forEach { item ->
+        if (item.effectivePharmacyAmount > 0.0 && !item.isProcedure) {
+          val med = findMedicineForItem(item, medById, medicines)
+          if (med != null) {
+            sum += item.quantity.coerceAtLeast(1) * resolveUnitCost(med)
+          }
+        }
+      }
+      return sum
+    }
+    return 0.0
+  }
+
+  fun calculateDoctorServiceSplit(
+    paidInvoices: List<Invoice>,
+    medicines: List<Medicine> = emptyList()
+  ): DoctorServiceRevenueSplit {
+    val medById = medicines.associateBy { it.id }
+
+    var grossCons = 0.0
+    var discCons = 0.0
+    var grossSvc = 0.0
+    var discSvc = 0.0
     var grossPharm = 0.0
     var discPharm = 0.0
+    var totalPharmacyCost = 0.0
 
     paidInvoices.forEach { inv ->
-      val docFromItems = inv.items.sumOf { it.effectiveServiceAmount }
-      val pharmFromItems = inv.items.sumOf { it.effectivePharmacyAmount }
-      val gD = inv.consultationFee + inv.serviceFee + docFromItems
-      val gP = pharmFromItems
-      val gSub = gD + gP
+      val gCons = inv.consultationFee
+      val gSvc = inv.serviceFee + inv.items.sumOf { it.effectiveServiceAmount }
+      val gPharm = inv.items.sumOf { it.effectivePharmacyAmount }
+      val gSub = gCons + gSvc + gPharm
 
       // Split procedureDiscount proportionally between procedure items' service & pharmacy/consumable portions
       val procSvcGross = inv.items.filter { it.isProcedure }.sumOf { it.effectiveServiceAmount }
       val procPharmGross = inv.items.filter { it.isProcedure }.sumOf { it.effectivePharmacyAmount }
       val procGrossTotal = procSvcGross + procPharmGross
-      val procDiscToDoc = if (procGrossTotal > 0.0 && inv.procedureDiscount > 0.0) {
+      val procDiscToSvc = if (procGrossTotal > 0.0 && inv.procedureDiscount > 0.0) {
         inv.procedureDiscount * (procSvcGross / procGrossTotal)
       } else {
         inv.procedureDiscount
       }
       val procDiscToPharm = if (procGrossTotal > 0.0 && inv.procedureDiscount > 0.0) {
-        inv.procedureDiscount - procDiscToDoc
+        inv.procedureDiscount - procDiscToSvc
       } else {
         0.0
       }
 
-      val dD = inv.doctorFeeDiscount + procDiscToDoc
-      val dP = inv.pharmacyDiscount + procDiscToPharm
-      val remDisc = (inv.discountAmount - (dD + dP)).coerceAtLeast(0.0)
+      val dCons = inv.doctorFeeDiscount
+      val dSvc = procDiscToSvc
+      val dPharm = inv.pharmacyDiscount + procDiscToPharm
+      val remDisc = (inv.discountAmount - (dCons + dSvc + dPharm)).coerceAtLeast(0.0)
 
-      val splitD = if (gSub > 0 && remDisc > 0) dD + (remDisc * (gD / gSub)) else dD
-      val splitP = if (gSub > 0 && remDisc > 0) dP + (remDisc * (gP / gSub)) else dP
+      val splitCons = if (gSub > 0 && remDisc > 0) dCons + (remDisc * (gCons / gSub)) else dCons
+      val splitSvc = if (gSub > 0 && remDisc > 0) dSvc + (remDisc * (gSvc / gSub)) else dSvc
+      val splitPharm = if (gSub > 0 && remDisc > 0) dPharm + (remDisc * (gPharm / gSub)) else dPharm
 
-      grossDoc += gD
-      discDoc += splitD
-      grossPharm += gP
-      discPharm += splitP
+      grossCons += gCons
+      discCons += splitCons
+      grossSvc += gSvc
+      discSvc += splitSvc
+      grossPharm += gPharm
+      discPharm += splitPharm
+      totalPharmacyCost += resolveInvoicePharmacyCost(inv, medById, medicines)
     }
 
-    val netD = (grossDoc - discDoc).coerceAtLeast(0.0)
+    val netCons = (grossCons - discCons).coerceAtLeast(0.0)
+    val netSvc = (grossSvc - discSvc).coerceAtLeast(0.0)
     val netP = (grossPharm - discPharm).coerceAtLeast(0.0)
-    val totalD = discDoc + discPharm
-    val totalN = netD + netP
+    val pharmProfit = netP - totalPharmacyCost
+    val totalD = discCons + discSvc + discPharm
+    val totalN = netCons + netSvc + netP
 
     return DoctorServiceRevenueSplit(
-      netDoctorService = netD,
-      doctorServiceDiscount = discDoc,
+      netConsultation = netCons,
+      consultationDiscount = discCons,
+      netService = netSvc,
+      serviceDiscount = discSvc,
+      pharmacyCost = totalPharmacyCost,
+      pharmacyProfit = pharmProfit,
       netPharmacy = netP,
       pharmacyDiscount = discPharm,
       totalDiscount = totalD,
@@ -532,6 +619,7 @@ data class Invoice(
   val isInventoryDeducted: Boolean = false,
   val isPrescriptionsDeducted: Boolean = false,
   val deductedDrugQuantities: Map<String, Double> = emptyMap(),
+  val pharmacyCostTotal: Double = 0.0,
   val updatedAt: Long = 0L
 ) {
   val invoiceNo: String get() = invoiceNumber

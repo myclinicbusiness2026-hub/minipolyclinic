@@ -1207,6 +1207,7 @@ object ClinicDataPersistence {
         val dedObj = JSONObject()
         inv.deductedDrugQuantities.forEach { (k, v) -> dedObj.put(k, v) }
         put("deductedDrugQuantities", dedObj)
+        put("pharmacyCostTotal", inv.pharmacyCostTotal)
         put("discountPercent", inv.discountPercent)
         put("doctorFeeDiscount", inv.doctorFeeDiscount)
         put("pharmacyDiscount", inv.pharmacyDiscount)
@@ -1297,6 +1298,7 @@ object ClinicDataPersistence {
             isInventoryDeducted = o.optBoolean("isInventoryDeducted", false),
             isPrescriptionsDeducted = o.optBoolean("isPrescriptionsDeducted", false),
             deductedDrugQuantities = dedMap,
+            pharmacyCostTotal = o.optDouble("pharmacyCostTotal", 0.0),
             discountPercent = o.optDouble("discountPercent", 0.0),
             doctorFeeDiscount = o.optDouble("doctorFeeDiscount", 0.0),
             pharmacyDiscount = o.optDouble("pharmacyDiscount", 0.0),

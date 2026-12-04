@@ -1,5 +1,6 @@
 package com.example.ui.screens
 import com.example.ui.components.ClinicOutlinedTextField
+import com.example.ui.components.RevenueBreakdownSummaryCard
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -92,6 +93,7 @@ fun ClinicLedgerScreen(
 ) {
   val context = LocalContext.current
   val invoices by viewModel.invoices.collectAsState()
+  val medicines by viewModel.medicines.collectAsState()
   val expenses by viewModel.expenses.collectAsState()
   val currentUser by viewModel.currentUser.collectAsState()
   val patients by viewModel.patients.collectAsState()
@@ -119,6 +121,7 @@ fun ClinicLedgerScreen(
 
   var showAddExpenseDialog by remember { mutableStateOf(false) }
   var showExportDialog by remember { mutableStateOf(false) }
+  var isRevenueBreakdownExpanded by remember { mutableStateOf(true) }
 
   // Combine Paid Invoices + Expenses into unified ledger entries
   val allEntries = remember(invoices, expenses) {
@@ -173,8 +176,8 @@ fun ClinicLedgerScreen(
   val paidInvoicesInPeriod = remember(dateFilteredEntries) {
     dateFilteredEntries.filterIsInstance<LedgerEntry.IncomeEntry>().map { it.invoice }
   }
-  val docServiceFinancials = remember(paidInvoicesInPeriod) {
-    ClinicFinancialCalculator.calculateDoctorServiceSplit(paidInvoicesInPeriod)
+  val docServiceFinancials = remember(paidInvoicesInPeriod, medicines) {
+    ClinicFinancialCalculator.calculateDoctorServiceSplit(paidInvoicesInPeriod, medicines)
   }
   val doctorAndServiceIncome = docServiceFinancials.netDoctorService
   val pharmacyIncome = docServiceFinancials.netPharmacy
@@ -641,124 +644,17 @@ fun ClinicLedgerScreen(
 
     Spacer(modifier = Modifier.height(4.dp))
 
-    // Doctor & Service vs Pharmacy Revenue & Discount Breakdown Strip (Synchronized 2-Row Layout)
-    Surface(
+    // 4-Way Clinic Revenue Breakdown (Consultation, Service, Pharmacy COGS, Pharmacy Profit + Per-Category FOC)
+    RevenueBreakdownSummaryCard(
+      split = docServiceFinancials,
+      currencyFmt = currencyFmt,
+      isCollapsible = true,
+      isExpanded = isRevenueBreakdownExpanded,
+      onToggleExpand = { isRevenueBreakdownExpanded = !isRevenueBreakdownExpanded },
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 12.dp, vertical = 2.dp),
-      shape = RoundedCornerShape(8.dp),
-      color = PureWhite,
-      border = BorderStroke(0.8.dp, MedicalGreen.copy(alpha = 0.5f))
-    ) {
-      Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
-        // Row 1: Net Incomes
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          // Col 1: Doctor & Service Fee (Net)
-          Column(
-            modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Icon(Icons.Default.MedicalServices, contentDescription = null, tint = MedicalGreenDark, modifier = Modifier.size(11.dp))
-              Spacer(modifier = Modifier.width(3.dp))
-              Text("ဆရာကြည့်ခ+ဝန်ဆောင်ခ", fontSize = 9.sp, color = DarkGrayText, maxLines = 1)
-            }
-            Spacer(modifier = Modifier.height(2.dp))
-            Text("${currencyFmt.format(docServiceFinancials.netDoctorService.toInt())} Ks", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
-          }
-
-          VerticalDivider(
-            modifier = Modifier.height(22.dp),
-            color = BorderGrey,
-            thickness = 0.8.dp
-          )
-
-          // Col 2: Pharmacy Income (Net)
-          Column(
-            modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Icon(Icons.Default.Medication, contentDescription = null, tint = Color(0xFF1565C0), modifier = Modifier.size(11.dp))
-              Spacer(modifier = Modifier.width(3.dp))
-              Text("ဆေးအသုံးရငွေ", fontSize = 9.sp, color = DarkGrayText, maxLines = 1)
-            }
-            Spacer(modifier = Modifier.height(2.dp))
-            Text("${currencyFmt.format(docServiceFinancials.netPharmacy.toInt())} Ks", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0))
-          }
-
-          VerticalDivider(
-            modifier = Modifier.height(22.dp),
-            color = BorderGrey,
-            thickness = 0.8.dp
-          )
-
-          // Col 3: Total Net Income
-          Column(
-            modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Icon(Icons.Default.MonetizationOn, contentDescription = null, tint = OceanGreenPrimary, modifier = Modifier.size(11.dp))
-              Spacer(modifier = Modifier.width(3.dp))
-              Text("တကယ်ရငွေ (Net)", fontSize = 9.sp, color = DarkGrayText, maxLines = 1)
-            }
-            Spacer(modifier = Modifier.height(2.dp))
-            Text("${currencyFmt.format(docServiceFinancials.totalNetIncome.toInt())} Ks", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = OceanGreenPrimary)
-          }
-        }
-
-        HorizontalDivider(modifier = Modifier.padding(vertical = 5.dp), color = Color(0xFFE2E8F0), thickness = 0.6.dp)
-
-        // Row 2: Discount Breakdown (အောက်တစ်ကြောင်းမှ Discount ခွဲတွက်ပြသမှု)
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          // Col 1: Dr & Service Discount / FOC
-          Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("ဆရာကြည့် လျှော့ငွေ/FOC", fontSize = 8.5.sp, color = SlateMedium, maxLines = 1)
-            Text(
-              if (docServiceFinancials.doctorServiceDiscount > 0) "-${currencyFmt.format(docServiceFinancials.doctorServiceDiscount.toInt())} Ks" else "0 Ks",
-              fontSize = 9.5.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = if (docServiceFinancials.doctorServiceDiscount > 0) Color(0xFFD97706) else SlateMuted
-            )
-          }
-
-          VerticalDivider(modifier = Modifier.height(18.dp), color = BorderGrey, thickness = 0.6.dp)
-
-          // Col 2: Pharmacy Discount
-          Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("ဆေးအသုံး လျှော့ငွေ", fontSize = 8.5.sp, color = SlateMedium, maxLines = 1)
-            Text(
-              if (docServiceFinancials.pharmacyDiscount > 0) "-${currencyFmt.format(docServiceFinancials.pharmacyDiscount.toInt())} Ks" else "0 Ks",
-              fontSize = 9.5.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = if (docServiceFinancials.pharmacyDiscount > 0) Color(0xFFDC2626) else SlateMuted
-            )
-          }
-
-          VerticalDivider(modifier = Modifier.height(18.dp), color = BorderGrey, thickness = 0.6.dp)
-
-          // Col 3: Total Discounts Given
-          Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("စုစုပေါင်း Discount", fontSize = 8.5.sp, color = SlateMedium, maxLines = 1)
-            Text(
-              if (docServiceFinancials.totalDiscount > 0) "-${currencyFmt.format(docServiceFinancials.totalDiscount.toInt())} Ks" else "0 Ks",
-              fontSize = 9.5.sp,
-              fontWeight = FontWeight.Bold,
-              color = if (docServiceFinancials.totalDiscount > 0) Color(0xFFDC2626) else SlateMuted
-            )
-          }
-        }
-      }
-    }
+        .padding(horizontal = 12.dp, vertical = 2.dp)
+    )
 
     // 3. Filter Chips (All | Income | Expense)
     Row(

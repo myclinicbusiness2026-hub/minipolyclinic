@@ -304,6 +304,7 @@ object SyncPayloadParser {
           isInventoryDeducted = o.optBoolean("isInventoryDeducted", false),
           isPrescriptionsDeducted = o.optBoolean("isPrescriptionsDeducted", false),
           deductedDrugQuantities = dedMap,
+          pharmacyCostTotal = o.optDouble("pharmacyCostTotal", 0.0),
           doctorFeeDiscount = o.optDouble("doctorFeeDiscount", 0.0),
           pharmacyDiscount = o.optDouble("pharmacyDiscount", 0.0),
           procedureDiscount = o.optDouble("procedureDiscount", 0.0),

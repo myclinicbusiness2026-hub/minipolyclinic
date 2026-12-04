@@ -2601,6 +2601,29 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     return null
   }
 
+  private data class BatchDeductionOutcome(
+    val updatedMedicine: Medicine,
+    val deductedQty: Double,
+    val totalBatchCost: Double
+  )
+
+  private fun deductMedicineBatchesFifo(med: Medicine, qtyToDeduct: Double, now: Long): BatchDeductionOutcome {
+    if (qtyToDeduct <= 0.0) return BatchDeductionOutcome(med, 0.0, 0.0)
+    var remaining = qtyToDeduct
+    var totalCost = 0.0
+    val updatedBatches = med.allBatches.map { b ->
+      if (remaining > 0.0 && b.quantity > 0.0) {
+        val deduct = minOf(b.quantity, remaining)
+        remaining -= deduct
+        val unitCost = if (b.costPricePerUnit > 0.0) b.costPricePerUnit else med.latestCostPrice
+        totalCost += deduct * unitCost
+        b.copy(quantity = maxOf(0.0, b.quantity - deduct), lastUpdated = now)
+      } else b
+    }
+    val deducted = qtyToDeduct - remaining
+    return BatchDeductionOutcome(med.copy(batches = updatedBatches), deducted, totalCost)
+  }
+
   private fun deductInventoryForInvoice(inv: Invoice) {
     if (inv.isInventoryDeducted) return
 
@@ -2610,22 +2633,16 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     val now = System.currentTimeMillis()
     val newlyDeducted = inv.deductedDrugQuantities.toMutableMap()
     val deductedMedIds = newlyDeducted.keys.toMutableSet()
+    var totalBatchCostForInvoice = 0.0
 
     fun deductMed(med: Medicine, qtyToDeduct: Double) {
       if (qtyToDeduct <= 0.0) return
-      var remaining = qtyToDeduct
-      val updatedBatches = med.allBatches.map { b ->
-        if (remaining > 0.0 && b.quantity > 0.0) {
-          val deduct = minOf(b.quantity, remaining)
-          remaining -= deduct
-          b.copy(quantity = maxOf(0.0, b.quantity - deduct), lastUpdated = now)
-        } else b
-      }
-      medMap[med.id] = med.copy(batches = updatedBatches)
-      val deducted = qtyToDeduct - remaining
-      if (deducted > 0.0) {
-        newlyDeducted[med.id] = (newlyDeducted[med.id] ?: 0.0) + deducted
+      val outcome = deductMedicineBatchesFifo(med, qtyToDeduct, now)
+      medMap[med.id] = outcome.updatedMedicine
+      if (outcome.deductedQty > 0.0) {
+        newlyDeducted[med.id] = (newlyDeducted[med.id] ?: 0.0) + outcome.deductedQty
         deductedMedIds.add(med.id)
+        totalBatchCostForInvoice += outcome.totalBatchCost
         modified = true
       }
     }
@@ -2757,11 +2774,21 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     // Mark invoice isInventoryDeducted = true and update deductedDrugQuantities ONLY IF actual deductions occurred
     val shouldMarkDeducted = modified || newlyDeducted.isNotEmpty()
     val updatedInvs = _invoices.value.map {
-      if (it.id == inv.id) it.copy(
-        isInventoryDeducted = shouldMarkDeducted,
-        isPrescriptionsDeducted = shouldMarkDeducted,
-        deductedDrugQuantities = newlyDeducted
-      ) else it
+      if (it.id == inv.id) {
+        val mergedDeducted = if (inv.deductedDrugQuantities.isEmpty() && it.deductedDrugQuantities.isNotEmpty()) {
+          it.deductedDrugQuantities.toMutableMap().apply {
+            newlyDeducted.forEach { (k, v) -> this[k] = (this[k] ?: 0.0) + v }
+          }
+        } else {
+          newlyDeducted
+        }
+        it.copy(
+          isInventoryDeducted = shouldMarkDeducted || it.isInventoryDeducted,
+          isPrescriptionsDeducted = shouldMarkDeducted || it.isPrescriptionsDeducted,
+          deductedDrugQuantities = mergedDeducted,
+          pharmacyCostTotal = it.pharmacyCostTotal + totalBatchCostForInvoice
+        )
+      } else it
     }
     _invoices.value = updatedInvs
     ClinicDataPersistence.saveInvoices(ctx, updatedInvs)
@@ -2874,21 +2901,15 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     val now = System.currentTimeMillis()
     val newlyDeducted = inv.deductedDrugQuantities.toMutableMap()
 
+    var addOnBatchCost = 0.0
     for (item in addOnItems) {
       val med = findMatchingMedicine(item.medicineId.ifBlank { null }, item.name, medMap)
       if (med != null && item.quantity > 0) {
-        var remaining = item.quantity.toDouble()
-        val updatedBatches = med.allBatches.map { b ->
-          if (remaining > 0.0 && b.quantity > 0.0) {
-            val deduct = minOf(b.quantity, remaining)
-            remaining -= deduct
-            b.copy(quantity = maxOf(0.0, b.quantity - deduct), lastUpdated = now)
-          } else b
-        }
-        medMap[med.id] = med.copy(batches = updatedBatches)
-        val deducted = item.quantity.toDouble() - remaining
-        if (deducted > 0.0) {
-          newlyDeducted[med.id] = (newlyDeducted[med.id] ?: 0.0) + deducted
+        val outcome = deductMedicineBatchesFifo(med, item.quantity.toDouble(), now)
+        medMap[med.id] = outcome.updatedMedicine
+        if (outcome.deductedQty > 0.0) {
+          newlyDeducted[med.id] = (newlyDeducted[med.id] ?: 0.0) + outcome.deductedQty
+          addOnBatchCost += outcome.totalBatchCost
           modified = true
         }
       }
@@ -2909,6 +2930,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
           changeAmount = 0.0,
           paymentMethod = paymentMethod,
           deductedDrugQuantities = newlyDeducted,
+          pharmacyCostTotal = currentInv.pharmacyCostTotal + addOnBatchCost,
           isInventoryDeducted = true,
           cashierName = _currentUser.value?.fullName ?: currentInv.cashierName
         )
@@ -3092,16 +3114,18 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       ClinicDataPersistence.saveTreatmentCards(ctxLocal, updatedCards)
     }
 
+    var returnedCostTotal = 0.0
     fun restockDrug(medId: String?, medName: String, qty: Double) {
       if (!inv.isInventoryDeducted || qty <= 0.0) return
       val med = (if (!medId.isNullOrBlank()) medMap[medId] else null)
         ?: medMap.values.find { it.name.equals(medName, ignoreCase = true) || medName.contains(it.name, ignoreCase = true) }
       if (med != null) {
+        val restoreCost = getMedicineFallbackCostPrice(med, inv)
+        returnedCostTotal += restoreCost * qty
         val primaryBatch = med.batches.firstOrNull()
         val updatedBatches = if (primaryBatch != null) {
           med.batches.mapIndexed { idx, b -> if (idx == 0) b.copy(quantity = b.quantity + qty, lastUpdated = now) else b }
         } else {
-          val restoreCost = getMedicineFallbackCostPrice(med, inv)
           listOf(com.example.model.StockBatch("RESTORE", "2028-12-31", qty, restoreCost, lastUpdated = now))
         }
         medMap[med.id] = med.copy(batches = updatedBatches)
@@ -3283,6 +3307,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         items = remainingItems,
         totalAmount = newTotal,
         deductedDrugQuantities = availableDeducted,
+        pharmacyCostTotal = (inv.pharmacyCostTotal - returnedCostTotal).coerceAtLeast(0.0),
         isInventoryDeducted = availableDeducted.values.any { it > 0.0 }
       )
       val updatedInvoices = _invoices.value.map { if (it.id == invoiceId) updatedInv else it }
