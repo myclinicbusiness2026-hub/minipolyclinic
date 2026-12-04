@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,6 +38,8 @@ import com.example.ui.screens.treatment.TreatmentCardFactory
 import com.example.ui.screens.treatment.TreatmentConsumable
 import com.example.ui.screens.treatment.TreatmentOrderMode
 import com.example.ui.screens.treatment.TreatmentRoute
+import com.example.ui.screens.treatment.applyDefaultNebulizationConsumable
+import com.example.ui.screens.treatment.clearAutoNebulizationConsumables
 import com.example.ui.theme.*
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -52,6 +55,7 @@ fun TreatmentOrderCard(
   onTogglePaymentMode: ((Int) -> Unit)? = null,
   currencyFmt: NumberFormat
 ) {
+  val isMobilePortrait = LocalConfiguration.current.screenWidthDp < 600
   Card(
     modifier = Modifier.fillMaxWidth(),
     shape = RoundedCornerShape(10.dp),
@@ -59,12 +63,8 @@ fun TreatmentOrderCard(
     border = CardDefaults.outlinedCardBorder()
   ) {
     Column(modifier = Modifier.padding(10.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+      val headerTitleRow: @Composable (Modifier) -> Unit = { mod ->
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = mod) {
           Box(
             modifier = Modifier
               .size(28.dp)
@@ -76,7 +76,14 @@ fun TreatmentOrderCard(
           }
           Spacer(modifier = Modifier.width(8.dp))
           Column {
-            Text("Day-Care Injections & Treatment Card", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MedicalGreenDark)
+            Text(
+              "Day-Care Injections & Treatment Card",
+              fontWeight = FontWeight.Bold,
+              fontSize = 12.sp,
+              color = MedicalGreenDark,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
             Text(
               if (treatmentOrders.isEmpty()) "ဆေးထိုး/အကြောဆေး ညွှန်ကြားချက် (0 Orders)" else "${treatmentOrders.size} Course(s) Ordered",
               fontSize = 10.sp,
@@ -84,17 +91,35 @@ fun TreatmentOrderCard(
             )
           }
         }
-
+      }
+      val addOrderBtn: @Composable (Modifier) -> Unit = { mod ->
         Button(
           onClick = onOpenAddOrder,
           colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
           shape = RoundedCornerShape(6.dp),
           contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-          modifier = Modifier.height(30.dp)
+          modifier = mod.height(30.dp)
         ) {
           Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
           Spacer(modifier = Modifier.width(4.dp))
-          Text("+ ကုသမှု/ဆေးထိုး အော်ဒါ", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+          Text("ကုသမှု/ဆေးထိုး အော်ဒါ", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+      }
+
+      if (isMobilePortrait) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          headerTitleRow(Modifier.fillMaxWidth())
+          addOrderBtn(Modifier.fillMaxWidth())
+        }
+      } else {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          headerTitleRow(Modifier.weight(1f))
+          Spacer(modifier = Modifier.width(8.dp))
+          addOrderBtn(Modifier)
         }
       }
 
@@ -132,8 +157,8 @@ fun TreatmentOrderCard(
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically
             ) {
-              Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                   Surface(
                     shape = RoundedCornerShape(4.dp),
                     color = when (card.route) {
@@ -171,12 +196,26 @@ fun TreatmentOrderCard(
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.5.sp,
                     color = SlateDark,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = if (isMobilePortrait) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                   )
+                }
 
-                  Spacer(modifier = Modifier.width(6.dp))
-                  // Billing Mode Tag
+                // Billing Mode Tag + Cost Summary (clean wrapping row so card title never squishes on mobile)
+                val perVisitConsFee = card.consumables.sumOf { it.totalPrice }
+                val perVisitMedFee = if (card.isPatientSupplied) 0.0 else card.medicationFee
+                val perVisitTotal = perVisitMedFee + perVisitConsFee + card.sessionFee
+                val billingModeNote = if (card.isPrepaidFullCourse || !card.isPayPerVisit) {
+                  "အကြေရှင်း: ${currencyFmt.format(perVisitTotal * card.totalSessions)} Ks (${card.totalSessions} ကြိမ်)"
+                } else {
+                  "၁ ကြိမ်: ${currencyFmt.format(perVisitTotal)} Ks (ယနေ့ ၁ ကြိမ်သာ)"
+                }
+                Row(
+                  modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
                   Surface(
                     shape = RoundedCornerShape(4.dp),
                     color = if (card.isPrepaidFullCourse || !card.isPayPerVisit) Color(0xFFEDE9FE) else Color(0xFFE0F2FE),
@@ -191,20 +230,13 @@ fun TreatmentOrderCard(
                       modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                     )
                   }
+                  Text(
+                    "${card.frequency} x ${card.totalDays}d • $billingModeNote",
+                    fontSize = 9.5.sp,
+                    color = SlateMedium,
+                    maxLines = 1
+                  )
                 }
-                Spacer(modifier = Modifier.height(2.dp))
-                val billingModeNote = if (card.isPrepaidFullCourse || !card.isPayPerVisit) {
-                  "အကြေရှင်း: ${currencyFmt.format((card.medicationFee + card.sessionFee) * card.totalSessions)} Ks (စုစုပေါင်း ${card.totalSessions} ကြိမ်)"
-                } else {
-                  "၁ ကြိမ်လျှင်: ${currencyFmt.format(card.medicationFee + card.sessionFee)} Ks (ယနေ့ ၁ ကြိမ်သာ ရှင်းမည်)"
-                }
-                Text(
-                  "${card.frequency} x ${card.totalDays} Days (${card.totalSessions} doses) • $billingModeNote",
-                  fontSize = 10.sp,
-                  color = SlateMedium,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis
-                )
                 if (card.instructions.isNotBlank()) {
                   Text(
                     "Instr: ${card.instructions}",
@@ -384,6 +416,7 @@ fun AddTreatmentOrderModal(
   val medFee = if (isPatientSupplied && orderMode != TreatmentOrderMode.WOUND_DRESSING) 0.0 else (medFeeText.toDoubleOrNull() ?: 0.0)
   val sessionFee = sessionFeeText.toDoubleOrNull() ?: selectedRoute.getDefaultFee(clinicSettings)
 
+  val isMobilePortrait = LocalConfiguration.current.screenWidthDp < 600
   Dialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -475,21 +508,21 @@ fun AddTreatmentOrderModal(
             .verticalScroll(rememberScrollState()),
           verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-          // 1. Order Type Mode Selector: Single Drug vs Cocktail Mix vs Wound Dressing vs Nebulization
+          // 1. Order Type Mode Selector: Single Drug vs Cocktail Mix vs Wound Dressing vs Nebulization (2x2 grid on mobile portrait)
           Surface(
             shape = RoundedCornerShape(8.dp),
             color = Color(0xFFF1F5F9),
             modifier = Modifier.fillMaxWidth()
           ) {
-            Row(modifier = Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            val singleTab: @Composable (Modifier) -> Unit = { mod ->
               Surface(
                 shape = RoundedCornerShape(6.dp),
                 color = if (orderMode == TreatmentOrderMode.SINGLE_DRUG) MedicalGreen else Color.Transparent,
-                modifier = Modifier
-                  .weight(1f)
+                modifier = mod
                   .clickable {
                     orderMode = TreatmentOrderMode.SINGLE_DRUG
                     isCocktail = false
+                    clearAutoNebulizationConsumables(consumablesList)
                     if (selectedRoute == TreatmentRoute.DRESSING || selectedRoute == TreatmentRoute.NEBULIZATION) selectedRoute = TreatmentRoute.IV_PUSH
                     sessionFeeText = selectedRoute.getDefaultFee(clinicSettings).toInt().toString()
                     if (medicationName.contains("Dressing", ignoreCase = true) || medicationName.contains("Stitch", ignoreCase = true) || medicationName.contains("Nebulization", ignoreCase = true)) {
@@ -507,19 +540,20 @@ fun AddTreatmentOrderModal(
                   verticalAlignment = Alignment.CenterVertically
                 ) {
                   Icon(Icons.Default.Medication, contentDescription = null, modifier = Modifier.size(13.dp))
-                  Spacer(modifier = Modifier.width(2.dp))
+                  Spacer(modifier = Modifier.width(3.dp))
                   Text("Single Drug", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
               }
-
+            }
+            val cocktailTab: @Composable (Modifier) -> Unit = { mod ->
               Surface(
                 shape = RoundedCornerShape(6.dp),
                 color = if (orderMode == TreatmentOrderMode.COCKTAIL) MedicalGreen else Color.Transparent,
-                modifier = Modifier
-                  .weight(1f)
+                modifier = mod
                   .clickable {
                     orderMode = TreatmentOrderMode.COCKTAIL
                     isCocktail = true
+                    clearAutoNebulizationConsumables(consumablesList)
                     if (selectedRoute == TreatmentRoute.IM || selectedRoute == TreatmentRoute.DRESSING || selectedRoute == TreatmentRoute.NEBULIZATION) {
                       selectedRoute = TreatmentRoute.IV_INFUSION
                     }
@@ -537,19 +571,20 @@ fun AddTreatmentOrderModal(
                   verticalAlignment = Alignment.CenterVertically
                 ) {
                   Icon(Icons.Default.Science, contentDescription = null, modifier = Modifier.size(13.dp))
-                  Spacer(modifier = Modifier.width(2.dp))
+                  Spacer(modifier = Modifier.width(3.dp))
                   Text("Cocktail / Mix", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
               }
-
+            }
+            val dressingTab: @Composable (Modifier) -> Unit = { mod ->
               Surface(
                 shape = RoundedCornerShape(6.dp),
                 color = if (orderMode == TreatmentOrderMode.WOUND_DRESSING) Color(0xFFD97706) else Color.Transparent,
-                modifier = Modifier
-                  .weight(1.05f)
+                modifier = mod
                   .clickable {
                     orderMode = TreatmentOrderMode.WOUND_DRESSING
                     isCocktail = false
+                    clearAutoNebulizationConsumables(consumablesList)
                     selectedRoute = TreatmentRoute.DRESSING
                     sessionFeeText = "5000"
                     if (medicationName.isBlank() || medicationName == "IV Cocktail Mix" || medicationName.contains("Nebulization", ignoreCase = true)) {
@@ -568,16 +603,16 @@ fun AddTreatmentOrderModal(
                   verticalAlignment = Alignment.CenterVertically
                 ) {
                   Icon(Icons.Default.MedicalServices, contentDescription = null, modifier = Modifier.size(13.dp))
-                  Spacer(modifier = Modifier.width(2.dp))
+                  Spacer(modifier = Modifier.width(3.dp))
                   Text("Wound Dressing", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
               }
-
+            }
+            val nebTab: @Composable (Modifier) -> Unit = { mod ->
               Surface(
                 shape = RoundedCornerShape(6.dp),
                 color = if (orderMode == TreatmentOrderMode.NEBULIZATION) Color(0xFFC026D3) else Color.Transparent,
-                modifier = Modifier
-                  .weight(1.05f)
+                modifier = mod
                   .clickable {
                     orderMode = TreatmentOrderMode.NEBULIZATION
                     isCocktail = false
@@ -588,7 +623,8 @@ fun AddTreatmentOrderModal(
                       dosage = "2.5mg (1 neb)"
                       instructions = "Nebulize with 2.5ml Salbutamol + 2ml Normal Saline over 10-15 mins."
                     }
-                    if (!isPatientSupplied && medFeeText == "0") medFeeText = "2500"
+                    medFeeText = "0"
+                    applyDefaultNebulizationConsumable(consumablesList, null, medicines, isPatientSupplied)
                   }
                   .padding(vertical = 6.dp),
                 contentColor = if (orderMode == TreatmentOrderMode.NEBULIZATION) PureWhite else SlateMedium
@@ -599,9 +635,29 @@ fun AddTreatmentOrderModal(
                   verticalAlignment = Alignment.CenterVertically
                 ) {
                   Icon(Icons.Default.Air, contentDescription = null, modifier = Modifier.size(13.dp))
-                  Spacer(modifier = Modifier.width(2.dp))
+                  Spacer(modifier = Modifier.width(3.dp))
                   Text("Nebulization", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
+              }
+            }
+
+            if (isMobilePortrait) {
+              Column(modifier = Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                  singleTab(Modifier.weight(1f))
+                  cocktailTab(Modifier.weight(1f))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                  dressingTab(Modifier.weight(1f))
+                  nebTab(Modifier.weight(1f))
+                }
+              }
+            } else {
+              Row(modifier = Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                singleTab(Modifier.weight(1f))
+                cocktailTab(Modifier.weight(1f))
+                dressingTab(Modifier.weight(1.05f))
+                nebTab(Modifier.weight(1.05f))
               }
             }
           }
@@ -616,7 +672,10 @@ fun AddTreatmentOrderModal(
                 .fillMaxWidth()
                 .clickable {
                   isPatientSupplied = !isPatientSupplied
-                  if (isPatientSupplied) {
+                  if (orderMode == TreatmentOrderMode.NEBULIZATION) {
+                    medFeeText = "0"
+                    applyDefaultNebulizationConsumable(consumablesList, null, medicines, isPatientSupplied)
+                  } else if (isPatientSupplied) {
                     medFeeText = "0"
                   } else {
                     medFeeText = if (isCocktail) cocktailItems.sumOf { it.totalPrice }.toInt().toString() else "4500"
@@ -631,7 +690,10 @@ fun AddTreatmentOrderModal(
                   checked = isPatientSupplied,
                   onCheckedChange = {
                     isPatientSupplied = it
-                    if (it) {
+                    if (orderMode == TreatmentOrderMode.NEBULIZATION) {
+                      medFeeText = "0"
+                      applyDefaultNebulizationConsumable(consumablesList, null, medicines, it)
+                    } else if (it) {
                       medFeeText = "0"
                     } else {
                       medFeeText = if (isCocktail) cocktailItems.sumOf { c -> c.totalPrice }.toInt().toString() else "4500"
@@ -741,31 +803,31 @@ fun AddTreatmentOrderModal(
                 }
               }
 
-              // Medication Name, Dosage & Amps Stepper (supports 0.5x Half Amp)
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-              ) {
+              // Medication Name, Dosage & Amps Stepper (stacks neatly on mobile portrait)
+              val medNameField: @Composable (Modifier) -> Unit = { mod ->
                 ClinicOutlinedTextField(
                   value = medicationName,
                   onValueChange = { medicationName = it },
-                  label = { Text("ဆေးအမည် (Medication Name)", fontSize = 11.sp) },
+                  label = { Text("ဆေးအမည် (Medication Name)", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                   singleLine = true,
-                  modifier = Modifier.weight(1.25f)
+                  modifier = mod
                 )
+              }
+              val dosageField: @Composable (Modifier) -> Unit = { mod ->
                 ClinicOutlinedTextField(
                   value = dosage,
                   onValueChange = { dosage = it },
-                  label = { Text("ဆေးပမာဏ (Dosage)", fontSize = 11.sp) },
+                  label = { Text("ဆေးပမာဏ (Dosage)", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                   singleLine = true,
-                  modifier = Modifier.weight(0.75f)
+                  modifier = mod
                 )
+              }
+              val ampsStepperBox: @Composable (Modifier) -> Unit = { mod ->
                 Surface(
                   shape = RoundedCornerShape(8.dp),
                   color = Color(0xFFF1F5F9),
                   border = BorderStroke(1.dp, BorderGray),
-                  modifier = Modifier.weight(0.8f).height(56.dp)
+                  modifier = mod.height(56.dp)
                 ) {
                   Column(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 2.dp),
@@ -812,6 +874,30 @@ fun AddTreatmentOrderModal(
                       }
                     }
                   }
+                }
+              }
+
+              if (isMobilePortrait) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                  medNameField(Modifier.fillMaxWidth())
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    dosageField(Modifier.weight(1f))
+                    ampsStepperBox(Modifier.weight(1f))
+                  }
+                }
+              } else {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  medNameField(Modifier.weight(1.25f))
+                  dosageField(Modifier.weight(0.75f))
+                  ampsStepperBox(Modifier.weight(0.8f))
                 }
               }
 
@@ -1123,12 +1209,9 @@ fun AddTreatmentOrderModal(
                         (it.name.contains("Pulmicort", ignoreCase = true) && preset.medicineName.contains("Pulmicort", ignoreCase = true)) ||
                         (it.name.contains("Saline", ignoreCase = true) && preset.medicineName.contains("Saline", ignoreCase = true))
                       }
-                      if (matchedMed != null && !isPatientSupplied) {
-                        selectedMedId = matchedMed.id
-                        medFeeText = matchedMed.sellingPrice.toInt().toString()
-                      } else if (!isPatientSupplied) {
-                        medFeeText = "2500"
-                      }
+                      selectedMedId = matchedMed?.id ?: ""
+                      medFeeText = "0"
+                      applyDefaultNebulizationConsumable(consumablesList, preset, medicines, isPatientSupplied)
                     },
                     label = { Text(preset.label, fontSize = 10.sp) },
                     colors = FilterChipDefaults.filterChipColors(
@@ -1650,14 +1733,32 @@ fun AddTreatmentOrderModal(
               value = if (isPatientSupplied && orderMode != TreatmentOrderMode.WOUND_DRESSING) "0 (လူနာပါဆေး)" else medFeeText,
               onValueChange = { if (!isPatientSupplied || orderMode == TreatmentOrderMode.WOUND_DRESSING) medFeeText = it },
               enabled = !isPatientSupplied || orderMode == TreatmentOrderMode.WOUND_DRESSING,
-              label = { Text(if (orderMode == TreatmentOrderMode.WOUND_DRESSING) "ဆေး/လိမ်းဆေးဖိုး (Med Fee Ks)" else "ဆေးဖိုး (Med Fee Ks)", fontSize = 10.5.sp) },
+              label = {
+                Text(
+                  if (orderMode == TreatmentOrderMode.WOUND_DRESSING) "ဆေး/လိမ်းဆေးဖိုး (Ks)" else "ဆေးဖိုး (Med Fee Ks)",
+                  fontSize = 10.sp,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              },
               singleLine = true,
               modifier = Modifier.weight(1f)
             )
             ClinicOutlinedTextField(
               value = sessionFeeText,
               onValueChange = { sessionFeeText = it },
-              label = { Text(if (orderMode == TreatmentOrderMode.WOUND_DRESSING) "ဆေးထည့်ဝန်ဆောင်ခ (Dressing Fee Ks)" else "ဆေးထိုးဝန်ဆောင်ခ (Service Ks)", fontSize = 10.5.sp) },
+              label = {
+                Text(
+                  when (orderMode) {
+                    TreatmentOrderMode.WOUND_DRESSING -> "ဆေးထည့်ဝန်ဆောင်ခ (Ks)"
+                    TreatmentOrderMode.NEBULIZATION -> "အငွေ့ရှူဝန်ဆောင်ခ (Ks)"
+                    else -> "ဆေးထိုးဝန်ဆောင်ခ (Ks)"
+                  },
+                  fontSize = 10.sp,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              },
               singleLine = true,
               modifier = Modifier.weight(1f)
             )
@@ -1799,7 +1900,12 @@ fun AddTreatmentOrderModal(
           ) {
             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text(if (initialCard != null) "ပြင်ဆင်ချက် သိမ်းမည် (Update Order)" else "အော်ဒါအတည်ပြုမည် (Confirm Order)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+              Text(
+                if (initialCard != null) "ပြင်ဆင်ချက် သိမ်းမည်" else "အတည်ပြုမည်",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+              )
           }
         }
       }

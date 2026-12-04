@@ -93,24 +93,52 @@ fun PatientQueueScreen(
     SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
   }
 
-  val filteredPatients = patients.filter { p ->
-    val matchesSearch = searchQuery.isBlank() ||
+  val filteredPatients = remember(
+    patients, searchQuery, selectedStatusFilter, filterFollowUpOnly,
+    selectedDateFilter, customDateFilter, todayDateStr, yesterdayDateStr, past7DaysStartDate
+  ) {
+    patients.filter { p ->
+      val matchesSearch = searchQuery.isBlank() ||
         p.name.contains(searchQuery, ignoreCase = true) ||
         p.hn.contains(searchQuery, ignoreCase = true) ||
         p.phone.contains(searchQuery)
-    val matchesStatus = selectedStatusFilter == null || p.status == selectedStatusFilter
-    val matchesFollowUp = !filterFollowUpOnly || p.isFollowUp
+      val matchesStatus = selectedStatusFilter == null || p.status == selectedStatusFilter
+      val matchesFollowUp = !filterFollowUpOnly || p.isFollowUp
 
-    val matchesDate = when (selectedDateFilter) {
-      "ALL" -> true
-      "TODAY" -> p.registrationDate == todayDateStr || p.registeredAt.startsWith(todayDateStr)
-      "YESTERDAY" -> p.registrationDate == yesterdayDateStr || p.registeredAt.startsWith(yesterdayDateStr)
-      "PAST_7_DAYS" -> p.registrationDate >= past7DaysStartDate && p.registrationDate <= todayDateStr
-      "CUSTOM" -> customDateFilter == null || p.registrationDate == customDateFilter || p.registeredAt.startsWith(customDateFilter ?: "")
-      else -> true
+      val matchesDate = when (selectedDateFilter) {
+        "ALL" -> true
+        "TODAY" -> p.registrationDate == todayDateStr || p.registeredAt.startsWith(todayDateStr)
+        "YESTERDAY" -> p.registrationDate == yesterdayDateStr || p.registeredAt.startsWith(yesterdayDateStr)
+        "PAST_7_DAYS" -> p.registrationDate >= past7DaysStartDate && p.registrationDate <= todayDateStr
+        "CUSTOM" -> customDateFilter == null || p.registrationDate == customDateFilter || p.registeredAt.startsWith(customDateFilter ?: "")
+        else -> true
+      }
+
+      matchesSearch && matchesStatus && matchesFollowUp && matchesDate
     }
+  }
 
-    matchesSearch && matchesStatus && matchesFollowUp && matchesDate
+  val queueCounts = remember(patients, todayDateStr, yesterdayDateStr, past7DaysStartDate) {
+    val byStatus = mutableMapOf<QueueStatus, Int>()
+    var followUp = 0
+    var today = 0
+    var yesterday = 0
+    var past7 = 0
+    patients.forEach { p ->
+      byStatus[p.status] = (byStatus[p.status] ?: 0) + 1
+      if (p.isFollowUp) followUp++
+      val isToday = p.registrationDate == todayDateStr || p.registeredAt.startsWith(todayDateStr)
+      if (isToday) today++
+      if (p.registrationDate == yesterdayDateStr || p.registeredAt.startsWith(yesterdayDateStr)) yesterday++
+      if (p.registrationDate >= past7DaysStartDate && p.registrationDate <= todayDateStr) past7++
+    }
+    object {
+      val byStatus = byStatus
+      val followUp = followUp
+      val today = today
+      val yesterday = yesterday
+      val past7 = past7
+    }
   }
 
   Box(modifier = Modifier.fillMaxSize()) {
@@ -324,7 +352,7 @@ fun PatientQueueScreen(
           shape = RoundedCornerShape(6.dp)
         )
         // Follow-up Filter Chip
-        val followUpCount = patients.count { it.isFollowUp }
+        val followUpCount = queueCounts.followUp
         FilterChip(
           selected = filterFollowUpOnly,
           onClick = { filterFollowUpOnly = !filterFollowUpOnly },
@@ -336,7 +364,7 @@ fun PatientQueueScreen(
           shape = RoundedCornerShape(6.dp)
         )
         QueueStatus.entries.forEach { status ->
-          val count = patients.count { it.status == status }
+          val count = queueCounts.byStatus[status] ?: 0
           FilterChip(
             selected = selectedStatusFilter == status,
             onClick = {
@@ -391,7 +419,7 @@ fun PatientQueueScreen(
           shape = RoundedCornerShape(4.dp)
         )
 
-        val todayCount = patients.count { it.registrationDate == todayDateStr || it.registeredAt.startsWith(todayDateStr) }
+        val todayCount = queueCounts.today
         FilterChip(
           selected = selectedDateFilter == "TODAY",
           onClick = { selectedDateFilter = "TODAY" },
@@ -400,7 +428,7 @@ fun PatientQueueScreen(
           shape = RoundedCornerShape(4.dp)
         )
 
-        val yesterdayCount = patients.count { it.registrationDate == yesterdayDateStr || it.registeredAt.startsWith(yesterdayDateStr) }
+        val yesterdayCount = queueCounts.yesterday
         FilterChip(
           selected = selectedDateFilter == "YESTERDAY",
           onClick = { selectedDateFilter = "YESTERDAY" },
@@ -409,7 +437,7 @@ fun PatientQueueScreen(
           shape = RoundedCornerShape(4.dp)
         )
 
-        val past7DaysCount = patients.count { it.registrationDate >= past7DaysStartDate && it.registrationDate <= todayDateStr }
+        val past7DaysCount = queueCounts.past7
         FilterChip(
           selected = selectedDateFilter == "PAST_7_DAYS",
           onClick = { selectedDateFilter = "PAST_7_DAYS" },

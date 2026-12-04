@@ -1,6 +1,7 @@
 package com.example.ui.screens.treatment
 
 import com.example.model.ClinicSettings
+import com.example.model.Medicine
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -566,4 +567,50 @@ val NEBULIZATION_PRESETS = listOf(
     instructions = "Moist inhalation with sterile normal saline to loosen phlegm."
   )
 )
+
+private val autoNebMarkers = listOf(
+  "Nebulizer Respules & Consumables",
+  "Ventolin Respirator Solution",
+  "Combivent / Duolin Respules",
+  "Pulmicort (Budesonide) Respules",
+  "Normal Saline 0.9% Inhalation"
+)
+
+fun applyDefaultNebulizationConsumable(
+  consumablesList: MutableList<TreatmentConsumable>,
+  preset: NebulizationQuickPreset?,
+  medicines: List<Medicine>,
+  isPatientSupplied: Boolean
+) {
+  consumablesList.removeAll { c -> autoNebMarkers.any { m -> c.name.contains(m, ignoreCase = true) } }
+  if (isPatientSupplied) return
+  val targetKeyword = when {
+    preset == null -> "Ventolin"
+    preset.medicineName.contains("Ventolin", ignoreCase = true) -> "Ventolin"
+    preset.medicineName.contains("Combivent", ignoreCase = true) -> "Combivent"
+    preset.medicineName.contains("Pulmicort", ignoreCase = true) -> "Pulmicort"
+    preset.medicineName.contains("Saline", ignoreCase = true) -> "Saline"
+    else -> preset.medicineName
+  }
+  val matchedMed = medicines.find {
+    it.name.contains(targetKeyword, ignoreCase = true) ||
+      (preset == null && it.name.contains("Nebulizer", ignoreCase = true))
+  }
+  val itemName = matchedMed?.name ?: (preset?.medicineName ?: "Nebulizer Respules & Consumables")
+  val itemPrice = matchedMed?.sellingPrice?.takeIf { it > 0.0 } ?: 2500.0
+  consumablesList.removeAll { it.name.equals(itemName, ignoreCase = true) }
+  consumablesList.add(
+    0,
+    TreatmentConsumable(
+      medicineId = matchedMed?.id ?: "",
+      name = itemName,
+      quantity = 1,
+      unitPrice = itemPrice
+    )
+  )
+}
+
+fun clearAutoNebulizationConsumables(consumablesList: MutableList<TreatmentConsumable>) {
+  consumablesList.removeAll { c -> autoNebMarkers.any { m -> c.name.contains(m, ignoreCase = true) } }
+}
 

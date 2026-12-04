@@ -55,13 +55,31 @@ class LocalSyncHttpServer(
     scope.cancel()
   }
 
+  private fun readHeaderLine(input: BufferedInputStream): String? {
+    val lineBytes = ByteArrayOutputStream()
+    var prev = -1
+    while (true) {
+      val b = input.read()
+      if (b == -1) {
+        return if (lineBytes.size() == 0) null else lineBytes.toString(Charsets.UTF_8.name())
+      }
+      if (b == '\n'.code) {
+        val raw = lineBytes.toByteArray()
+        val len = if (raw.isNotEmpty() && prev == '\r'.code) raw.size - 1 else raw.size
+        return String(raw, 0, len, Charsets.UTF_8)
+      }
+      lineBytes.write(b)
+      prev = b
+    }
+  }
+
   private fun handleClient(socket: Socket) {
     try {
       socket.soTimeout = 10000
-      val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+      val inputStream = BufferedInputStream(socket.getInputStream())
       val outputStream = socket.getOutputStream()
 
-      val requestLine = reader.readLine() ?: return
+      val requestLine = readHeaderLine(inputStream) ?: return
       val tokens = requestLine.split(" ")
       if (tokens.size < 2) return
 
@@ -69,12 +87,12 @@ class LocalSyncHttpServer(
       val path = tokens[1]
 
       var contentLength = 0
-      var line = reader.readLine()
+      var line = readHeaderLine(inputStream)
       while (!line.isNullOrEmpty()) {
         if (line.lowercase().startsWith("content-length:")) {
           contentLength = line.substring(15).trim().toIntOrNull() ?: 0
         }
-        line = reader.readLine()
+        line = readHeaderLine(inputStream)
       }
 
       when {
@@ -89,14 +107,14 @@ class LocalSyncHttpServer(
         }
 
         method == "POST" && path == "/sync/push" -> {
-          val bodyChars = CharArray(contentLength)
+          val bodyBytes = ByteArray(contentLength.coerceAtLeast(0))
           var totalRead = 0
           while (totalRead < contentLength) {
-            val count = reader.read(bodyChars, totalRead, contentLength - totalRead)
+            val count = inputStream.read(bodyBytes, totalRead, contentLength - totalRead)
             if (count == -1) break
             totalRead += count
           }
-          val bodyStr = String(bodyChars, 0, totalRead)
+          val bodyStr = String(bodyBytes, 0, totalRead, Charsets.UTF_8)
 
           val (success, message) = onDataReceived(bodyStr)
           val respObj = JSONObject().apply {

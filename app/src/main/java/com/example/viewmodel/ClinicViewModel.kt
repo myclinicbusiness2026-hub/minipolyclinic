@@ -861,15 +861,16 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     val updated = currentList + newPatient
     _patients.value = updated
     _selectedPatientId.value = newPatient.id
-    ClinicDataPersistence.savePatients(getApplication(), updated)
-    syncManager.syncQueueFastNow()
+    val ctx = getApplication<Application>()
     viewModelScope.launch(Dispatchers.IO) {
+      ClinicDataPersistence.savePatients(ctx, updated)
+      syncManager.syncQueueFastNow()
       syncManager.syncWithAllPeers()
     }
   }
 
   fun addPatient(patient: Patient) {
-    ClinicDataPersistence.removeDeletedPatientId(getApplication(), patient.id)
+    val ctx = getApplication<Application>()
     val clearedList = clearArrivedFollowUpInList(
       list = _patients.value,
       exceptId = patient.id,
@@ -880,17 +881,18 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     val updated = clearedList + patient
     _patients.value = updated
     _selectedPatientId.value = patient.id
-    ClinicDataPersistence.savePatients(getApplication(), updated)
     if (patient.status == QueueStatus.WAITING) {
       com.example.service.notification.ClinicNotificationHelper.showNewPatientNotification(
-        getApplication(),
+        ctx,
         patient.name,
         patient.tokenNumber,
         updated.count { it.status == QueueStatus.WAITING }
       )
     }
-    syncManager.syncQueueFastNow()
     viewModelScope.launch(Dispatchers.IO) {
+      ClinicDataPersistence.removeDeletedPatientId(ctx, patient.id)
+      ClinicDataPersistence.savePatients(ctx, updated)
+      syncManager.syncQueueFastNow()
       syncManager.syncWithAllPeers()
     }
     autoSyncToSupabaseIfEnabled()
@@ -1295,9 +1297,10 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       if (it.id == patientId) it.copy(status = newStatus) else it
     }
     _patients.value = updated
-    ClinicDataPersistence.savePatients(getApplication(), updated)
-    syncManager.syncQueueFastNow()
+    val ctx = getApplication<Application>()
     viewModelScope.launch(Dispatchers.IO) {
+      ClinicDataPersistence.savePatients(ctx, updated)
+      syncManager.syncQueueFastNow()
       syncManager.syncWithAllPeers()
     }
   }

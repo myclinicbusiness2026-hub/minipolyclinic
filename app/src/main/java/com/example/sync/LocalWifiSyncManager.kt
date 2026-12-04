@@ -350,18 +350,23 @@ class LocalWifiSyncManager(
 
   private fun httpPost(urlStr: String, bodyJson: String): Boolean {
     return try {
+      val bodyBytes = bodyJson.toByteArray(Charsets.UTF_8)
       val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
         connectTimeout = 1500
         readTimeout = 3000
         requestMethod = "POST"
         doOutput = true
+        setFixedLengthStreamingMode(bodyBytes.size)
         setRequestProperty("Content-Type", "application/json; charset=utf-8")
       }
-      val writer = OutputStreamWriter(conn.outputStream, Charsets.UTF_8)
-      writer.write(bodyJson)
-      writer.flush()
-      writer.close()
+      conn.outputStream.use { out ->
+        out.write(bodyBytes)
+        out.flush()
+      }
       val code = conn.responseCode
+      try {
+        (if (code in 200..299) conn.inputStream else conn.errorStream)?.close()
+      } catch (_: Exception) {}
       conn.disconnect()
       code == 200
     } catch (e: Exception) {
