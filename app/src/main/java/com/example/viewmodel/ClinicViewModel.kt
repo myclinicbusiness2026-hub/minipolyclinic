@@ -37,9 +37,10 @@ import java.util.UUID
 class ClinicViewModel(application: Application) : AndroidViewModel(application) {
 
   val syncManager: LocalWifiSyncManager by lazy {
-    LocalWifiSyncManager(application) {
-      reloadDataFromStorage()
-    }.also { mgr ->
+    LocalWifiSyncManager.getInstance(application).also { mgr ->
+      mgr.onDataUpdatedListener = {
+        reloadDataFromStorage()
+      }
       mgr.onPatientsOnlyUpdated = {
         reloadPatientsFromStorageFast()
       }
@@ -1043,7 +1044,9 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
           quantity = 1,
           unitPrice = procedureFee,
           totalPrice = procedureFee,
-          isProcedure = true
+          isProcedure = true,
+          servicePortion = procedureFee,
+          pharmacyPortion = 0.0
         )
       )
     }
@@ -2109,32 +2112,16 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
             quantity = drug.quantity,
             unitPrice = drug.unitPrice,
             totalPrice = drug.totalPrice,
-            isProcedure = false
+            isProcedure = false,
+            medicineId = drug.medicineId,
+            servicePortion = 0.0,
+            pharmacyPortion = drug.totalPrice
           )
         )
       }
     }
     selectedProcedures.forEach { proc ->
-      val isInjectionProc = proc.name.contains("Injection", ignoreCase = true) || proc.name.contains("ဆေးထိုး", ignoreCase = true) || proc.name.contains("IV", ignoreCase = true) || proc.name.contains("IM", ignoreCase = true)
-      val consText = if (proc.consumableItems.isNotEmpty()) {
-        proc.consumableItems.joinToString(", ") { "${it.name} x ${it.quantity}" }
-      } else if (proc.consumables.isNotEmpty()) {
-        proc.consumables.joinToString(", ") { "$it x 1" }
-      } else ""
-      val procDisplayName = if (consText.isNotBlank() && !isInjectionProc) {
-        "${proc.name}\n  • Consumables: $consText"
-      } else {
-        proc.name
-      }
-      invoiceItems.add(
-        InvoiceItem(
-          name = procDisplayName,
-          quantity = 1,
-          unitPrice = proc.totalProcedureFee.coerceAtLeast(proc.price),
-          totalPrice = proc.totalProcedureFee.coerceAtLeast(proc.price),
-          isProcedure = true
-        )
-      )
+      invoiceItems.add(buildProcedureInvoiceItem(proc))
     }
 
     treatmentOrders.forEach { card ->
@@ -2194,7 +2181,9 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
           quantity = numDoses,
           unitPrice = perDoseTotal,
           totalPrice = perDoseTotal * numDoses,
-          isProcedure = true
+          isProcedure = true,
+          servicePortion = perDoseSvcFee * numDoses,
+          pharmacyPortion = (perDoseMedFee + perDoseConsFee) * numDoses
         )
       )
     }
@@ -2207,7 +2196,10 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         quantity = 1,
         unitPrice = defaultDocFee,
         totalPrice = defaultDocFee,
-        isProcedure = false
+        isProcedure = false,
+        category = "Service / Documentation",
+        servicePortion = defaultDocFee,
+        pharmacyPortion = 0.0
       )
     )
 
@@ -3327,7 +3319,10 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
             quantity = 1,
             unitPrice = effectiveFee,
             totalPrice = effectiveFee,
-            isProcedure = false
+            isProcedure = false,
+            category = "Service / Documentation",
+            servicePortion = effectiveFee,
+            pharmacyPortion = 0.0
           )
         } else {
           nonDocItems
@@ -3642,7 +3637,9 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
           quantity = 1,
           unitPrice = totalVisitCost,
           totalPrice = totalVisitCost,
-          isProcedure = true
+          isProcedure = true,
+          servicePortion = effectiveSessionFee,
+          pharmacyPortion = effectiveMedPrice + consTotal
         )
       )
     }
@@ -5277,11 +5274,13 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun triggerWifiSync() {
-    syncManager.syncWithAllPeers()
+    syncManager.refreshPeerDiscoveryBurst()
+    syncManager.syncWithAllPeers(force = true)
   }
 
   fun triggerManualSync() {
-    syncManager.syncWithAllPeers()
+    syncManager.refreshPeerDiscoveryBurst()
+    syncManager.syncWithAllPeers(force = true)
   }
 
   fun addManualPeer(ip: String) {
@@ -5290,7 +5289,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
 
   fun syncWithRemoteWifiHub(ip: String) {
     syncManager.addManualPeer(ip)
-    syncManager.syncWithAllPeers()
+    syncManager.syncWithAllPeers(force = true)
   }
 
   fun syncWithRemoteWifiHub(
@@ -5300,7 +5299,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
   ) {
     viewModelScope.launch(Dispatchers.IO) {
       syncManager.addManualPeer(ip)
-      syncManager.syncWithAllPeers()
+      syncManager.syncWithAllPeers(force = true)
       withContext(Dispatchers.Main) {
         callback(true, "Wi-Fi Peer ($ip:$port) နှင့် ချိတ်ဆက် sync လုပ်ပြီးပါပြီ")
       }
@@ -5317,7 +5316,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       peers.forEach { peer ->
         syncManager.addManualPeer(peer.ip, peer.port)
       }
-      syncManager.syncWithAllPeers()
+      syncManager.syncWithAllPeers(force = true)
       withContext(Dispatchers.Main) {
         callback(true, "တွေ့ရှိသော စက် ${peers.size} ခုလုံးနှင့် အလိုအလျောက် Sync ပြုလုပ်ပြီးပါပြီ")
       }
@@ -5433,8 +5432,9 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
 
   override fun onCleared() {
     super.onCleared()
-    syncManager.stop()
-    LocalWifiSyncService.stopHub()
+    // Keep shared sync singleton running for background service; detach UI callbacks only
+    syncManager.onDataUpdatedListener = null
+    syncManager.onPatientsOnlyUpdated = null
   }
 
   // --- In-App Auto Update System ---
@@ -5912,6 +5912,37 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     return order
   }
 
+  private fun buildProcedureInvoiceItem(proc: ProcedureItem): InvoiceItem {
+    val isInjectionProc = proc.name.contains("Injection", ignoreCase = true) ||
+      proc.name.contains("ဆေးထိုး", ignoreCase = true) ||
+      proc.name.contains("IV", ignoreCase = true) ||
+      proc.name.contains("IM", ignoreCase = true)
+    val consText = if (proc.consumableItems.isNotEmpty()) {
+      proc.consumableItems.joinToString(", ") { "${it.name} x ${it.quantity}" }
+    } else if (proc.consumables.isNotEmpty()) {
+      proc.consumables.joinToString(", ") { "$it x 1" }
+    } else ""
+    val procDisplayName = if (consText.isNotBlank() && !isInjectionProc) {
+      "${proc.name}\n  • Consumables: $consText"
+    } else {
+      proc.name
+    }
+    val totalProc = proc.totalProcedureFee.coerceAtLeast(proc.price)
+    val consCostPortion = (proc.consumableItems.sumOf { it.totalPrice } + proc.consumableCost)
+      .coerceAtLeast(0.0)
+      .coerceAtMost(totalProc)
+    val serviceFeePortion = (totalProc - consCostPortion).coerceAtLeast(0.0)
+    return InvoiceItem(
+      name = procDisplayName,
+      quantity = 1,
+      unitPrice = totalProc,
+      totalPrice = totalProc,
+      isProcedure = true,
+      servicePortion = serviceFeePortion,
+      pharmacyPortion = consCostPortion
+    )
+  }
+
   fun recreateInvoiceForConsultation(consultationId: String): Invoice? {
     val consultation = _consultations.value.find { it.id == consultationId } ?: return null
     val patient = _patients.value.find { it.id == consultation.patientId } ?: return null
@@ -5934,33 +5965,17 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
             quantity = drug.quantity,
             unitPrice = drug.unitPrice,
             totalPrice = drug.totalPrice,
-            isProcedure = false
+            isProcedure = false,
+            medicineId = drug.medicineId,
+            servicePortion = 0.0,
+            pharmacyPortion = drug.totalPrice
           )
         )
       }
     }
 
     consultation.selectedProcedures.forEach { proc ->
-      val isInjectionProc = proc.name.contains("Injection", ignoreCase = true) || proc.name.contains("ဆေးထိုး", ignoreCase = true) || proc.name.contains("IV", ignoreCase = true) || proc.name.contains("IM", ignoreCase = true)
-      val consText = if (proc.consumableItems.isNotEmpty()) {
-        proc.consumableItems.joinToString(", ") { "${it.name} x ${it.quantity}" }
-      } else if (proc.consumables.isNotEmpty()) {
-        proc.consumables.joinToString(", ") { "$it x 1" }
-      } else ""
-      val procDisplayName = if (consText.isNotBlank() && !isInjectionProc) {
-        "${proc.name}\n  • Consumables: $consText"
-      } else {
-        proc.name
-      }
-      invoiceItems.add(
-        InvoiceItem(
-          name = procDisplayName,
-          quantity = 1,
-          unitPrice = proc.totalProcedureFee.coerceAtLeast(proc.price),
-          totalPrice = proc.totalProcedureFee.coerceAtLeast(proc.price),
-          isProcedure = true
-        )
-      )
+      invoiceItems.add(buildProcedureInvoiceItem(proc))
     }
 
     // Auto-include Documentation Fee by default (1,000 Ks)
@@ -5971,7 +5986,10 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         quantity = 1,
         unitPrice = defaultDocFee,
         totalPrice = defaultDocFee,
-        isProcedure = false
+        isProcedure = false,
+        category = "Service / Documentation",
+        servicePortion = defaultDocFee,
+        pharmacyPortion = 0.0
       )
     )
 

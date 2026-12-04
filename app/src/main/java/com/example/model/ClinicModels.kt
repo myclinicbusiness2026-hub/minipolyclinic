@@ -384,10 +384,105 @@ data class InvoiceItem(
   val isProcedure: Boolean = false,
   val category: String = if (isProcedure) "Procedure" else "Pharmacy",
   val isAddOn: Boolean = false,
-  val medicineId: String = ""
+  val medicineId: String = "",
+  val servicePortion: Double = 0.0,
+  val pharmacyPortion: Double = 0.0
 ) {
   val description: String get() = name
   val total: Double get() = totalPrice
+
+  private val isDocumentationFeeItem: Boolean
+    get() = name.contains("Documentation Fee", ignoreCase = true) ||
+      name.contains("Document Fee", ignoreCase = true) ||
+      name.contains("Medical Certificate", ignoreCase = true)
+
+  val hasExplicitRevenueSplit: Boolean
+    get() = servicePortion > 0.0 || pharmacyPortion > 0.0
+
+  /** Net doctor/service share of this line item (excludes medication/consumable costs when split). */
+  val effectiveServiceAmount: Double
+    get() = when {
+      hasExplicitRevenueSplit -> servicePortion
+      isDocumentationFeeItem -> totalPrice
+      isProcedure -> totalPrice
+      else -> 0.0
+    }
+
+  /** Net pharmacy/medication/consumables share of this line item. */
+  val effectivePharmacyAmount: Double
+    get() = when {
+      hasExplicitRevenueSplit -> pharmacyPortion
+      isDocumentationFeeItem -> 0.0
+      !isProcedure -> totalPrice
+      else -> 0.0
+    }
+}
+
+data class DoctorServiceRevenueSplit(
+  val netDoctorService: Double,
+  val doctorServiceDiscount: Double,
+  val netPharmacy: Double,
+  val pharmacyDiscount: Double,
+  val totalDiscount: Double,
+  val totalNetIncome: Double
+)
+
+object ClinicFinancialCalculator {
+  fun calculateDoctorServiceSplit(paidInvoices: List<Invoice>): DoctorServiceRevenueSplit {
+    var grossDoc = 0.0
+    var discDoc = 0.0
+    var grossPharm = 0.0
+    var discPharm = 0.0
+
+    paidInvoices.forEach { inv ->
+      val docFromItems = inv.items.sumOf { it.effectiveServiceAmount }
+      val pharmFromItems = inv.items.sumOf { it.effectivePharmacyAmount }
+      val gD = inv.consultationFee + inv.serviceFee + docFromItems
+      val gP = pharmFromItems
+      val gSub = gD + gP
+
+      // Split procedureDiscount proportionally between procedure items' service & pharmacy/consumable portions
+      val procSvcGross = inv.items.filter { it.isProcedure }.sumOf { it.effectiveServiceAmount }
+      val procPharmGross = inv.items.filter { it.isProcedure }.sumOf { it.effectivePharmacyAmount }
+      val procGrossTotal = procSvcGross + procPharmGross
+      val procDiscToDoc = if (procGrossTotal > 0.0 && inv.procedureDiscount > 0.0) {
+        inv.procedureDiscount * (procSvcGross / procGrossTotal)
+      } else {
+        inv.procedureDiscount
+      }
+      val procDiscToPharm = if (procGrossTotal > 0.0 && inv.procedureDiscount > 0.0) {
+        inv.procedureDiscount - procDiscToDoc
+      } else {
+        0.0
+      }
+
+      val dD = inv.doctorFeeDiscount + procDiscToDoc
+      val dP = inv.pharmacyDiscount + procDiscToPharm
+      val remDisc = (inv.discountAmount - (dD + dP)).coerceAtLeast(0.0)
+
+      val splitD = if (gSub > 0 && remDisc > 0) dD + (remDisc * (gD / gSub)) else dD
+      val splitP = if (gSub > 0 && remDisc > 0) dP + (remDisc * (gP / gSub)) else dP
+
+      grossDoc += gD
+      discDoc += splitD
+      grossPharm += gP
+      discPharm += splitP
+    }
+
+    val netD = (grossDoc - discDoc).coerceAtLeast(0.0)
+    val netP = (grossPharm - discPharm).coerceAtLeast(0.0)
+    val totalD = discDoc + discPharm
+    val totalN = netD + netP
+
+    return DoctorServiceRevenueSplit(
+      netDoctorService = netD,
+      doctorServiceDiscount = discDoc,
+      netPharmacy = netP,
+      pharmacyDiscount = discPharm,
+      totalDiscount = totalD,
+      totalNetIncome = totalN
+    )
+  }
 }
 
 enum class PaymentMethod(val label: String, val myanmarLabel: String = label) {

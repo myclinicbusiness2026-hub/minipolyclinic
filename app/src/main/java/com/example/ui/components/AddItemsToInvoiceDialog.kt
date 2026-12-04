@@ -669,7 +669,9 @@ fun AddItemsToInvoiceDialog(
                         isProcedure = false,
                         category = if (staged.isCustom) "Consumables / Custom" else "Pharmacy",
                         isAddOn = true,
-                        medicineId = staged.medicineId
+                        medicineId = staged.medicineId,
+                        servicePortion = 0.0,
+                        pharmacyPortion = staged.total
                       )
                     }
                     onConfirmAddItems(newItems)
@@ -729,7 +731,9 @@ fun AddItemsToInvoiceDialog(
                         isProcedure = false,
                         category = if (staged.isCustom) "Consumables / Custom" else "Pharmacy",
                         isAddOn = true,
-                        medicineId = staged.medicineId
+                        medicineId = staged.medicineId,
+                        servicePortion = 0.0,
+                        pharmacyPortion = staged.total
                       )
                     }
                     onConfirmAddItems(newItems)

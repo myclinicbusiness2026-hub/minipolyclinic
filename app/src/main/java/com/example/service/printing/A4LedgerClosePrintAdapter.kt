@@ -419,8 +419,8 @@ class A4LedgerClosePrintAdapter(
       // Aggregates
       val paidInvoices = invoices.filter { it.isPaid }
       val totalGrossConsultation = paidInvoices.sumOf { it.consultationFee }
-      val totalGrossPharmacy = paidInvoices.sumOf { inv -> inv.items.filter { !it.isProcedure }.sumOf { it.totalPrice } }
-      val totalGrossProcedure = paidInvoices.sumOf { inv -> inv.items.filter { it.isProcedure }.sumOf { it.totalPrice } }
+      val totalGrossPharmacy = paidInvoices.sumOf { inv -> inv.items.sumOf { it.effectivePharmacyAmount } }
+      val totalGrossProcedure = paidInvoices.sumOf { inv -> inv.serviceFee + inv.items.sumOf { it.effectiveServiceAmount } }
       val totalDiscounts = paidInvoices.sumOf { it.discountAmount }
       val totalIncome = paidInvoices.sumOf { it.grandTotal }
       val totalExpensesAmt = expenses.sumOf { it.amount }

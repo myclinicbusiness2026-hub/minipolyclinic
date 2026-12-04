@@ -174,42 +174,7 @@ fun ClinicLedgerScreen(
     dateFilteredEntries.filterIsInstance<LedgerEntry.IncomeEntry>().map { it.invoice }
   }
   val docServiceFinancials = remember(paidInvoicesInPeriod) {
-    var grossDoc = 0.0
-    var discDoc = 0.0
-    var grossPharm = 0.0
-    var discPharm = 0.0
-
-    paidInvoicesInPeriod.forEach { inv ->
-      val gD = inv.consultationFee + inv.serviceFee + inv.items.filter { it.isProcedure }.sumOf { it.totalPrice }
-      val gP = inv.items.filter { !it.isProcedure }.sumOf { it.totalPrice }
-      val gSub = gD + gP
-
-      val dD = inv.doctorFeeDiscount + inv.procedureDiscount
-      val dP = inv.pharmacyDiscount
-      val remDisc = (inv.discountAmount - (dD + dP)).coerceAtLeast(0.0)
-
-      val splitD = if (gSub > 0 && remDisc > 0) dD + (remDisc * (gD / gSub)) else dD
-      val splitP = if (gSub > 0 && remDisc > 0) dP + (remDisc * (gP / gSub)) else dP
-
-      grossDoc += gD
-      discDoc += splitD
-      grossPharm += gP
-      discPharm += splitP
-    }
-
-    val netD = (grossDoc - discDoc).coerceAtLeast(0.0)
-    val netP = (grossPharm - discPharm).coerceAtLeast(0.0)
-    val totalD = discDoc + discPharm
-    val totalN = netD + netP
-
-    object {
-      val netDoctorService = netD
-      val doctorServiceDiscount = discDoc
-      val netPharmacy = netP
-      val pharmacyDiscount = discPharm
-      val totalDiscount = totalD
-      val totalNetIncome = totalN
-    }
+    ClinicFinancialCalculator.calculateDoctorServiceSplit(paidInvoicesInPeriod)
   }
   val doctorAndServiceIncome = docServiceFinancials.netDoctorService
   val pharmacyIncome = docServiceFinancials.netPharmacy

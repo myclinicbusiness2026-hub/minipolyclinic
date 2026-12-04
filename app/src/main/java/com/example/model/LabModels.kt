@@ -141,7 +141,10 @@ fun LabInvoice.toClinicInvoice(): Invoice {
         quantity = 1,
         unitPrice = it.price,
         totalPrice = it.price,
-        isProcedure = true
+        isProcedure = true,
+        category = "Lab Investigation",
+        servicePortion = it.price,
+        pharmacyPortion = 0.0
       )
     },
     consultationFee = 0.0,

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
+import android.os.PowerManager
 import android.util.Log
 import com.example.data.ClinicDataPersistence
 import com.example.model.*
@@ -23,12 +24,14 @@ import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class LocalWifiSyncManager(
   private val context: Context,
-  private val onDataUpdated: () -> Unit
+  private val onDataUpdated: () -> Unit = {}
 ) {
-  private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+  private var scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+  private val powerManager = context.applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
 
   val deviceId: String = "DEV-${Build.MODEL.replace(" ", "_")}-${UUID.randomUUID().toString().take(4)}"
   val deviceName: String = "Device (${Build.MODEL.ifEmpty { "Clinic Tablet" }})"
@@ -55,7 +58,23 @@ class LocalWifiSyncManager(
   private val activeSyncingPeers = java.util.Collections.synchronizedSet(mutableSetOf<String>())
   private val activeFastQueuePeers = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
+  // Revision tracking per peer IP so idle intervals skip redundant JSON/Base64 serialization & transfers
+  private val lastPushedRevByIp = ConcurrentHashMap<String, Long>()
+  private val lastPulledRevByIp = ConcurrentHashMap<String, Long>()
+  private val lastDeviceIdByIp = ConcurrentHashMap<String, String>()
+
+  private val payloadCacheLock = Any()
+  @Volatile private var cachedPayloadRevision: Long = -1L
+  @Volatile private var cachedPayloadJson: String? = null
+  @Volatile private var isStarted: Boolean = false
+  private var nsdDiscoveryTimeoutJob: Job? = null
+
+  /** Attachable listener for UI ViewModel reloads when data merges in background or foreground. */
+  @Volatile
+  var onDataUpdatedListener: (() -> Unit)? = onDataUpdated
+
   /** Optional lightweight callback when only queue/patient records changed via fast sync. */
+  @Volatile
   var onPatientsOnlyUpdated: (() -> Unit)? = null
 
   private var nsdManager: NsdManager? = null
@@ -64,21 +83,42 @@ class LocalWifiSyncManager(
 
   private val wifiHelper = WifiNetworkHelper(context) { peer ->
     registerDiscoveredPeer(peer)
+  }.also { helper ->
+    helper.hasActivePeersProvider = { _discoveredPeers.value.isNotEmpty() }
   }
 
   private val httpServer = LocalSyncHttpServer(
     port = WifiNetworkHelper.HTTP_SYNC_PORT,
     getDeviceStatusJson = { getLocalDeviceStatusJson() },
-    getDataPayloadJson = { getLocalDataPayloadJson() },
+    getDataPayloadJson = { getCachedOrBuildLocalPayloadJson(ClinicDataPersistence.getDataRevision(context)) },
     onDataReceived = { json -> processIncomingSyncPayload(json) }
   )
 
   companion object {
     private const val TAG = "LocalWifiSyncManager"
     private const val SERVICE_TYPE = "_shwekhit_sync._tcp."
+    private const val AUTO_SYNC_ACTIVE_MS = 15_000L
+    private const val AUTO_SYNC_IDLE_MS = 60_000L
+
+    @Volatile
+    private var sharedInstance: LocalWifiSyncManager? = null
+
+    /** Process-wide shared instance so UI ViewModel and background Service never run duplicate loops/locks. */
+    fun getInstance(context: Context): LocalWifiSyncManager {
+      return sharedInstance ?: synchronized(this) {
+        sharedInstance ?: LocalWifiSyncManager(context.applicationContext).also { sharedInstance = it }
+      }
+    }
   }
 
+  @Synchronized
   fun start() {
+    if (isStarted) return
+    isStarted = true
+    if (!scope.isActive) {
+      scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    }
+
     _localIp.value = wifiHelper.getLocalIpAddress()
     val savedIps = com.example.data.ClinicDataPersistence.loadKnownPeerIps(context)
     if (savedIps.isNotEmpty()) {
@@ -100,16 +140,29 @@ class LocalWifiSyncManager(
     if (_discoveredPeers.value.isNotEmpty()) {
       scope.launch {
         delay(1200)
-        syncWithAllPeers()
+        syncWithAllPeers(force = false)
       }
     }
   }
 
+  @Synchronized
   fun stop() {
+    isStarted = false
+    nsdDiscoveryTimeoutJob?.cancel()
+    nsdDiscoveryTimeoutJob = null
     stopNsd()
     wifiHelper.stopDiscovery()
     httpServer.stop()
+    synchronized(payloadCacheLock) {
+      cachedPayloadJson = null
+      cachedPayloadRevision = -1L
+    }
     scope.cancel()
+  }
+
+  fun refreshPeerDiscoveryBurst() {
+    wifiHelper.triggerDiscoveryBurst()
+    startNsdDiscoveryBurst()
   }
 
   fun setAutoSyncEnabled(enabled: Boolean) {
@@ -128,7 +181,7 @@ class LocalWifiSyncManager(
     )
     registerDiscoveredPeer(peer)
     scope.launch {
-      syncWithPeer(peer)
+      syncWithPeer(peer, force = true)
     }
   }
 
@@ -151,10 +204,28 @@ class LocalWifiSyncManager(
     try {
       nsdManager = context.getSystemService(Context.NSD_SERVICE) as? NsdManager
       registerNsdService()
-      discoverNsdServices()
+      startNsdDiscoveryBurst()
     } catch (e: Exception) {
       Log.e(TAG, "NSD initialization failed: ${e.message}")
     }
+  }
+
+  private fun startNsdDiscoveryBurst(durationMs: Long = 20_000L) {
+    if (nsdManager == null) return
+    nsdDiscoveryTimeoutJob?.cancel()
+    stopNsdDiscoveryOnly()
+    discoverNsdServices()
+    nsdDiscoveryTimeoutJob = scope.launch {
+      delay(durationMs)
+      stopNsdDiscoveryOnly()
+    }
+  }
+
+  private fun stopNsdDiscoveryOnly() {
+    try {
+      nsdDiscoveryListener?.let { nsdManager?.stopServiceDiscovery(it) }
+    } catch (_: Exception) {}
+    nsdDiscoveryListener = null
   }
 
   private fun registerNsdService() {
@@ -218,17 +289,29 @@ class LocalWifiSyncManager(
   private fun stopNsd() {
     try {
       nsdRegistrationListener?.let { nsdManager?.unregisterService(it) }
-      nsdDiscoveryListener?.let { nsdManager?.stopServiceDiscovery(it) }
     } catch (_: Exception) {}
+    nsdRegistrationListener = null
+    stopNsdDiscoveryOnly()
   }
 
   private fun startAutoSyncLoop() {
     scope.launch {
       while (isActive) {
-        delay(5000)
+        val isScreenOn = powerManager?.isInteractive != false
+        delay(if (isScreenOn) AUTO_SYNC_ACTIVE_MS else AUTO_SYNC_IDLE_MS)
         _localIp.value = wifiHelper.getLocalIpAddress()
+
+        // Drop stale cached JSON between idle cycles so multi-MB strings are not pinned in RAM
+        val currentRev = ClinicDataPersistence.getDataRevision(context)
+        synchronized(payloadCacheLock) {
+          if (cachedPayloadRevision != currentRev || !isScreenOn) {
+            cachedPayloadJson = null
+            cachedPayloadRevision = -1L
+          }
+        }
+
         if (_isAutoSyncEnabled.value && _discoveredPeers.value.isNotEmpty()) {
-          syncWithAllPeers()
+          syncWithAllPeers(force = false)
         }
       }
     }
@@ -270,45 +353,104 @@ class LocalWifiSyncManager(
     }
   }
 
-  fun syncWithAllPeers() {
+  fun syncWithAllPeers(force: Boolean = false) {
     scope.launch(Dispatchers.IO) {
       val peers = _discoveredPeers.value.toList()
       peers.forEach { peer ->
         launch(Dispatchers.IO) {
-          syncWithPeer(peer)
+          syncWithPeer(peer, force = force)
         }
       }
     }
   }
 
-  suspend fun syncWithPeer(peer: PeerDevice) {
+  private fun getCachedOrBuildLocalPayloadJson(localRev: Long): String {
+    synchronized(payloadCacheLock) {
+      if (cachedPayloadRevision == localRev && cachedPayloadJson != null) {
+        return cachedPayloadJson!!
+      }
+    }
+    val built = getLocalDataPayloadJson()
+    synchronized(payloadCacheLock) {
+      cachedPayloadRevision = localRev
+      cachedPayloadJson = built
+    }
+    return built
+  }
+
+  suspend fun syncWithPeer(peer: PeerDevice, force: Boolean = false) {
     if (!activeSyncingPeers.add(peer.ipAddress)) return
-    _syncStatus.value = SyncStatus.SYNCING
 
     try {
-      // 1. Push our updated local data to peer first
-      val pushUrl = "${peer.baseUrl}/sync/push"
-      val myPayload = getLocalDataPayloadJson()
-      val pushResp = httpPost(pushUrl, myPayload)
+      // 1. Lightweight /status check first (~180 bytes) before serializing heavy JSON + Base64
+      val statusRaw = httpGet("${peer.baseUrl}/status", connectTimeoutMs = 1200, readTimeoutMs = 2000)
+      if (!force && statusRaw == null) {
+        // Peer is offline or unreachable; skip expensive JSON/Base64 encoding completely
+        return
+      }
 
-      // 2. Pull data from peer
-      val pullUrl = "${peer.baseUrl}/sync/pull"
-      val remoteJson = httpGet(pullUrl)
+      var remoteRev = -1L
+      if (!statusRaw.isNullOrBlank()) {
+        try {
+          val statusObj = JSONObject(statusRaw)
+          val remoteDeviceId = statusObj.optString("deviceId", "")
+          remoteRev = statusObj.optLong("dataRevision", -1L)
+          if (remoteDeviceId.isNotBlank()) {
+            val prevId = lastDeviceIdByIp[peer.ipAddress]
+            if (prevId != null && prevId != remoteDeviceId) {
+              // Peer restarted with a different deviceId on same IP -> invalidate revision cache
+              lastPushedRevByIp.remove(peer.ipAddress)
+              lastPulledRevByIp.remove(peer.ipAddress)
+            }
+            lastDeviceIdByIp[peer.ipAddress] = remoteDeviceId
+          }
+        } catch (_: Exception) {}
+      }
 
+      val localRev = ClinicDataPersistence.getDataRevision(context)
+      val needPush = force || lastPushedRevByIp[peer.ipAddress] != localRev
+      val needPull = force || remoteRev <= 0L || lastPulledRevByIp[peer.ipAddress] != remoteRev
+
+      if (!needPush && !needPull) {
+        // Already up-to-date on both sides
+        return
+      }
+
+      _syncStatus.value = SyncStatus.SYNCING
+
+      // 2. Push our updated local data only when local revision changed (or forced)
+      var didPush = false
+      if (needPush) {
+        val pushUrl = "${peer.baseUrl}/sync/push"
+        val myPayload = getCachedOrBuildLocalPayloadJson(localRev)
+        didPush = httpPost(pushUrl, myPayload)
+        if (didPush) {
+          lastPushedRevByIp[peer.ipAddress] = localRev
+        }
+      }
+
+      // 3. Pull data from peer only when remote revision changed (or forced / legacy peer)
       var mergeSuccess = false
-      var mergeMsg = "No data"
-      if (!remoteJson.isNullOrEmpty()) {
-        val (ok, msg) = processIncomingSyncPayload(remoteJson)
-        mergeSuccess = ok
-        mergeMsg = msg
+      var mergeMsg = if (didPush) "Pushed updates" else "No changes"
+      if (needPull) {
+        val pullUrl = "${peer.baseUrl}/sync/pull"
+        val remoteJson = httpGet(pullUrl)
+        if (!remoteJson.isNullOrEmpty()) {
+          val (ok, msg) = processIncomingSyncPayload(remoteJson)
+          mergeSuccess = ok
+          mergeMsg = msg
+          if (ok && remoteRev > 0L) {
+            lastPulledRevByIp[peer.ipAddress] = remoteRev
+          }
+        }
       }
 
       _syncStatus.value = SyncStatus.SUCCESS
       _lastSyncTimestamp.value = BurmeseDateUtils.getNowFormatted()
       addLog(
         action = "Peer Sync Completed",
-        details = "Merged with ${peer.name} (${peer.ipAddress}). $mergeMsg",
-        status = if (mergeSuccess) "SYNCED" else "OK"
+        details = "Synced with ${peer.name} (${peer.ipAddress}). $mergeMsg",
+        status = if (mergeSuccess || didPush) "SYNCED" else "OK"
       )
     } catch (e: Exception) {
       Log.e(TAG, "Sync error with peer ${peer.ipAddress}: ${e.message}")
@@ -322,11 +464,11 @@ class LocalWifiSyncManager(
     }
   }
 
-  internal fun httpGet(urlStr: String): String? {
+  internal fun httpGet(urlStr: String, connectTimeoutMs: Int = 1500, readTimeoutMs: Int = 3000): String? {
     return try {
       val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 1500
-        readTimeout = 3000
+        connectTimeout = connectTimeoutMs
+        readTimeout = readTimeoutMs
         requestMethod = "GET"
       }
       if (conn.responseCode == 200) {
@@ -381,7 +523,8 @@ class LocalWifiSyncManager(
       put("role", userRole)
       put("ip", _localIp.value)
       put("timestamp", System.currentTimeMillis())
-      put("version", "1.0")
+      put("dataRevision", ClinicDataPersistence.getDataRevision(context))
+      put("version", "1.1")
     }.toString()
   }
 
@@ -941,7 +1084,7 @@ class LocalWifiSyncManager(
           if (isFastQueueOnly && onPatientsOnlyUpdated != null) {
             onPatientsOnlyUpdated?.invoke()
           } else {
-            onDataUpdated()
+            (onDataUpdatedListener ?: onDataUpdated).invoke()
           }
           if (newPatCount > 0) {
           com.example.util.SoundHelper.playNewPatientIncomingSound(context)

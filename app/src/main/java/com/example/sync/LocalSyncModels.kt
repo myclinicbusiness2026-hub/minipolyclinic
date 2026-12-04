@@ -304,6 +304,11 @@ data class SyncDataPayload(
         ito.put("unitPrice", item.unitPrice)
         ito.put("totalPrice", item.totalPrice)
         ito.put("isProcedure", item.isProcedure)
+        ito.put("category", item.category)
+        ito.put("isAddOn", item.isAddOn)
+        ito.put("medicineId", item.medicineId)
+        ito.put("servicePortion", item.servicePortion)
+        ito.put("pharmacyPortion", item.pharmacyPortion)
         itemArr.put(ito)
       }
       io.put("items", itemArr)

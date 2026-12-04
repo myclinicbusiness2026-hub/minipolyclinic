@@ -2,6 +2,7 @@ package com.example.service.sync
 
 import android.content.Context
 import android.net.wifi.WifiManager
+import android.os.PowerManager
 import android.util.Log
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -165,14 +166,34 @@ object LocalWifiSyncService {
   fun startDiscovery(context: Context) {
     stopDiscovery()
 
-    try {
-      val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-      multicastLock = wifiManager?.createMulticastLock("ShweKhitSyncMulticastLock")?.apply {
-        setReferenceCounted(true)
-        acquire()
+    val appCtx = context.applicationContext
+    val powerManager = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    val wifiManager = appCtx.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+    val discoveryStartMs = System.currentTimeMillis()
+
+    fun setMulticastHeld(hold: Boolean) {
+      try {
+        if (hold) {
+          if (multicastLock == null) {
+            multicastLock = wifiManager?.createMulticastLock("ShweKhitSyncMulticastLock")?.apply {
+              setReferenceCounted(false)
+            }
+          }
+          if (multicastLock?.isHeld == false) {
+            multicastLock?.acquire()
+          }
+        } else {
+          if (multicastLock?.isHeld == true) {
+            multicastLock?.release()
+          }
+        }
+      } catch (e: Exception) {
+        Log.w(TAG, "MulticastLock error: ${e.message}")
       }
-    } catch (e: Exception) {
-      Log.w(TAG, "Could not acquire MulticastLock: ${e.message}")
+    }
+
+    if (powerManager?.isInteractive != false) {
+      setMulticastHeld(true)
     }
 
     discoveryJob = CoroutineScope(Dispatchers.IO).launch {
@@ -228,9 +249,19 @@ object LocalWifiSyncService {
         }
       }
 
-      // 2. Periodic Broadcast Transmitter (every 4 seconds)
+      // 2. Adaptive Broadcast Transmitter (fast 4s initially, then 45s & MulticastLock released when screen off or peers found)
       launch {
         while (isActive) {
+          val isScreenOn = powerManager?.isInteractive != false
+          if (!isScreenOn) {
+            setMulticastHeld(false)
+            delay(15_000L)
+            continue
+          }
+
+          val inInitialBurst = (System.currentTimeMillis() - discoveryStartMs) < 18_000L || _discoveredPeers.value.isEmpty()
+          setMulticastHeld(inInitialBurst)
+
           try {
             val localIp = getLocalIpAddress()
             if (localIp != "127.0.0.1") {
@@ -254,16 +285,16 @@ object LocalWifiSyncService {
               }
             }
 
-            // Prune dead peers (not seen for > 20 seconds)
+            // Prune dead peers (not seen for > 120 seconds)
             val now = System.currentTimeMillis()
-            val fresh = _discoveredPeers.value.filter { now - it.lastSeenMs < 20000 }
+            val fresh = _discoveredPeers.value.filter { now - it.lastSeenMs < 120_000L }
             if (fresh.size != _discoveredPeers.value.size) {
               _discoveredPeers.value = fresh
             }
           } catch (e: Exception) {
             Log.d(TAG, "Discovery broadcast error: ${e.message}")
           }
-          delay(4000)
+          delay(if (inInitialBurst) 4_000L else 45_000L)
         }
       }
     }

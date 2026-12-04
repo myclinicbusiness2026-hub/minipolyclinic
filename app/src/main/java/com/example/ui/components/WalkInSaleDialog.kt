@@ -275,7 +275,16 @@ fun WalkInSaleDialog(
                   onIsPaidChange = { isPaidImmediately = it },
                   onComplete = {
                     val items = cartItems.values.map { (m, q) ->
-                      InvoiceItem(name = m.name, quantity = q, unitPrice = m.sellingPrice, totalPrice = m.sellingPrice * q, isProcedure = false)
+                      InvoiceItem(
+                        name = m.name,
+                        quantity = q,
+                        unitPrice = m.sellingPrice,
+                        totalPrice = m.sellingPrice * q,
+                        isProcedure = false,
+                        medicineId = m.id,
+                        servicePortion = 0.0,
+                        pharmacyPortion = m.sellingPrice * q
+                      )
                     }
                     onCompleteSale(customerName, items, selectedPaymentMethod, discountPercent, isPaidImmediately)
                     onDismiss()
@@ -486,7 +495,16 @@ fun WalkInSaleDialog(
                   onIsPaidChange = { isPaidImmediately = it },
                   onComplete = {
                     val items = cartItems.values.map { (m, q) ->
-                      InvoiceItem(name = m.name, quantity = q, unitPrice = m.sellingPrice, totalPrice = m.sellingPrice * q, isProcedure = false)
+                      InvoiceItem(
+                        name = m.name,
+                        quantity = q,
+                        unitPrice = m.sellingPrice,
+                        totalPrice = m.sellingPrice * q,
+                        isProcedure = false,
+                        medicineId = m.id,
+                        servicePortion = 0.0,
+                        pharmacyPortion = m.sellingPrice * q
+                      )
                     }
                     onCompleteSale(customerName, items, selectedPaymentMethod, discountPercent, isPaidImmediately)
                     onDismiss()

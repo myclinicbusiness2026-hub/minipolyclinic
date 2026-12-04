@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.ClinicFinancialCalculator
 import com.example.model.Medicine
 import com.example.model.StockBatch
 import com.example.model.Supplier
@@ -186,42 +187,7 @@ fun InventoryMasterScreen(
   val totalSkus = medicines.size
   val paidInvoices = remember(invoices) { invoices.filter { it.isPaid } }
   val docServiceFinancials = remember(paidInvoices) {
-    var grossDoc = 0.0
-    var discDoc = 0.0
-    var grossPharm = 0.0
-    var discPharm = 0.0
-
-    paidInvoices.forEach { inv ->
-      val gD = inv.consultationFee + inv.serviceFee + inv.items.filter { it.isProcedure }.sumOf { it.totalPrice }
-      val gP = inv.items.filter { !it.isProcedure }.sumOf { it.totalPrice }
-      val gSub = gD + gP
-
-      val dD = inv.doctorFeeDiscount + inv.procedureDiscount
-      val dP = inv.pharmacyDiscount
-      val remDisc = (inv.discountAmount - (dD + dP)).coerceAtLeast(0.0)
-
-      val splitD = if (gSub > 0 && remDisc > 0) dD + (remDisc * (gD / gSub)) else dD
-      val splitP = if (gSub > 0 && remDisc > 0) dP + (remDisc * (gP / gSub)) else dP
-
-      grossDoc += gD
-      discDoc += splitD
-      grossPharm += gP
-      discPharm += splitP
-    }
-
-    val netD = (grossDoc - discDoc).coerceAtLeast(0.0)
-    val netP = (grossPharm - discPharm).coerceAtLeast(0.0)
-    val totalD = discDoc + discPharm
-    val totalN = netD + netP
-
-    object {
-      val netDoctorService = netD
-      val doctorServiceDiscount = discDoc
-      val netPharmacy = netP
-      val pharmacyDiscount = discPharm
-      val totalDiscount = totalD
-      val totalNetIncome = totalN
-    }
+    ClinicFinancialCalculator.calculateDoctorServiceSplit(paidInvoices)
   }
   val totalDocServiceRevenue = docServiceFinancials.netDoctorService
   val totalDocServiceDiscount = docServiceFinancials.doctorServiceDiscount

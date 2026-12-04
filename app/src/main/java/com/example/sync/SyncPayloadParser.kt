@@ -257,13 +257,19 @@ object SyncPayloadParser {
       if (itemArr != null) {
         for (j in 0 until itemArr.length()) {
           val io = itemArr.getJSONObject(j)
+          val isProc = io.optBoolean("isProcedure", false)
           items.add(
             InvoiceItem(
               name = io.optString("name"),
               quantity = io.optInt("quantity", 1),
               unitPrice = io.optDouble("unitPrice", 0.0),
               totalPrice = io.optDouble("totalPrice", 0.0),
-              isProcedure = io.optBoolean("isProcedure", false)
+              isProcedure = isProc,
+              category = io.optString("category", if (isProc) "Procedure" else "Pharmacy"),
+              isAddOn = io.optBoolean("isAddOn", false),
+              medicineId = io.optString("medicineId", ""),
+              servicePortion = io.optDouble("servicePortion", 0.0),
+              pharmacyPortion = io.optDouble("pharmacyPortion", 0.0)
             )
           )
         }

@@ -23,7 +23,6 @@ class ClinicBackgroundSyncService : Service() {
 
   private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
   private var bgSyncManager: LocalWifiSyncManager? = null
-  private var periodicJob: Job? = null
 
   companion object {
     @Volatile
@@ -89,9 +88,8 @@ class ClinicBackgroundSyncService : Service() {
 
   private fun ensureSyncEngineRunning() {
     if (bgSyncManager == null) {
-      val manager = LocalWifiSyncManager(applicationContext) {
-        // Data saved to ClinicDataPersistence; active UI reloads via its own manager/resume
-      }
+      // Share the process singleton so we never run duplicate HTTP servers, UDP loops, or MulticastLocks
+      val manager = LocalWifiSyncManager.getInstance(applicationContext)
       bgSyncManager = manager
       if (LocalWifiSyncService.currentDataSupplier == null) {
         LocalWifiSyncService.currentDataSupplier = { manager.getLocalDataPayloadJson() }
@@ -104,23 +102,10 @@ class ClinicBackgroundSyncService : Service() {
         LocalWifiSyncService.startHub(8080)
       }
     }
-
-    if (periodicJob?.isActive != true) {
-      periodicJob = serviceScope.launch {
-        while (isActive) {
-          delay(25_000L)
-          try {
-            bgSyncManager?.syncWithAllPeers()
-          } catch (_: Exception) {
-          }
-        }
-      }
-    }
   }
 
   override fun onDestroy() {
     isServiceRunning = false
-    periodicJob?.cancel()
     bgSyncManager?.stop()
     bgSyncManager = null
     serviceScope.cancel()

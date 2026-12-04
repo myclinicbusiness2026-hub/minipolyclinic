@@ -2,6 +2,7 @@ package com.example.sync
 
 import android.content.Context
 import android.net.wifi.WifiManager
+import android.os.PowerManager
 import android.util.Log
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -13,18 +14,37 @@ class WifiNetworkHelper(
   private val onPeerDiscovered: (PeerDevice) -> Unit
 ) {
   private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+  private val powerManager = context.applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
   private var multicastLock: WifiManager.MulticastLock? = null
-  private var isListening = false
+  @Volatile private var isListening = false
   private var listenSocket: DatagramSocket? = null
+  @Volatile private var burstUntilMillis: Long = 0L
+
+  /** Callback supplied by sync manager so steady beacons throttle down once peers are known. */
+  var hasActivePeersProvider: () -> Boolean = { false }
 
   companion object {
     const val BROADCAST_PORT = 8889
     const val HTTP_SYNC_PORT = 8888
     private const val TAG = "WifiNetworkHelper"
+    private const val STEADY_HEARTBEAT_MS = 45_000L
+    private const val SCREEN_OFF_CHECK_MS = 15_000L
+  }
+
+  private fun isDeviceInteractive(): Boolean = powerManager?.isInteractive != false
+
+  fun triggerDiscoveryBurst(durationMs: Long = 18_000L) {
+    burstUntilMillis = System.currentTimeMillis() + durationMs
+    if (isDeviceInteractive()) {
+      acquireMulticastLock()
+    }
   }
 
   fun startDiscovery(myDeviceId: String, myDeviceName: String, myRole: String) {
-    acquireMulticastLock()
+    burstUntilMillis = System.currentTimeMillis() + 20_000L
+    if (isDeviceInteractive()) {
+      acquireMulticastLock()
+    }
     startUdpListener(myDeviceId)
     startUdpBroadcaster(myDeviceId, myDeviceName, myRole)
   }
@@ -38,18 +58,21 @@ class WifiNetworkHelper(
     releaseMulticastLock()
   }
 
+  @Synchronized
   private fun acquireMulticastLock() {
     try {
+      if (multicastLock?.isHeld == true) return
       val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-      multicastLock = wifi?.createMulticastLock("ShweKhitClinicMulticastLock")?.apply {
-        setReferenceCounted(true)
-        acquire()
+      multicastLock = (multicastLock ?: wifi?.createMulticastLock("ShweKhitClinicMulticastLock"))?.apply {
+        setReferenceCounted(false)
+        if (!isHeld) acquire()
       }
     } catch (e: Exception) {
       Log.e(TAG, "Failed to acquire multicast lock: ${e.message}")
     }
   }
 
+  @Synchronized
   private fun releaseMulticastLock() {
     try {
       if (multicastLock?.isHeld == true) {
@@ -137,6 +160,21 @@ class WifiNetworkHelper(
       val broadcastIp = getBroadcastAddress()
       var burstCount = 0
       while (isActive) {
+        if (!isDeviceInteractive()) {
+          // Pause multicast radio & beacons while screen is off to save battery
+          releaseMulticastLock()
+          delay(SCREEN_OFF_CHECK_MS)
+          continue
+        }
+
+        val inBurstMode = System.currentTimeMillis() < burstUntilMillis || !hasActivePeersProvider()
+        if (inBurstMode) {
+          acquireMulticastLock()
+        } else {
+          // Peers are already discovered; release MulticastLock so Wi-Fi chip can sleep
+          releaseMulticastLock()
+        }
+
         try {
           val myIp = getLocalIpAddress()
           if (myIp != "127.0.0.1") {
@@ -172,9 +210,11 @@ class WifiNetworkHelper(
         }
         if (burstCount < 3) {
           burstCount++
-          delay(400) // Fast initial discovery burst
+          delay(500) // Fast initial discovery burst
+        } else if (inBurstMode) {
+          delay(3500) // Active discovery window
         } else {
-          delay(2000) // Fast steady discovery heartbeat every 2 seconds
+          delay(STEADY_HEARTBEAT_MS) // Low-power steady heartbeat once peers are connected
         }
       }
     }

@@ -37,15 +37,48 @@ object ClinicDataPersistence {
   private const val KEY_LAB_TEMPLATES = "lab_templates_list"
   private const val KEY_LAB_INVOICES = "lab_invoices_list"
   private const val KEY_AUDIT_LOGS = "audit_logs_list"
+  private const val KEY_DATA_REVISION = "clinic_sync_data_revision"
+
+  @Volatile
+  private var cachedDataRevision: Long = -1L
 
   private fun getPrefs(context: Context) =
     context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+
+  @Synchronized
+  fun getDataRevision(context: Context): Long {
+    if (cachedDataRevision > 0L) return cachedDataRevision
+    val prefs = getPrefs(context)
+    var rev = prefs.getLong(KEY_DATA_REVISION, 0L)
+    if (rev <= 0L) {
+      rev = 1L
+      prefs.edit().putLong(KEY_DATA_REVISION, rev).apply()
+    }
+    cachedDataRevision = rev
+    return rev
+  }
+
+  /**
+   * Writes synced JSON only if content actually changed, avoiding redundant disk writes
+   * and advancing [KEY_DATA_REVISION] only when local data truly mutated.
+   */
+  @Synchronized
+  private fun saveSyncedJson(context: Context, key: String, value: String) {
+    val prefs = getPrefs(context)
+    if (prefs.getString(key, null) == value) return
+    val nextRev = getDataRevision(context) + 1L
+    cachedDataRevision = nextRev
+    prefs.edit()
+      .putString(key, value)
+      .putLong(KEY_DATA_REVISION, nextRev)
+      .apply()
+  }
 
   // 1.5 Deleted Records Tracking (Tombstones for Local Wi-Fi Sync)
   fun saveDeletedPatientIds(context: Context, ids: Set<String>) {
     val arr = JSONArray()
     ids.forEach { arr.put(it) }
-    getPrefs(context).edit().putString(KEY_DELETED_PATIENT_IDS, arr.toString()).apply()
+    saveSyncedJson(context, KEY_DELETED_PATIENT_IDS, arr.toString())
   }
 
   fun loadDeletedPatientIds(context: Context): MutableSet<String> {
@@ -81,7 +114,7 @@ object ClinicDataPersistence {
   fun saveDeletedConsultationIds(context: Context, ids: Set<String>) {
     val arr = JSONArray()
     ids.forEach { arr.put(it) }
-    getPrefs(context).edit().putString(KEY_DELETED_CONSULTATION_IDS, arr.toString()).apply()
+    saveSyncedJson(context, KEY_DELETED_CONSULTATION_IDS, arr.toString())
   }
 
   fun loadDeletedConsultationIds(context: Context): MutableSet<String> {
@@ -117,7 +150,7 @@ object ClinicDataPersistence {
   fun saveDeletedInvoiceIds(context: Context, ids: Set<String>) {
     val arr = JSONArray()
     ids.forEach { arr.put(it) }
-    getPrefs(context).edit().putString(KEY_DELETED_INVOICE_IDS, arr.toString()).apply()
+    saveSyncedJson(context, KEY_DELETED_INVOICE_IDS, arr.toString())
   }
 
   fun loadDeletedInvoiceIds(context: Context): MutableSet<String> {
@@ -145,7 +178,7 @@ object ClinicDataPersistence {
   fun saveDeletedMedicineIds(context: Context, ids: Set<String>) {
     val arr = JSONArray()
     ids.forEach { arr.put(it) }
-    getPrefs(context).edit().putString(KEY_DELETED_MEDICINE_IDS, arr.toString()).apply()
+    saveSyncedJson(context, KEY_DELETED_MEDICINE_IDS, arr.toString())
   }
 
   fun loadDeletedMedicineIds(context: Context): MutableSet<String> {
@@ -173,7 +206,7 @@ object ClinicDataPersistence {
   fun saveDeletedUserIds(context: Context, ids: Set<String>) {
     val arr = JSONArray()
     ids.forEach { arr.put(it) }
-    getPrefs(context).edit().putString(KEY_DELETED_USER_IDS, arr.toString()).apply()
+    saveSyncedJson(context, KEY_DELETED_USER_IDS, arr.toString())
   }
 
   fun loadDeletedUserIds(context: Context): MutableSet<String> {
@@ -209,7 +242,7 @@ object ClinicDataPersistence {
   fun saveDeletedTreatmentCardIds(context: Context, ids: Set<String>) {
     val arr = JSONArray()
     ids.forEach { arr.put(it) }
-    getPrefs(context).edit().putString(KEY_DELETED_TREATMENT_CARD_IDS, arr.toString()).apply()
+    saveSyncedJson(context, KEY_DELETED_TREATMENT_CARD_IDS, arr.toString())
   }
 
   fun loadDeletedTreatmentCardIds(context: Context): MutableSet<String> {
@@ -237,7 +270,7 @@ object ClinicDataPersistence {
   fun saveDeletedLabOrderIds(context: Context, ids: Set<String>) {
     val arr = JSONArray()
     ids.forEach { arr.put(it) }
-    getPrefs(context).edit().putString(KEY_DELETED_LAB_ORDER_IDS, arr.toString()).apply()
+    saveSyncedJson(context, KEY_DELETED_LAB_ORDER_IDS, arr.toString())
   }
 
   fun loadDeletedLabOrderIds(context: Context): MutableSet<String> {
@@ -265,7 +298,7 @@ object ClinicDataPersistence {
   fun saveDeletedLabInvoiceIds(context: Context, ids: Set<String>) {
     val arr = JSONArray()
     ids.forEach { arr.put(it) }
-    getPrefs(context).edit().putString(KEY_DELETED_LAB_INVOICE_IDS, arr.toString()).apply()
+    saveSyncedJson(context, KEY_DELETED_LAB_INVOICE_IDS, arr.toString())
   }
 
   fun loadDeletedLabInvoiceIds(context: Context): MutableSet<String> {
@@ -293,7 +326,7 @@ object ClinicDataPersistence {
   fun saveDeletedLabTemplateIds(context: Context, ids: Set<String>) {
     val arr = JSONArray()
     ids.forEach { arr.put(it) }
-    getPrefs(context).edit().putString(KEY_DELETED_LAB_TEMPLATE_IDS, arr.toString()).apply()
+    saveSyncedJson(context, KEY_DELETED_LAB_TEMPLATE_IDS, arr.toString())
   }
 
   fun loadDeletedLabTemplateIds(context: Context): MutableSet<String> {
@@ -373,7 +406,7 @@ object ClinicDataPersistence {
       }
       arr.put(obj)
     }
-    getPrefs(context).edit().putString(KEY_PATIENTS, arr.toString()).apply()
+    saveSyncedJson(context, KEY_PATIENTS, arr.toString())
   }
 
   fun loadPatients(context: Context): List<Patient>? {
@@ -492,7 +525,7 @@ object ClinicDataPersistence {
       }
       arr.put(obj)
     }
-    getPrefs(context).edit().putString(KEY_MEDICINES, arr.toString()).apply()
+    saveSyncedJson(context, KEY_MEDICINES, arr.toString())
   }
 
   fun loadMedicines(context: Context): List<Medicine>? {
@@ -1094,7 +1127,7 @@ object ClinicDataPersistence {
     list.forEach { c ->
       arr.put(serializeConsultationRecord(c))
     }
-    getPrefs(context).edit().putString(KEY_CONSULTATIONS, arr.toString()).apply()
+    saveSyncedJson(context, KEY_CONSULTATIONS, arr.toString())
   }
 
   fun loadConsultations(context: Context): List<ConsultationRecord>? {
@@ -1188,6 +1221,11 @@ object ClinicDataPersistence {
             put("unitPrice", item.unitPrice)
             put("totalPrice", item.totalPrice)
             put("isProcedure", item.isProcedure)
+            put("category", item.category)
+            put("isAddOn", item.isAddOn)
+            put("medicineId", item.medicineId)
+            put("servicePortion", item.servicePortion)
+            put("pharmacyPortion", item.pharmacyPortion)
           }
           itemsArr.put(iObj)
         }
@@ -1195,7 +1233,7 @@ object ClinicDataPersistence {
       }
       arr.put(obj)
     }
-    getPrefs(context).edit().putString(KEY_INVOICES, arr.toString()).apply()
+    saveSyncedJson(context, KEY_INVOICES, arr.toString())
   }
 
   fun loadInvoices(context: Context): List<Invoice>? {
@@ -1210,13 +1248,19 @@ object ClinicDataPersistence {
         if (itemsArr != null) {
           for (j in 0 until itemsArr.length()) {
             val io = itemsArr.getJSONObject(j)
+            val isProc = io.optBoolean("isProcedure", false)
             items.add(
               InvoiceItem(
                 name = io.optString("name"),
                 quantity = io.optInt("quantity", 1),
                 unitPrice = io.optDouble("unitPrice", 0.0),
                 totalPrice = io.optDouble("totalPrice", 0.0),
-                isProcedure = io.optBoolean("isProcedure", false)
+                isProcedure = isProc,
+                category = io.optString("category", if (isProc) "Procedure" else "Pharmacy"),
+                isAddOn = io.optBoolean("isAddOn", false),
+                medicineId = io.optString("medicineId", ""),
+                servicePortion = io.optDouble("servicePortion", 0.0),
+                pharmacyPortion = io.optDouble("pharmacyPortion", 0.0)
               )
             )
           }
@@ -1300,7 +1344,7 @@ object ClinicDataPersistence {
       }
       arr.put(obj)
     }
-    getPrefs(context).edit().putString(KEY_USERS, arr.toString()).apply()
+    saveSyncedJson(context, KEY_USERS, arr.toString())
   }
 
   fun loadUsers(context: Context): List<UserAccount>? {
@@ -1363,7 +1407,7 @@ object ClinicDataPersistence {
   fun saveTreatmentCards(context: Context, list: List<TreatmentCard>) {
     val arr = JSONArray()
     list.forEach { card -> arr.put(serializeTreatmentCard(card)) }
-    getPrefs(context).edit().putString(KEY_TREATMENT_CARDS, arr.toString()).apply()
+    saveSyncedJson(context, KEY_TREATMENT_CARDS, arr.toString())
   }
 
   fun loadTreatmentCards(context: Context): List<TreatmentCard>? {
@@ -1399,7 +1443,7 @@ object ClinicDataPersistence {
       }
       arr.put(obj)
     }
-    getPrefs(context).edit().putString(KEY_EXPENSES, arr.toString()).apply()
+    saveSyncedJson(context, KEY_EXPENSES, arr.toString())
   }
 
   fun loadExpenses(context: Context): List<ExpenseRecord>? {
@@ -1450,7 +1494,7 @@ object ClinicDataPersistence {
       }
       arr.put(obj)
     }
-    getPrefs(context).edit().putString(KEY_VACCINES, arr.toString()).apply()
+    saveSyncedJson(context, KEY_VACCINES, arr.toString())
   }
 
   fun loadVaccines(context: Context): List<VaccineRecord>? {
@@ -1497,7 +1541,7 @@ object ClinicDataPersistence {
       }
       arr.put(obj)
     }
-    getPrefs(context).edit().putString(KEY_SUPPLIERS, arr.toString()).apply()
+    saveSyncedJson(context, KEY_SUPPLIERS, arr.toString())
   }
 
   fun loadSuppliers(context: Context): List<Supplier>? {
@@ -1577,7 +1621,7 @@ object ClinicDataPersistence {
       }
       arr.put(obj)
     }
-    getPrefs(context).edit().putString(KEY_PROCEDURES, arr.toString()).apply()
+    saveSyncedJson(context, KEY_PROCEDURES, arr.toString())
   }
 
   fun loadProcedures(context: Context): List<ProcedureItem>? {
@@ -1752,7 +1796,7 @@ object ClinicDataPersistence {
       clinicLogoBase64 = effectiveBase64
     )
     val obj = settingsToJson(effectiveS)
-    getPrefs(context).edit().putString(KEY_CLINIC_SETTINGS, obj.toString()).apply()
+    saveSyncedJson(context, KEY_CLINIC_SETTINGS, obj.toString())
   }
 
   fun loadClinicSettings(context: Context): ClinicSettings {
@@ -1948,7 +1992,7 @@ object ClinicDataPersistence {
       to.put("parameters", pArr)
       arr.put(to)
     }
-    getPrefs(context).edit().putString(KEY_LAB_TEMPLATES, arr.toString()).apply()
+    saveSyncedJson(context, KEY_LAB_TEMPLATES, arr.toString())
   }
 
   fun loadLabTemplates(context: Context): List<LabTestTemplate>? {
@@ -2057,7 +2101,7 @@ object ClinicDataPersistence {
       oo.put("items", iArr)
       arr.put(oo)
     }
-    getPrefs(context).edit().putString(KEY_LAB_ORDERS, arr.toString()).apply()
+    saveSyncedJson(context, KEY_LAB_ORDERS, arr.toString())
   }
 
   fun loadLabOrders(context: Context): List<LabOrder>? {
@@ -2191,7 +2235,7 @@ object ClinicDataPersistence {
       io.put("items", iArr)
       arr.put(io)
     }
-    getPrefs(context).edit().putString(KEY_LAB_INVOICES, arr.toString()).apply()
+    saveSyncedJson(context, KEY_LAB_INVOICES, arr.toString())
   }
 
   fun loadLabInvoices(context: Context): List<LabInvoice>? {
@@ -2498,7 +2542,7 @@ object ClinicDataPersistence {
       }
       arr.put(obj)
     }
-    getPrefs(context).edit().putString(KEY_AUDIT_LOGS, arr.toString()).apply()
+    saveSyncedJson(context, KEY_AUDIT_LOGS, arr.toString())
   }
 
   fun loadAuditLogs(context: Context): List<AuditLogEntry>? {
