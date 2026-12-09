@@ -10,8 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -433,8 +432,12 @@ fun PharmacyProfitInspectorDialog(
               val isLoss = line.pharmacyProfit < 0.0
               val pInt = line.pharmacyProfit.toInt()
               val pPrefix = if (pInt > 0) "+" else ""
+              var isExpanded by remember(line.invoiceId) { mutableStateOf(isLoss) }
               Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clip(RoundedCornerShape(8.dp))
+                  .clickable { isExpanded = !isExpanded },
                 shape = RoundedCornerShape(8.dp),
                 color = if (isLoss) RedLight.copy(alpha = 0.45f) else BackgroundSurface,
                 border = BorderStroke(0.8.dp, if (isLoss) StatusCritical.copy(alpha = 0.45f) else BorderGrey)
@@ -456,12 +459,21 @@ fun PharmacyProfitInspectorDialog(
                       )
                       Text(line.dateString, fontSize = 9.sp, color = SlateMuted)
                     }
-                    Text(
-                      "$pPrefix${currencyFmt.format(pInt)} Ks",
-                      fontSize = 11.5.sp,
-                      fontWeight = FontWeight.Bold,
-                      color = if (isLoss) StatusCritical else MedicalGreenDark
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                      Text(
+                        "$pPrefix${currencyFmt.format(pInt)} Ks",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isLoss) StatusCritical else MedicalGreenDark
+                      )
+                      Spacer(modifier = Modifier.width(3.dp))
+                      Icon(
+                        imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = "Details",
+                        tint = SlateMedium,
+                        modifier = Modifier.size(16.dp)
+                      )
+                    }
                   }
                   HorizontalDivider(color = BorderGrey.copy(alpha = 0.5f), thickness = 0.5.dp)
                   Row(
@@ -494,6 +506,52 @@ fun PharmacyProfitInspectorDialog(
                       fontSize = 8.5.sp,
                       color = StatusWarning
                     )
+                  }
+
+                  if (isExpanded) {
+                    HorizontalDivider(color = BorderGrey.copy(alpha = 0.4f), thickness = 0.5.dp)
+                    line.diagnosticNote?.let { note ->
+                      Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = StatusCriticalContainer.copy(alpha = 0.7f),
+                        modifier = Modifier.fillMaxWidth()
+                      ) {
+                        Text(
+                          text = "⚠️ $note",
+                          fontSize = 8.8.sp,
+                          fontWeight = FontWeight.SemiBold,
+                          color = StatusCritical,
+                          modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                      }
+                    }
+                    if (line.billedItemLines.isNotEmpty()) {
+                      Text(
+                        "ဘောင်ချာထဲမှ ပစ္စည်း/ဝန်ဆောင်ခ (ရောင်းစာရင်း):",
+                        fontSize = 8.8.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SkyBlueDark
+                      )
+                      line.billedItemLines.forEach { bLine ->
+                        Text(bLine, fontSize = 8.5.sp, color = DarkGrayText)
+                      }
+                    }
+                    if (line.costBreakdownLines.isNotEmpty()) {
+                      Spacer(modifier = Modifier.height(2.dp))
+                      Text(
+                        "ဆေးဖိုးအရင်း (COGS) တွက်ချက်မှု:",
+                        fontSize = 8.8.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SlateDark
+                      )
+                      line.costBreakdownLines.forEach { cLine ->
+                        Text(
+                          cLine,
+                          fontSize = 8.5.sp,
+                          color = if (cLine.contains("⚠️") || cLine.contains("⛔")) StatusCritical else SlateMedium
+                        )
+                      }
+                    }
                   }
                 }
               }

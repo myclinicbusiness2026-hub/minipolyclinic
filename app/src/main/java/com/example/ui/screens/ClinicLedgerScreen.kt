@@ -180,8 +180,8 @@ fun ClinicLedgerScreen(
   val paidInvoicesInPeriod = remember(dateFilteredEntries) {
     dateFilteredEntries.filterIsInstance<LedgerEntry.IncomeEntry>().map { it.invoice }
   }
-  val docServiceFinancials = remember(paidInvoicesInPeriod, medicines, treatmentCards, procedures) {
-    ClinicFinancialCalculator.calculateDoctorServiceSplit(paidInvoicesInPeriod, medicines, treatmentCards, procedures)
+  val docServiceFinancials = remember(paidInvoicesInPeriod, medicines, treatmentCards, procedures, consultations) {
+    ClinicFinancialCalculator.calculateDoctorServiceSplit(paidInvoicesInPeriod, medicines, treatmentCards, procedures, consultations)
   }
   val doctorAndServiceIncome = docServiceFinancials.netDoctorService
   val pharmacyIncome = docServiceFinancials.netPharmacy
@@ -840,12 +840,13 @@ fun ClinicLedgerScreen(
 
   // Dialog: Pharmacy Profit Audit Inspector
   if (showPharmacyProfitInspector) {
-    val auditLines = remember(paidInvoicesInPeriod, medicines, treatmentCards, procedures) {
+    val auditLines = remember(paidInvoicesInPeriod, medicines, treatmentCards, procedures, consultations) {
       ClinicFinancialCalculator.inspectInvoicesForProfit(
         paidInvoices = paidInvoicesInPeriod,
         medicines = medicines,
         treatmentCards = treatmentCards,
-        procedures = procedures
+        procedures = procedures,
+        consultations = consultations
       )
     }
     val periodLabel = when (filterMode) {

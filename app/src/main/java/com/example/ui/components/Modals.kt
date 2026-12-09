@@ -1221,7 +1221,7 @@ fun EditProcedureDialog(
   var notes by remember { mutableStateOf(procedure.notes) }
   val initialConsumables = if (procedure.consumableItems.isNotEmpty()) {
     procedure.consumableItems.joinToString(", ") { "${it.name} x ${it.quantity}" }
-  } else procedure.notes
+  } else procedure.consumables.joinToString(", ")
   var consumablesText by remember { mutableStateOf(initialConsumables) }
   var catDropdownExpanded by remember { mutableStateOf(false) }
 
@@ -1347,12 +1347,29 @@ fun EditProcedureDialog(
           onClick = {
             if (name.isNotBlank()) {
               val newFee = feeText.toDoubleOrNull() ?: procedure.standardFee
+              val trimmedCons = consumablesText.trim()
+              val updatedConsItems = if (trimmedCons == initialConsumables.trim()) {
+                procedure.consumableItems
+              } else if (trimmedCons.isBlank()) {
+                emptyList()
+              } else {
+                trimmedCons.split(",").mapNotNull { token ->
+                  val part = token.trim()
+                  if (part.isBlank()) return@mapNotNull null
+                  val qtyMatch = Regex("""^(.+?)\s*[xX×]\s*(\d+)$""").find(part)
+                  val itemName = qtyMatch?.groupValues?.getOrNull(1)?.trim() ?: part
+                  val itemQty = qtyMatch?.groupValues?.getOrNull(2)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                  val prevMatched = procedure.consumableItems.firstOrNull { it.name.equals(itemName, ignoreCase = true) }
+                  prevMatched?.copy(quantity = itemQty) ?: com.example.model.ProcedureConsumable(name = itemName, quantity = itemQty)
+                }
+              }
               val updated = procedure.copy(
                 name = name.trim(),
                 myanmarName = myanmarName.trim().ifBlank { name.trim() },
                 category = category.trim(),
                 price = newFee,
                 standardFee = newFee,
+                consumableItems = updatedConsItems,
                 notes = notes.trim()
               )
               onSave(updated)

@@ -1,12 +1,12 @@
 {
-  "versionCode": 104,
-  "versionName": "1.5.80",
+  "versionCode": 105,
+  "versionName": "1.5.81",
   "minSupportedVersion": 1,
-  "releaseNotes": "• Accurate Pharmacy COGS & Profit + Inspector: Fixed false negative pharmacy profits caused by Documentation Fee counted inside pharmacy subtotal, non-billable CST/STOP Rx stock deductions, service-only procedure consumables polluting COGS, and legacy discount overflow across invoices. Tap 'ဆေးဖိုးအမြတ်ငွေ (စစ်ရန်)' on Income/Expense or Inventory Master to inspect per-invoice profit/loss details.\n• Faster Patient Queue Opening: Optimized Follow-Up Alert indexing to O(N + C + T + I) with fast ISO date checks and moved dueFollowUpCount calculation off the UI Main Thread onto Dispatchers.Default.\n• Mobile-Scrollable Income/Expense & Inventory Screens: Moved summary cards, revenue breakdown, filter bars, and monthly breakdown tables inside the main LazyColumn so bottom transaction lists and inventory details scroll cleanly across all mobile screens.",
-  "releaseNotesMm": "• ဆေးဖိုးအရင်း/အမြတ် တိကျစေခြင်းနှင့် Invoice စစ်ဆေးမှု: Doc Fee ကို ဆေးဖိုးထဲရောတွက်မိခြင်း၊ CST/STOP ဆေးများ Stock နှုတ်မိခြင်း၊ Service သီးသန့် Procedure consumable များ ဆေးအရင်းထဲဝင်ခြင်းနှင့် Discount ပိုလျှံမှုများကို ပြင်ဆင်ပြီး 'ဆေးဖိုးအမြတ်ငွေ (စစ်ရန်)' ကိုနှိပ်၍ ပြေစာတစ်စောင်ချင်းစီ အရှုံး/အမြတ် ဝင်စစ်နိုင်အောင် ထည့်သွင်းခြင်း။\n• Patient Queue ဝင်ရတာ ပိုမိုမြန်ဆန်စေခြင်း: Follow-Up Alert တွက်ချက်မှုကို Background Thread (Dispatchers.Default) ပေါ်သို့ ရွှေ့ပြောင်းပြီး O(N) Map indexing ဖြင့် မြန်ဆန်အောင် အဆင့်မြှင့်တင်ခြင်း။\n• Income/Expense နှင့် Inventory Mobile Scroll ပြင်ဆင်ခြင်း: အပေါ်ပိုင်း Summary နှင့် Filter ဘားများကြောင့် အောက်ပိုင်းစာရင်းများ ကြည့်မရဖြစ်နေခြင်းကို ပြင်ဆင်ပြီး တစ်မျက်နှာလုံး ချောမွေ့စွာ Scroll ဆွဲကြည့်နိုင်အောင် ပြုပြင်ခြင်း။",
+  "releaseNotes": "• Option B Procedure Consumable Split: Separated Procedure consumables at Pharmacy retail price into 'ဆေးရောင်းရငွေ' (with batch cost in 'ဆေးဖိုးအရင်း') and left only pure service fees in 'အလွတ်ဝန်ဆောင်ခ', including existing Custom Procedures and historical Consultation-linked Procedures.\n• Historical COGS Audit & Sanitizer: Verified historical invoices' saved pharmacyCostTotal against actually billed non-CST/non-STOP items & batch cost ceilings so past dates (such as 2026-12-08) automatically heal leaked CST/Recall/Procedure COGS.\n• Itemized Pharmacy Profit Inspector Drilldown: Upgraded 'ဆေးဖိုးအမြတ်ငွေ (စစ်ရန်)' modal cards to expand per invoice (negative-profit cards open automatically), showing every billed item, COGS calculation per item, excluded CST/Recall lines, and exact loss cause.",
+  "releaseNotesMm": "• Procedure Option B ခွဲခြားတွက်ချက်မှု: Procedure တွင်သုံးသည့် ဆေးပစ္စည်း (Consumables) များကို ဆေးဆိုင်ရောင်းစျေးဖြင့် 'ဆေးရောင်းရငွေ' (အရင်းကို 'ဆေးဖိုးအရင်း') ထဲသို့ ခွဲထည့်ပြီး ကျန်သည့်အခကြေးငွေကို 'အလွတ်ဝန်ဆောင်ခ' အဖြစ် သီးသန့်တွက်ချက်ပေးခြင်း။\n• အရင်ရက်များမှ COGS အမှားများ အလိုအလျောက် ပြန်စစ်ပြင်ဆင်ခြင်း: 2026-12-08 ကဲ့သို့ အရင်ရက် Invoice ဟောင်းများတွင် CST/STOP/Recall ကြောင့် Saved COGS ပိုနေသည်များကို Item အမှန်စာရင်းနှင့် တိုက်ဆိုင်ပြင်ဆင်တွက်ချက်ပေးခြင်း။\n• ပြေစာအတွင်း အသေးစိတ် ဝင်စစ်နိုင်ခြင်း: 'ဆေးဖိုးအမြတ်ငွေ (စစ်ရန်)' ထဲရှိ Invoice Card တစ်ခုချင်းစီကို နှိပ်၍ ဘောင်ချာထဲပါသည့် ဆေး/Procedure တစ်ခုချင်းစီ၏ ရောင်းစျေး၊ ၁ ခုအရင်းစျေးနှင့် အရှုံးပေါ်ရသည့် အကြောင်းရင်းအတိအကျကို ကြည့်ရှုနိုင်ခြင်း။",
   "downloadUrl": "https://raw.githubusercontent.com/myclinicbusiness2026-hub/minipolyclinic/main/ShweKhitClinic-debug.apk",
   "publishedAt": "2026-12-09",
-  "apkSizeBytes": 23465209,
+  "apkSizeBytes": 23497977,
   "commitSha": "HEAD",
-  "updatedAt": "2026-12-09T13:33:00.000Z"
+  "updatedAt": "2026-12-09T17:04:00.000Z"
 }

@@ -69,6 +69,7 @@ fun InventoryMasterScreen(
   val suppliers by viewModel.suppliers.collectAsState()
   val treatmentCards by viewModel.treatmentCards.collectAsState()
   val procedures by viewModel.procedures.collectAsState()
+  val consultations by viewModel.consultations.collectAsState()
   val currentUser by viewModel.currentUser.collectAsState()
   val invoices by viewModel.invoices.collectAsState()
 
@@ -202,8 +203,8 @@ fun InventoryMasterScreen(
       else -> paidInvoices
     }
   }
-  val docServiceFinancials = remember(filteredPaidInvoices, medicines, treatmentCards, procedures) {
-    ClinicFinancialCalculator.calculateDoctorServiceSplit(filteredPaidInvoices, medicines, treatmentCards, procedures)
+  val docServiceFinancials = remember(filteredPaidInvoices, medicines, treatmentCards, procedures, consultations) {
+    ClinicFinancialCalculator.calculateDoctorServiceSplit(filteredPaidInvoices, medicines, treatmentCards, procedures, consultations)
   }
   val totalDocServiceRevenue = docServiceFinancials.netDoctorService
   val totalDocServiceDiscount = docServiceFinancials.doctorServiceDiscount
@@ -689,12 +690,13 @@ fun InventoryMasterScreen(
 
   // Pharmacy Profit Audit Inspector Dialog
   if (showPharmacyProfitInspector) {
-    val auditLines = remember(filteredPaidInvoices, medicines, treatmentCards, procedures) {
+    val auditLines = remember(filteredPaidInvoices, medicines, treatmentCards, procedures, consultations) {
       ClinicFinancialCalculator.inspectInvoicesForProfit(
         paidInvoices = filteredPaidInvoices,
         medicines = medicines,
         treatmentCards = treatmentCards,
-        procedures = procedures
+        procedures = procedures,
+        consultations = consultations
       )
     }
     val periodLabel = when (revenueDateFilter) {

@@ -2422,7 +2422,13 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       val numDoses = if (card.totalSessions > 1 && (card.isPrepaidFullCourse || !card.isPayPerVisit)) card.totalSessions else 1
       val isFullCourse = numDoses > 1
 
-      val perDoseMedFee = if (!card.isPatientSupplied && card.medicationFee > 0) card.medicationFee else 0.0
+      val perDoseMedFee = when {
+        card.isPatientSupplied -> 0.0
+        card.isCocktail && card.cocktailItems.isNotEmpty() ->
+          card.medicationFee.takeIf { it > 0.0 } ?: card.cocktailItems.sumOf { it.totalPrice }
+        card.medicationFee > 0 -> card.medicationFee
+        else -> 0.0
+      }
       val perDoseConsFee = card.consumables.sumOf { it.totalPrice }
       val perDoseSvcFee = sFee
       val perDoseTotal = perDoseMedFee + perDoseConsFee + perDoseSvcFee
@@ -4772,10 +4778,23 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     price: Double = fee,
     desc: String = notes
   ): ProcedureItem {
+    val medsList = _medicines.value
+    val medById = medsList.associateBy { it.id }
     val items = if (consumableItems.isNotEmpty()) {
       consumableItems
     } else {
-      consumables.map { ProcedureConsumable(name = it) }
+      consumables.mapNotNull { raw ->
+        val clean = raw.trim()
+        if (clean.isBlank()) return@mapNotNull null
+        val med = ClinicFinancialCalculator.findMedicineByNameOrId(null, clean, medById, medsList)
+        ProcedureConsumable(
+          name = med?.name ?: clean,
+          quantity = 1,
+          unitType = med?.unitType ?: "Item",
+          unitPrice = med?.currentSellingPrice ?: 0.0,
+          medicineId = med?.id
+        )
+      }
     }
     val effectivePrice = if (fee > 0.0) fee else price
     val proc = ProcedureItem(
@@ -4803,10 +4822,26 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun updateProcedure(updated: ProcedureItem) {
-    val updatedProcs = _procedures.value.map { if (it.id == updated.id) updated else it }
+    val medsList = _medicines.value
+    val medById = medsList.associateBy { it.id }
+    val resolvedItems = updated.consumableItems.map { c ->
+      if (c.medicineId.isNullOrBlank() || c.unitPrice <= 0.0) {
+        val med = ClinicFinancialCalculator.findMedicineByNameOrId(c.medicineId, c.name, medById, medsList)
+        if (med != null) {
+          c.copy(
+            medicineId = med.id,
+            name = med.name,
+            unitType = med.unitType,
+            unitPrice = if (c.unitPrice > 0.0) c.unitPrice else med.currentSellingPrice
+          )
+        } else c
+      } else c
+    }
+    val finalProc = updated.copy(consumableItems = resolvedItems)
+    val updatedProcs = _procedures.value.map { if (it.id == finalProc.id) finalProc else it }
     _procedures.value = updatedProcs
     ClinicDataPersistence.saveProcedures(getApplication(), updatedProcs)
-    syncRouteFeeSettingsFromProcedure(updated)
+    syncRouteFeeSettingsFromProcedure(finalProc)
   }
 
   private fun syncRouteFeeSettingsFromProcedure(proc: ProcedureItem) {
@@ -6250,7 +6285,12 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       proc.name
     }
     val totalProc = proc.totalProcedureFee.coerceAtLeast(proc.price)
-    val consCostPortion = (proc.consumableItems.sumOf { it.totalPrice } + proc.consumableCost)
+    val medsList = _medicines.value
+    val medById = medsList.associateBy { it.id }
+    // Option B: Carve out Pharmacy store consumables at retail selling price into pharmacyPortion,
+    // leaving pure flat/handwork service fee in servicePortion.
+    val (consRetailValue, _) = ClinicFinancialCalculator.resolveProcedureConsumablesRetailAndCost(proc, medById, medsList)
+    val consCostPortion = consRetailValue
       .coerceAtLeast(0.0)
       .coerceAtMost(totalProc)
     val serviceFeePortion = (totalProc - consCostPortion).coerceAtLeast(0.0)
