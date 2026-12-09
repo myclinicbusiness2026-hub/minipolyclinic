@@ -94,7 +94,8 @@ object SyncPayloadParser {
               unitPrice = ro.optDouble("unitPrice", 0.0),
               instructions = ro.optString("instructions", ""),
               isExternal = ro.optBoolean("isExternal", false),
-              isCst = ro.optBoolean("isCst", false)
+              isCst = ro.optBoolean("isCst", false),
+              isStopped = ro.optBoolean("isStopped", false)
             )
           )
         }

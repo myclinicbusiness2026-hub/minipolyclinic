@@ -376,13 +376,16 @@ fun ConsultationBillingActionCard(
 
       // Quick Patient Instructions 1-Tap Presets
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
         Text("Quick ညွှန်ကြားချက်:", fontSize = 8.5.sp, color = SlateMuted, fontWeight = FontWeight.SemiBold)
         listOf(
           "CST" to "CST",
+          "STOP" to "STOP",
           "1" to "ဖျားနာ",
           "2" to "သွေးတိုး",
           "3" to "ဆီးချို",
@@ -391,20 +394,47 @@ fun ConsultationBillingActionCard(
           "6" to "ဒဏ်ရာ"
         ).forEach { (code, lbl) ->
           val isCst = code == "CST"
-          val isCstSelected = isCst && patientInstructionsState.contains("သောက်လက်စသောက်ဆေးများ")
+          val isStop = code == "STOP"
+          val isCstSelected = isCst && patientInstructionsState.contains("သောက်လက်စသောက်ဆေးများ ပုံမှန်")
+          val isStopSelected = isStop && patientInstructionsState.contains("ရပ်နားရန် (STOP)")
           Surface(
             shape = RoundedCornerShape(4.dp),
-            color = if (isCstSelected) Color(0xFFDBEAFE) else if (isCst) Color(0xFFEFF6FF) else Color(0xFFF1F5F9),
-            border = BorderStroke(0.6.dp, if (isCstSelected) Color(0xFF2563EB) else if (isCst) Color(0xFF93C5FD) else Color(0xFFCBD5E1)),
+            color = when {
+              isStopSelected -> Color(0xFFFEE2E2)
+              isStop -> Color(0xFFFEF2F2)
+              isCstSelected -> Color(0xFFDBEAFE)
+              isCst -> Color(0xFFEFF6FF)
+              else -> Color(0xFFF1F5F9)
+            },
+            border = BorderStroke(
+              0.6.dp,
+              when {
+                isStopSelected -> Color(0xFFDC2626)
+                isStop -> Color(0xFFFCA5A5)
+                isCstSelected -> Color(0xFF2563EB)
+                isCst -> Color(0xFF93C5FD)
+                else -> Color(0xFFCBD5E1)
+              }
+            ),
             modifier = Modifier.clickable {
               if (isCst) {
                 val cstLine = "• သောက်လက်စသောက်ဆေးများ ပုံမှန်အတိုင်းဆက်သောက်ရန်"
                 val newText = if (patientInstructionsState.isBlank()) {
                   cstLine
-                } else if (!patientInstructionsState.contains("သောက်လက်စသောက်ဆေးများ")) {
+                } else if (!isCstSelected) {
                   "$patientInstructionsState\n$cstLine"
                 } else {
-                  patientInstructionsState.lines().filter { !it.contains("သောက်လက်စသောက်ဆေးများ") }.joinToString("\n").trim()
+                  patientInstructionsState.lines().filter { !it.contains("သောက်လက်စသောက်ဆေးများ ပုံမှန်") }.joinToString("\n").trim()
+                }
+                onPatientInstructionsChange(newText)
+              } else if (isStop) {
+                val stopLine = "• သောက်လက်စသောက်ဆေးများ ရပ်နားရန် (STOP)"
+                val newText = if (patientInstructionsState.isBlank()) {
+                  stopLine
+                } else if (!isStopSelected) {
+                  "$patientInstructionsState\n$stopLine"
+                } else {
+                  patientInstructionsState.lines().filter { !it.contains("ရပ်နားရန် (STOP)") }.joinToString("\n").trim()
                 }
                 onPatientInstructionsChange(newText)
               } else {
@@ -416,11 +446,19 @@ fun ConsultationBillingActionCard(
             }
           ) {
             Text(
-              if (isCst) "CST (ဆက်သောက်ရန်)" else "$code.$lbl",
+              when {
+                isCst -> "CST (ဆက်သောက်ရန်)"
+                isStop -> "⛔ STOP (ရပ်ရန်)"
+                else -> "$code.$lbl"
+              },
               fontSize = 8.5.sp,
-              fontWeight = if (isCst) FontWeight.Bold else FontWeight.Normal,
-              color = if (isCst) Color(0xFF1D4ED8) else DarkGrayText,
-              modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+              fontWeight = if (isCst || isStop) FontWeight.Bold else FontWeight.Normal,
+              color = when {
+                isStop -> Color(0xFFB91C1C)
+                isCst -> Color(0xFF1D4ED8)
+                else -> DarkGrayText
+              },
+              modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
             )
           }
         }

@@ -10,6 +10,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -1532,15 +1533,37 @@ fun MobileLabCompletedResultCard(
 
                 if (item.parameters.isNotEmpty()) {
                   Spacer(modifier = Modifier.height(4.dp))
+                  val isCbcPanel = item.isHematologyCbcPanel()
                   Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     item.parameters.forEach { p ->
+                      val isCbcHeadline = isCbcPanel && p.isCbcMainHeadline()
                       Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        modifier = Modifier
+                          .fillMaxWidth()
+                          .then(
+                            if (isCbcHeadline) {
+                              Modifier
+                                .background(Color(0xFFE0F2FE), RoundedCornerShape(4.dp))
+                                .border(0.8.dp, Color(0xFF7DD3FC), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                            } else {
+                              Modifier.padding(
+                                start = if (isCbcPanel) 12.dp else 0.dp,
+                                top = 2.dp,
+                                bottom = 2.dp
+                              )
+                            }
+                          ),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                       ) {
                         Column(modifier = Modifier.weight(1.5f)) {
-                          Text(p.name, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
+                          Text(
+                            p.name,
+                            fontSize = 10.5.sp,
+                            fontWeight = if (isCbcHeadline) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isCbcHeadline) Color(0xFF0C4A6E) else Color(0xFF0F172A)
+                          )
                           if (p.referenceRange.isNotBlank()) {
                             val cleanRef = p.referenceRange.trim()
                             val unitSuffix = if (p.unit.isNotBlank()) " ${p.unit}" else ""
@@ -3389,10 +3412,14 @@ fun MobileLabResultEntryDialog(
                       }
                     }
 
+                    val isCbcHeadlineEntry = item.isHematologyCbcPanel() && p.isCbcMainHeadline()
                     Surface(
                       shape = RoundedCornerShape(6.dp),
-                      color = PureWhite,
-                      border = BorderStroke(0.8.dp, Color(0xFFCBD5E1)),
+                      color = if (isCbcHeadlineEntry) Color(0xFFE0F2FE) else PureWhite,
+                      border = BorderStroke(
+                        if (isCbcHeadlineEntry) 1.2.dp else 0.8.dp,
+                        if (isCbcHeadlineEntry) Color(0xFF0284C7) else Color(0xFFCBD5E1)
+                      ),
                       modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
                     ) {
                       Column(modifier = Modifier.padding(8.dp)) {
@@ -3401,7 +3428,13 @@ fun MobileLabResultEntryDialog(
                           horizontalArrangement = Arrangement.SpaceBetween,
                           verticalAlignment = Alignment.Top
                         ) {
-                          Text(p.name, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1E293B), modifier = Modifier.weight(1f))
+                          Text(
+                            p.name,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isCbcHeadlineEntry) Color(0xFF0C4A6E) else Color(0xFF1E293B),
+                            modifier = Modifier.weight(1f)
+                          )
                           if (p.referenceRange.isNotBlank()) {
                             val cleanRef = p.referenceRange.trim()
                             val unitSuffix = if (p.unit.isNotBlank()) " ${p.unit}" else ""

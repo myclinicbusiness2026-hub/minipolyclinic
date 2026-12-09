@@ -392,6 +392,17 @@ object LabPrintHelper {
             border-bottom: 1px solid #cbd5e1;
             letter-spacing: 0.3px;
           }
+          .param-table tr.cbc-main-row td {
+            background-color: #e0f2fe !important;
+            border-top: 1.4px solid #7dd3fc;
+            border-bottom: 1.2px solid #7dd3fc;
+            color: #0c4a6e;
+            font-weight: 700;
+          }
+          .param-table tr.cbc-main-row td:first-child {
+            border-left: 3.5px solid #0284c7;
+            padding-left: 10px;
+          }
           .page-footer {
             flex-shrink: 0;
             margin-top: auto;
@@ -580,6 +591,7 @@ object LabPrintHelper {
             }
 
             var currentSection = ""
+            val isCbcPanel = testItem.isHematologyCbcPanel()
             for (param in testItem.parameters) {
               if (param.section.isNotBlank() && param.section != currentSection) {
                 currentSection = param.section
@@ -592,6 +604,13 @@ object LabPrintHelper {
                 """.trimIndent())
               }
 
+              val isCbcHeadline = isCbcPanel && param.isCbcMainHeadline()
+              val rowClass = if (isCbcHeadline) " class=\"cbc-main-row\"" else ""
+              val namePadLeft = when {
+                isCbcHeadline -> "10px"
+                currentSection.isNotBlank() || isCbcPanel -> "24px"
+                else -> "14px"
+              }
               val arrowBadge = when (param.flag.uppercase()) {
                 "HIGH" -> "<span style='color: #dc2626; font-weight: bold; font-size: 11px; margin-left: 4px;'>▲</span>"
                 "LOW" -> "<span style='color: #0284c7; font-weight: bold; font-size: 11px; margin-left: 4px;'>▼</span>"
@@ -599,8 +618,8 @@ object LabPrintHelper {
               }
               val refRangeHtml = formatReferenceRangeHtml(param.referenceRange, order.patientAge, order.patientGender)
               sb.append("""
-                <tr>
-                  <td style="padding-left: ${if (currentSection.isNotBlank()) "24px" else "14px"};">${param.name}</td>
+                <tr$rowClass>
+                  <td style="padding-left: $namePadLeft;">${param.name}</td>
                   <td><strong style="color: #0f172a;">${param.result.ifBlank { "-" }}</strong>$arrowBadge</td>
                   <td>${param.unit.ifBlank { "-" }}</td>
                   <td style="font-size: 10px; line-height: 1.25; white-space: normal;">$refRangeHtml</td>

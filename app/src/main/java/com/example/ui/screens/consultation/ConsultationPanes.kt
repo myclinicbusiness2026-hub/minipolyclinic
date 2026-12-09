@@ -314,6 +314,7 @@ fun ConsultationPrescriptionAndBillingPane(
 
     // 3. Prescription Builder & FEFO Search (Oral Take-Home Prescriptions)
     var showCstImportModal by remember { mutableStateOf(false) }
+    var cstImportStopMode by remember { mutableStateOf(false) }
 
     PrescriptionBuilderCard(
       prescribedDrugs = prescribedDrugs,
@@ -322,6 +323,13 @@ fun ConsultationPrescriptionAndBillingPane(
       currencyFmt = currencyFmt,
       onAddCstDrug = if (!isReadOnly) {
         {
+          cstImportStopMode = false
+          showCstImportModal = true
+        }
+      } else null,
+      onAddStopDrug = if (!isReadOnly) {
+        {
+          cstImportStopMode = true
           showCstImportModal = true
         }
       } else null
@@ -335,15 +343,15 @@ fun ConsultationPrescriptionAndBillingPane(
         patient = patient,
         subjectiveNotes = subjective,
         pastPrescriptions = pastRxList,
+        initialStopMode = cstImportStopMode,
         onDismiss = { showCstImportModal = false },
         onImportCstDrugs = { importedDrugs ->
           showCstImportModal = false
-          // If replacing generic dummy or adding specific regular drugs
-          prescribedDrugs.removeAll { it.medicineId == "EXT-CST" || it.name == "(သောက်နေကြဆေးများပုံမှန်သောက်ရန်)" }
+          // Replace generic dummy or older entry for the same drug when toggling CST/STOP
+          prescribedDrugs.removeAll { it.medicineId == "EXT-CST" || it.name == "(သောက်နေကြဆေးများပုံမှန်သောက်ရန်)" || it.medicineId == "EXT-STOP" || it.name == "(သောက်နေကြဆေးများ ယာယီ/အပြီး ရပ်နားရန်)" }
           for (d in importedDrugs) {
-            if (prescribedDrugs.none { it.name.equals(d.name, ignoreCase = true) }) {
-              prescribedDrugs.add(d)
-            }
+            prescribedDrugs.removeAll { it.name.equals(d.name, ignoreCase = true) }
+            prescribedDrugs.add(d)
           }
         }
       )
@@ -352,7 +360,7 @@ fun ConsultationPrescriptionAndBillingPane(
     // 3.5. Pre-Invoice Estimated Total Cost Preview (visible right under Rx before Send to Invoice)
     val consultFeePreview = consultationFeeText.toDoubleOrNull() ?: 0.0
     val serviceFeePreview = serviceFeeText.toDoubleOrNull() ?: 0.0
-    val rxSubtotalPreview = prescribedDrugs.filter { !it.isExternal && !it.isCst }.sumOf { it.unitPrice * it.quantity }
+    val rxSubtotalPreview = prescribedDrugs.filter { !it.isExternal && !it.isCst && !it.isStopped }.sumOf { it.unitPrice * it.quantity }
     val procSubtotalPreview = selectedProcedures.sumOf { it.standardFee }
     val treatmentSubtotalPreview = orderedTreatmentCards.filter { !it.isPatientSupplied }.sumOf { tc ->
       val medCost = if (tc.isCocktail) tc.cocktailItems.sumOf { it.totalPrice } else tc.medicationFee

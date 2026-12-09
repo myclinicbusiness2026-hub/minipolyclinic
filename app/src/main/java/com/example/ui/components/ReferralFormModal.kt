@@ -55,7 +55,7 @@ fun ReferralFormModal(
     mutableStateOf(initialRecord?.provisionalDiagnosis ?: diagnosisDefault.ifBlank { "Acute Condition / For Investigation" })
   }
   var clinicalSummary by remember {
-    mutableStateOf(initialRecord?.clinicalSummary ?: clinicalSummaryDefault.ifBlank {
+    mutableStateOf((initialRecord?.clinicalSummary ?: clinicalSummaryDefault).replace("[BR]", "\n").ifBlank {
       "May I respectfully refer my patient for your expert evaluation, specialized investigations, and further management."
     })
   }

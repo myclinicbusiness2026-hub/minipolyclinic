@@ -37,6 +37,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.model.ClinicSettings
 import com.example.model.Medicine
 import com.example.model.Patient
+import com.example.model.ProcedureItem
 import com.example.ui.theme.*
 import com.example.ui.components.PosThermalTreatmentSlipDialog
 import com.example.ui.components.VaccinationTrackerDialog
@@ -58,6 +59,7 @@ fun TreatmentScreen(
   val medicines by viewModel.medicines.collectAsState()
   val currentUser by viewModel.currentUser.collectAsState()
   val clinicSettings by viewModel.clinicSettings.collectAsState()
+  val procedures by viewModel.procedures.collectAsState()
 
   var selectedTab by remember { mutableStateOf(0) } // 0: Today's Due, 1: Active Cards, 2: All / History
   var searchQuery by remember { mutableStateOf("") }
@@ -891,6 +893,7 @@ fun TreatmentScreen(
       patients = patients,
       medicines = medicines,
       clinicSettings = clinicSettings,
+      procedures = procedures,
       defaultDoctor = currentUser?.fullName ?: "Dr. Nyan Kaung Sett",
       onDismiss = { showCreateCardDialog = false },
       onCreate = { newCard ->
@@ -916,6 +919,7 @@ fun TreatmentScreen(
       card = card,
       medicines = medicines,
       clinicSettings = clinicSettings,
+      procedures = procedures,
       onDismiss = { cardToEdit = null },
       onSave = { updatedCard ->
         viewModel.updateTreatmentCard(updatedCard)
@@ -1663,6 +1667,7 @@ fun CreateTreatmentCardModal(
   patients: List<Patient>,
   medicines: List<Medicine>,
   clinicSettings: ClinicSettings = ClinicSettings(),
+  procedures: List<ProcedureItem> = emptyList(),
   defaultDoctor: String,
   onDismiss: () -> Unit,
   onCreate: (TreatmentCard) -> Unit
@@ -1685,7 +1690,7 @@ fun CreateTreatmentCardModal(
   var frequency by remember { mutableStateOf("Stat") }
   var totalDaysText by remember { mutableStateOf("1") }
   var medFeeText by remember { mutableStateOf("0") }
-  var sessionFeeText by remember(selectedRoute) { mutableStateOf(selectedRoute.getDefaultFee(clinicSettings).toInt().toString()) }
+  var sessionFeeText by remember(selectedRoute, procedures) { mutableStateOf(selectedRoute.getEffectiveFee(clinicSettings, procedures).toInt().toString()) }
   var instructions by remember { mutableStateOf("") }
   var storeSearchQuery by remember { mutableStateOf("") }
   var splitVialMode by remember { mutableStateOf(false) }
@@ -1875,7 +1880,7 @@ fun CreateTreatmentCardModal(
                     isCocktail = false
                     clearAutoNebulizationConsumables(consumablesList)
                     if (selectedRoute == TreatmentRoute.DRESSING || selectedRoute == TreatmentRoute.NEBULIZATION) selectedRoute = TreatmentRoute.IV_PUSH
-                    sessionFeeText = selectedRoute.getDefaultFee(clinicSettings).toInt().toString()
+                    sessionFeeText = selectedRoute.getEffectiveFee(clinicSettings, procedures).toInt().toString()
                     if (medicationName.contains("Dressing", ignoreCase = true) || medicationName.contains("Stitch", ignoreCase = true) || medicationName.contains("Nebulization", ignoreCase = true)) {
                       medicationName = ""
                       dosage = ""
@@ -1908,7 +1913,7 @@ fun CreateTreatmentCardModal(
                     if (selectedRoute == TreatmentRoute.IM || selectedRoute == TreatmentRoute.DRESSING || selectedRoute == TreatmentRoute.NEBULIZATION) {
                       selectedRoute = TreatmentRoute.IV_INFUSION
                     }
-                    sessionFeeText = selectedRoute.getDefaultFee(clinicSettings).toInt().toString()
+                    sessionFeeText = selectedRoute.getEffectiveFee(clinicSettings, procedures).toInt().toString()
                     if (!isPatientSupplied) {
                       medFeeText = cocktailItems.sumOf { it.totalPrice }.toInt().toString()
                     }
@@ -1937,7 +1942,7 @@ fun CreateTreatmentCardModal(
                     isCocktail = false
                     clearAutoNebulizationConsumables(consumablesList)
                     selectedRoute = TreatmentRoute.DRESSING
-                    sessionFeeText = "5000"
+                    sessionFeeText = TreatmentRoute.DRESSING.getEffectiveFee(clinicSettings, procedures).toInt().toString()
                     if (medicationName.isBlank() || medicationName == "IV Cocktail Mix" || medicationName.contains("Nebulization", ignoreCase = true)) {
                       medicationName = "Regular Clean Dressing"
                       dosage = "Aseptic Clean Dressing"
@@ -1970,7 +1975,7 @@ fun CreateTreatmentCardModal(
                     orderMode = TreatmentOrderMode.NEBULIZATION
                     isCocktail = false
                     selectedRoute = TreatmentRoute.NEBULIZATION
-                    sessionFeeText = "3000"
+                    sessionFeeText = TreatmentRoute.NEBULIZATION.getEffectiveFee(clinicSettings, procedures).toInt().toString()
                     if (medicationName.isBlank() || medicationName.contains("Dressing", ignoreCase = true) || medicationName == "IV Cocktail Mix") {
                       medicationName = "Ventolin (Salbutamol) Nebulization"
                       dosage = "2.5mg (1 neb)"
@@ -2556,7 +2561,7 @@ fun CreateTreatmentCardModal(
                     onClick = {
                       medicationName = preset.fullName
                       dosage = preset.dosage
-                      sessionFeeText = preset.fee.toInt().toString()
+                      sessionFeeText = TreatmentRoute.NEBULIZATION.getEffectiveFee(clinicSettings, procedures).toInt().toString()
                       frequency = preset.frequency
                       totalDaysText = preset.days.toString()
                       instructions = preset.instructions
@@ -2801,7 +2806,7 @@ fun CreateTreatmentCardModal(
                   selected = isSel,
                   onClick = {
                     selectedRoute = r
-                    sessionFeeText = r.getDefaultFee(clinicSettings).toInt().toString()
+                    sessionFeeText = r.getEffectiveFee(clinicSettings, procedures).toInt().toString()
                   },
                   label = { Text(r.label, fontSize = 10.sp) },
                   colors = FilterChipDefaults.filterChipColors(
@@ -2956,7 +2961,7 @@ fun CreateTreatmentCardModal(
           val currencyFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
           val totalConsumablesFee = consumablesList.sumOf { it.totalPrice }
           val effectiveBaseMedFee = if (isPatientSupplied && orderMode != TreatmentOrderMode.WOUND_DRESSING) 0.0 else (medFeeText.toDoubleOrNull() ?: 0.0)
-          val baseSessionFee = sessionFeeText.toDoubleOrNull() ?: selectedRoute.getDefaultFee(clinicSettings)
+          val baseSessionFee = sessionFeeText.toDoubleOrNull() ?: selectedRoute.getEffectiveFee(clinicSettings, procedures)
           val totalSessionFee = baseSessionFee
           val combinedDrugAndConsumables = effectiveBaseMedFee + totalConsumablesFee
           val grandTotalPerSession = combinedDrugAndConsumables + totalSessionFee
@@ -3099,7 +3104,7 @@ fun CreateTreatmentCardModal(
               )
             }
 
-            val effectiveSessionFee = sessionFeeText.toDoubleOrNull() ?: selectedRoute.getDefaultFee(clinicSettings)
+            val effectiveSessionFee = sessionFeeText.toDoubleOrNull() ?: selectedRoute.getEffectiveFee(clinicSettings, procedures)
 
             val sessions = TreatmentCardFactory.generateSessions(
               startDateStr = startDateStr,
@@ -3167,6 +3172,7 @@ fun EditTreatmentCardModal(
   card: TreatmentCard,
   medicines: List<Medicine> = emptyList(),
   clinicSettings: ClinicSettings,
+  procedures: List<ProcedureItem> = emptyList(),
   onDismiss: () -> Unit,
   onSave: (TreatmentCard) -> Unit
 ) {
@@ -3587,7 +3593,7 @@ fun EditTreatmentCardModal(
                 onClick = {
                   selectedRoute = r
                   if (sessionFeeText == card.sessionFee.toInt().toString()) {
-                    sessionFeeText = r.getDefaultFee(clinicSettings).toInt().toString()
+                    sessionFeeText = r.getEffectiveFee(clinicSettings, procedures).toInt().toString()
                   }
                 },
                 label = { Text(r.label.split(" ").first(), fontSize = 9.5.sp) }
@@ -3679,6 +3685,7 @@ fun EditTreatmentCardModal(
           Button(
             onClick = {
               val completedSessions = card.sessions.filter { it.status == TreatmentStatus.COMPLETED }
+              val origStartDate = card.sessions.firstOrNull()?.scheduledDate?.takeIf { it.isNotBlank() } ?: card.prescribedDate
               val newBaseSessions = TreatmentCardFactory.generateSessions(
                 startDateStr = startDateStr,
                 frequency = frequency.ifBlank { "Stat" },
@@ -3694,20 +3701,29 @@ fun EditTreatmentCardModal(
               )
 
               val reconciledSessions = mutableListOf<TreatmentSession>()
-              val targetTotal = maxOf(completedSessions.size, newBaseSessions.size)
-              for (i in 0 until targetTotal) {
-                if (i < completedSessions.size) {
-                  reconciledSessions.add(completedSessions[i].copy(sessionNumber = i + 1))
-                } else if (i < newBaseSessions.size) {
-                  val tmpl = newBaseSessions[i]
-                  reconciledSessions.add(
-                    tmpl.copy(
-                      sessionNumber = i + 1,
-                      isPrepaid = !isPayPerVisit,
-                      consumables = consumablesList.toList()
-                    )
+              completedSessions.forEachIndexed { idx, doneSession ->
+                reconciledSessions.add(doneSession.copy(sessionNumber = idx + 1))
+              }
+              val pendingTemplates = if (completedSessions.isNotEmpty() && startDateStr == origStartDate) {
+                newBaseSessions.drop(completedSessions.size)
+              } else if (completedSessions.isNotEmpty()) {
+                val remainingCount = (newBaseSessions.size - completedSessions.size).coerceAtLeast(1)
+                newBaseSessions.take(remainingCount)
+              } else {
+                newBaseSessions
+              }
+              val oldPending = card.sessions.filter { it.status != TreatmentStatus.COMPLETED }
+              pendingTemplates.forEachIndexed { pIdx, tmpl ->
+                val prevPending = oldPending.getOrNull(pIdx)
+                reconciledSessions.add(
+                  tmpl.copy(
+                    id = prevPending?.id ?: tmpl.id,
+                    sessionNumber = completedSessions.size + pIdx + 1,
+                    isPrepaid = prevPending?.isPrepaid ?: !isPayPerVisit,
+                    invoiceId = prevPending?.invoiceId,
+                    consumables = consumablesList.toList()
                   )
-                }
+                )
               }
 
               val updatedCard = card.copy(
@@ -3817,12 +3833,27 @@ private fun TreatmentScheduleConfigSection(
     }
   }
 
-  // Custom Start Date & Start Time Row
+  // Custom Start Date (with Today/Tomorrow quick chips) & Start Time Row
+  val todayQuickIso = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+  val tomorrowQuickIso = remember {
+    val c = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
+    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(c.time)
+  }
   Row(
     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    horizontalArrangement = Arrangement.spacedBy(5.dp),
     verticalAlignment = Alignment.CenterVertically
   ) {
+    FilterChip(
+      selected = startDateStr == todayQuickIso,
+      onClick = { onStartDateChange(todayQuickIso) },
+      label = { Text("ယနေ့ (Today)", fontSize = 9.5.sp) }
+    )
+    FilterChip(
+      selected = startDateStr == tomorrowQuickIso,
+      onClick = { onStartDateChange(tomorrowQuickIso) },
+      label = { Text("မနက်ဖြန် (Tomorrow)", fontSize = 9.5.sp) }
+    )
     OutlinedButton(
       onClick = {
         val cal = Calendar.getInstance()
@@ -3973,6 +4004,26 @@ private fun RescheduleTreatmentSessionDialog(
     },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val todayQuickIso = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+        val tomorrowQuickIso = remember {
+          val c = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
+          SimpleDateFormat("yyyy-MM-dd", Locale.US).format(c.time)
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          FilterChip(
+            selected = selectedDate == todayQuickIso,
+            onClick = { selectedDate = todayQuickIso },
+            label = { Text("ယနေ့ (Today)", fontSize = 10.sp) }
+          )
+          FilterChip(
+            selected = selectedDate == tomorrowQuickIso,
+            onClick = { selectedDate = tomorrowQuickIso },
+            label = { Text("မနက်ဖြန် (Tomorrow)", fontSize = 10.sp) }
+          )
+        }
         OutlinedButton(
           onClick = {
             val cal = Calendar.getInstance()

@@ -34,7 +34,9 @@ data class CstCandidateItem(
   var frequency: String = "1-0-0",
   var instructions: String = "မနက်စာစားပြီး",
   var isSelected: Boolean = true,
-  val source: String = "Regular Meds" // "Regular Meds", "Past Visit", or "Manual"
+  val source: String = "Regular Meds", // "Regular Meds", "Past Visit", or "Manual"
+  var isStopAction: Boolean = false,
+  var stopReason: String = ""
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -43,6 +45,7 @@ fun CstMedicationsImportDialog(
   patient: Patient,
   subjectiveNotes: String,
   pastPrescriptions: List<PrescribedDrug>,
+  initialStopMode: Boolean = false,
   onDismiss: () -> Unit,
   onImportCstDrugs: (List<PrescribedDrug>) -> Unit
 ) {
@@ -63,8 +66,9 @@ fun CstMedicationsImportDialog(
               name = clean,
               frequency = "1-0-0",
               instructions = "မနက်စာစားပြီး",
-              isSelected = true,
-              source = "ပုံမှန်သောက်ဆေး (EMR)"
+              isSelected = !initialStopMode,
+              source = "ပုံမှန်သောက်ဆေး (EMR)",
+              isStopAction = initialStopMode
             )
           )
         }
@@ -81,8 +85,9 @@ fun CstMedicationsImportDialog(
             dosage = rx.dosage,
             frequency = rx.frequency.ifBlank { "1-0-1" },
             instructions = rx.instructions.ifBlank { "စားပြီး" },
-            isSelected = list.isEmpty(), // Select if no regular meds were found, else keep unselected
-            source = "ယခင်ရက် ဆေးညွှန်း (Past Rx)"
+            isSelected = !initialStopMode && list.isEmpty(), // Select if no regular meds were found, else keep unselected
+            source = "ယခင်ရက် ဆေးညွှန်း (Past Rx)",
+            isStopAction = initialStopMode
           )
         )
       }
@@ -123,21 +128,26 @@ fun CstMedicationsImportDialog(
             Box(
               modifier = Modifier
                 .size(34.dp)
-                .background(Color(0xFFDBEAFE), RoundedCornerShape(8.dp)),
+                .background(if (initialStopMode) Color(0xFFFEE2E2) else Color(0xFFDBEAFE), RoundedCornerShape(8.dp)),
               contentAlignment = Alignment.Center
             ) {
-              Icon(Icons.Default.Medication, contentDescription = null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(20.dp))
+              Icon(
+                if (initialStopMode) Icons.Default.Block else Icons.Default.Medication,
+                contentDescription = null,
+                tint = if (initialStopMode) Color(0xFFDC2626) else Color(0xFF1D4ED8),
+                modifier = Modifier.size(20.dp)
+              )
             }
             Spacer(modifier = Modifier.width(8.dp))
             Column {
               Text(
-                "CST ဆေးများ ရွေးချယ် ထည့်သွင်းခြင်း",
+                if (initialStopMode) "STOP ဆေးရပ်နားရန် ရွေးချယ်ခြင်း" else "CST ဆေးများ ရွေးချယ် ထည့်သွင်းခြင်း",
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.5.sp,
                 color = DarkGrayText
               )
               Text(
-                "Continue Same Treatment - ပုံမှန်သောက်နေကြဆေးများ (Stock မနှုတ် / 0 Ks)",
+                if (initialStopMode) "Discontinue / Off Medications (Stock မနှုတ် / 0 Ks)" else "Continue Same Treatment - ပုံမှန်သောက်နေကြဆေးများ (Stock မနှုတ် / 0 Ks)",
                 fontSize = 10.sp,
                 color = SlateMuted
               )
@@ -201,26 +211,47 @@ fun CstMedicationsImportDialog(
                   onClick = {
                     onImportCstDrugs(
                       listOf(
-                        PrescribedDrug(
-                          medicineId = "EXT-CST",
-                          medicineName = "(သောက်နေကြဆေးများပုံမှန်သောက်ရန်)",
-                          name = "(သောက်နေကြဆေးများပုံမှန်သောက်ရန်)",
-                          genericName = "",
-                          dosage = "",
-                          frequency = "ပုံမှန်အတိုင်း",
-                          duration = "Cont.",
-                          quantity = 0,
-                          unitPrice = 0.0,
-                          instructions = "သောက်လက်စသောက်ဆေးများ ပုံမှန်အတိုင်းဆက်သောက်ရန်",
-                          isExternal = true,
-                          isCst = true
-                        )
+                        if (initialStopMode) {
+                          PrescribedDrug(
+                            medicineId = "EXT-STOP",
+                            medicineName = "(သောက်နေကြဆေးများ ယာယီ/အပြီး ရပ်နားရန်)",
+                            name = "(သောက်နေကြဆေးများ ယာယီ/အပြီး ရပ်နားရန်)",
+                            genericName = "",
+                            dosage = "",
+                            frequency = "ဆေးရပ်ရန် (STOP)",
+                            duration = "STOP",
+                            quantity = 0,
+                            unitPrice = 0.0,
+                            instructions = "သောက်လက်စသောက်ဆေးများ ရပ်နားရန် (Off / Discontinue)",
+                            isExternal = true,
+                            isCst = false,
+                            isStopped = true
+                          )
+                        } else {
+                          PrescribedDrug(
+                            medicineId = "EXT-CST",
+                            medicineName = "(သောက်နေကြဆေးများပုံမှန်သောက်ရန်)",
+                            name = "(သောက်နေကြဆေးများပုံမှန်သောက်ရန်)",
+                            genericName = "",
+                            dosage = "",
+                            frequency = "ပုံမှန်အတိုင်း",
+                            duration = "Cont.",
+                            quantity = 0,
+                            unitPrice = 0.0,
+                            instructions = "သောက်လက်စသောက်ဆေးများ ပုံမှန်အတိုင်းဆက်သောက်ရန်",
+                            isExternal = true,
+                            isCst = true
+                          )
+                        }
                       )
                     )
                   },
                   shape = RoundedCornerShape(6.dp)
                 ) {
-                  Text("သောက်လက်စအတိုင်း ဆက်သောက်ရန် (General)", fontSize = 10.5.sp)
+                  Text(
+                    if (initialStopMode) "သောက်လက်စဆေးများ ရပ်ရန် (General STOP)" else "သောက်လက်စအတိုင်း ဆက်သောက်ရန် (General)",
+                    fontSize = 10.5.sp
+                  )
                 }
               }
             }
@@ -235,8 +266,19 @@ fun CstMedicationsImportDialog(
             itemsIndexed(candidates) { idx, item ->
               Surface(
                 shape = RoundedCornerShape(6.dp),
-                color = if (item.isSelected) Color(0xFFF0FDF4) else Color(0xFFF8FAFC),
-                border = BorderStroke(0.8.dp, if (item.isSelected) Color(0xFF86EFAC) else BorderGray),
+                color = when {
+                  item.isSelected && item.isStopAction -> Color(0xFFFEF2F2)
+                  item.isSelected -> Color(0xFFF0FDF4)
+                  else -> Color(0xFFF8FAFC)
+                },
+                border = BorderStroke(
+                  0.8.dp,
+                  when {
+                    item.isSelected && item.isStopAction -> Color(0xFFFCA5A5)
+                    item.isSelected -> Color(0xFF86EFAC)
+                    else -> BorderGray
+                  }
+                ),
                 modifier = Modifier.fillMaxWidth()
               ) {
                 Column(modifier = Modifier.padding(8.dp)) {
@@ -281,54 +323,107 @@ fun CstMedicationsImportDialog(
 
                   if (item.isSelected) {
                     Spacer(modifier = Modifier.height(4.dp))
+                    // Action Toggle: CST (Continue) vs STOP (Discontinue)
                     Row(
                       modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 36.dp),
-                      horizontalArrangement = Arrangement.spacedBy(6.dp),
-                      verticalAlignment = Alignment.CenterVertically
+                      horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                      ClinicOutlinedTextField(
-                        value = item.frequency,
-                        onValueChange = { candidates[idx] = item.copy(frequency = it) },
-                        label = { Text("ကြိမ်နှုန်း (Freq)", fontSize = 9.sp) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        shape = RoundedCornerShape(4.dp),
-                        textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, color = DarkGrayText)
-                      )
-                      ClinicOutlinedTextField(
-                        value = item.instructions,
-                        onValueChange = { candidates[idx] = item.copy(instructions = it) },
-                        label = { Text("သောက်နည်း (Meal Direction)", fontSize = 9.sp) },
-                        modifier = Modifier.weight(1.3f),
-                        singleLine = true,
-                        shape = RoundedCornerShape(4.dp),
-                        textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, color = DarkGrayText)
-                      )
+                      Surface(
+                        shape = RoundedCornerShape(5.dp),
+                        color = if (!item.isStopAction) Color(0xFFDBEAFE) else BackgroundSurface,
+                        border = BorderStroke(0.8.dp, if (!item.isStopAction) Color(0xFF2563EB) else BorderGrey),
+                        modifier = Modifier.clickable { candidates[idx] = item.copy(isStopAction = false) }
+                      ) {
+                        Text(
+                          "✓ CST (ဆက်သောက်ရန်)",
+                          fontSize = 9.5.sp,
+                          fontWeight = FontWeight.Bold,
+                          color = if (!item.isStopAction) Color(0xFF1D4ED8) else SlateMedium,
+                          modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                      }
+                      Surface(
+                        shape = RoundedCornerShape(5.dp),
+                        color = if (item.isStopAction) Color(0xFFFEE2E2) else BackgroundSurface,
+                        border = BorderStroke(0.8.dp, if (item.isStopAction) Color(0xFFDC2626) else BorderGrey),
+                        modifier = Modifier.clickable { candidates[idx] = item.copy(isStopAction = true) }
+                      ) {
+                        Text(
+                          "⛔ STOP (ရပ်ရန်)",
+                          fontSize = 9.5.sp,
+                          fontWeight = FontWeight.Bold,
+                          color = if (item.isStopAction) Color(0xFFB91C1C) else SlateMedium,
+                          modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                      }
                     }
 
-                    // Quick Frequency Chips
-                    Row(
-                      modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 36.dp, top = 4.dp),
-                      horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                      listOf("1-0-0", "1-0-1", "0-0-1", "1-1-1", "လိုအပ်ပါက").forEach { f ->
-                        Surface(
+                    Spacer(modifier = Modifier.height(4.dp))
+                    if (item.isStopAction) {
+                      ClinicOutlinedTextField(
+                        value = item.stopReason,
+                        onValueChange = { candidates[idx] = item.copy(stopReason = it) },
+                        label = { Text("ရပ်ခိုင်းသည့် မှတ်ချက် (Optional, e.g. BP ကျ / မသောက်ရန်)", fontSize = 9.sp) },
+                        placeholder = { Text("ဆေးရပ်ရန် (Discontinue)", fontSize = 10.sp) },
+                        modifier = Modifier
+                          .fillMaxWidth()
+                          .padding(start = 36.dp),
+                        singleLine = true,
+                        shape = RoundedCornerShape(4.dp),
+                        textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, color = Color(0xFFB91C1C))
+                      )
+                    } else {
+                      Row(
+                        modifier = Modifier
+                          .fillMaxWidth()
+                          .padding(start = 36.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                      ) {
+                        ClinicOutlinedTextField(
+                          value = item.frequency,
+                          onValueChange = { candidates[idx] = item.copy(frequency = it) },
+                          label = { Text("ကြိမ်နှုန်း (Freq)", fontSize = 9.sp) },
+                          modifier = Modifier.weight(1f),
+                          singleLine = true,
                           shape = RoundedCornerShape(4.dp),
-                          color = if (item.frequency == f) MedicalGreen else BackgroundSurface,
-                          border = BorderStroke(0.6.dp, BorderGrey),
-                          modifier = Modifier.clickable { candidates[idx] = item.copy(frequency = f) }
-                        ) {
-                          Text(
-                            f,
-                            fontSize = 9.sp,
-                            fontWeight = if (item.frequency == f) FontWeight.Bold else FontWeight.Normal,
-                            color = if (item.frequency == f) PureWhite else DarkGrayText,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                          )
+                          textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, color = DarkGrayText)
+                        )
+                        ClinicOutlinedTextField(
+                          value = item.instructions,
+                          onValueChange = { candidates[idx] = item.copy(instructions = it) },
+                          label = { Text("သောက်နည်း (Meal Direction)", fontSize = 9.sp) },
+                          modifier = Modifier.weight(1.3f),
+                          singleLine = true,
+                          shape = RoundedCornerShape(4.dp),
+                          textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, color = DarkGrayText)
+                        )
+                      }
+
+                      // Quick Frequency Chips
+                      Row(
+                        modifier = Modifier
+                          .fillMaxWidth()
+                          .padding(start = 36.dp, top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                      ) {
+                        listOf("1-0-0", "1-0-1", "0-0-1", "1-1-1", "လိုအပ်ပါက").forEach { f ->
+                          Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = if (item.frequency == f) MedicalGreen else BackgroundSurface,
+                            border = BorderStroke(0.6.dp, BorderGrey),
+                            modifier = Modifier.clickable { candidates[idx] = item.copy(frequency = f) }
+                          ) {
+                            Text(
+                              f,
+                              fontSize = 9.sp,
+                              fontWeight = if (item.frequency == f) FontWeight.Bold else FontWeight.Normal,
+                              color = if (item.frequency == f) PureWhite else DarkGrayText,
+                              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                          }
                         }
                       }
                     }
@@ -391,7 +486,8 @@ fun CstMedicationsImportDialog(
                                 frequency = newCustomFreq.trim().ifBlank { "1-0-0" },
                                 instructions = newCustomTiming.trim().ifBlank { "မနက်စာစားပြီး" },
                                 isSelected = true,
-                                source = "စိတ်ကြိုက်ထည့် (Manual)"
+                                source = "စိတ်ကြိုက်ထည့် (Manual)",
+                                isStopAction = initialStopMode
                               )
                             )
                             newCustomMedName = ""
@@ -448,40 +544,77 @@ fun CstMedicationsImportDialog(
               onClick = {
                 if (selectedItems.isNotEmpty()) {
                   val resultList = selectedItems.map { c ->
-                    PrescribedDrug(
-                      medicineId = "CST-${UUID.randomUUID()}",
-                      medicineName = c.name,
-                      name = c.name,
-                      genericName = "",
-                      dosage = c.dosage,
-                      frequency = c.frequency.ifBlank { "ပုံမှန်အတိုင်း" },
-                      duration = "Cont.",
-                      quantity = 0,
-                      unitPrice = 0.0,
-                      instructions = c.instructions,
-                      isExternal = true,
-                      isCst = true
-                    )
-                  }
-                  onImportCstDrugs(resultList)
-                } else {
-                  // Fallback to general CST
-                  onImportCstDrugs(
-                    listOf(
+                    if (c.isStopAction) {
                       PrescribedDrug(
-                        medicineId = "EXT-CST",
-                        medicineName = "(သောက်နေကြဆေးများပုံမှန်သောက်ရန်)",
-                        name = "(သောက်နေကြဆေးများပုံမှန်သောက်ရန်)",
+                        medicineId = "STOP-${UUID.randomUUID()}",
+                        medicineName = c.name,
+                        name = c.name,
                         genericName = "",
-                        dosage = "",
-                        frequency = "ပုံမှန်အတိုင်း",
+                        dosage = c.dosage,
+                        frequency = c.stopReason.trim().ifBlank { "ဆေးရပ်ရန် (Discontinue)" },
+                        duration = "STOP",
+                        quantity = 0,
+                        unitPrice = 0.0,
+                        instructions = "ဆေးရပ်နားရန် (STOP / Off)",
+                        isExternal = true,
+                        isCst = false,
+                        isStopped = true
+                      )
+                    } else {
+                      PrescribedDrug(
+                        medicineId = "CST-${UUID.randomUUID()}",
+                        medicineName = c.name,
+                        name = c.name,
+                        genericName = "",
+                        dosage = c.dosage,
+                        frequency = c.frequency.ifBlank { "ပုံမှန်အတိုင်း" },
                         duration = "Cont.",
                         quantity = 0,
                         unitPrice = 0.0,
-                        instructions = "သောက်လက်စသောက်ဆေးများ ပုံမှန်အတိုင်းဆက်သောက်ရန်",
+                        instructions = c.instructions,
                         isExternal = true,
-                        isCst = true
+                        isCst = true,
+                        isStopped = false
                       )
+                    }
+                  }
+                  onImportCstDrugs(resultList)
+                } else {
+                  // Fallback to general CST / STOP
+                  onImportCstDrugs(
+                    listOf(
+                      if (initialStopMode) {
+                        PrescribedDrug(
+                          medicineId = "EXT-STOP",
+                          medicineName = "(သောက်နေကြဆေးများ ယာယီ/အပြီး ရပ်နားရန်)",
+                          name = "(သောက်နေကြဆေးများ ယာယီ/အပြီး ရပ်နားရန်)",
+                          genericName = "",
+                          dosage = "",
+                          frequency = "ဆေးရပ်ရန် (STOP)",
+                          duration = "STOP",
+                          quantity = 0,
+                          unitPrice = 0.0,
+                          instructions = "သောက်လက်စသောက်ဆေးများ ရပ်နားရန် (Off / Discontinue)",
+                          isExternal = true,
+                          isCst = false,
+                          isStopped = true
+                        )
+                      } else {
+                        PrescribedDrug(
+                          medicineId = "EXT-CST",
+                          medicineName = "(သောက်နေကြဆေးများပုံမှန်သောက်ရန်)",
+                          name = "(သောက်နေကြဆေးများပုံမှန်သောက်ရန်)",
+                          genericName = "",
+                          dosage = "",
+                          frequency = "ပုံမှန်အတိုင်း",
+                          duration = "Cont.",
+                          quantity = 0,
+                          unitPrice = 0.0,
+                          instructions = "သောက်လက်စသောက်ဆေးများ ပုံမှန်အတိုင်းဆက်သောက်ရန်",
+                          isExternal = true,
+                          isCst = true
+                        )
+                      }
                     )
                   )
                 }

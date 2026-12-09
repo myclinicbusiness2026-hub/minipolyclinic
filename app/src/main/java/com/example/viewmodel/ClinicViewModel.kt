@@ -1978,6 +1978,21 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     val nowEpochMs = System.currentTimeMillis()
+    val preSyncedReferral = referralRecord?.let { ref ->
+      syncReferralOnConsultationUpdate(
+        prev = existingConsultation,
+        updated = (existingConsultation ?: ConsultationRecord(patientId = patientId, patientName = patient.name)).copy(
+          subjective = subjective,
+          objective = objective,
+          assessment = assessment,
+          diagnosisList = diagnosisList,
+          prescriptions = prescriptions,
+          selectedProcedures = selectedProcedures,
+          treatmentOrderDetails = treatmentOrderDetails,
+          referralRecord = ref
+        )
+      )
+    }
     val consultation = if (existingConsultation != null) {
       existingConsultation.copy(
         patientHn = patient.hn,
@@ -2003,7 +2018,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         nextVaccineSchedule = nextVaccineSchedule,
         patientInstructions = patientInstructions,
         medicalLeave = medicalLeave,
-        referralRecord = referralRecord,
+        referralRecord = preSyncedReferral ?: referralRecord,
         attachments = attachments,
         vitals = vitals,
         updatedAt = nowEpochMs
@@ -2036,7 +2051,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         nextVaccineSchedule = nextVaccineSchedule,
         patientInstructions = patientInstructions,
         medicalLeave = medicalLeave,
-        referralRecord = referralRecord,
+        referralRecord = preSyncedReferral ?: referralRecord,
         attachments = attachments,
         vitals = vitals,
         timestamp = BurmeseDateUtils.getNowFormatted(),
@@ -2069,22 +2084,276 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     // Clear active draft
     discardCurrentConsultation(patientId)
 
-    // Build Billing Invoice automatically
+    val invoiceItems = buildConsultationInvoiceItems(
+      prescriptions = prescriptions,
+      selectedProcedures = selectedProcedures,
+      treatmentOrders = treatmentOrders
+    )
+
+    val existingInvoice = _invoices.value.find { it.consultationId == consultation.id }
+    val preservedAddOns = existingInvoice?.items?.filter { it.isAddOn }.orEmpty()
+    val finalInvoiceItems = invoiceItems + preservedAddOns
+    val totalItemsPrice = finalInvoiceItems.sumOf { it.totalPrice }
+    val calculatedTotal = consultationFee + serviceFee + totalItemsPrice
+
+    val invoice = if (existingInvoice != null) {
+      val (updatedPaymentStatus, updatedIsPaid) = resolveInvoicePaymentStatus(existingInvoice, calculatedTotal)
+      existingInvoice.copy(
+        items = finalInvoiceItems,
+        consultationFee = consultationFee,
+        serviceFee = serviceFee,
+        totalAmount = calculatedTotal,
+        paymentStatus = updatedPaymentStatus,
+        isPaid = updatedIsPaid,
+        updatedAt = nowEpochMs
+      )
+    } else {
+      Invoice(
+        id = "INV-${UUID.randomUUID().toString().take(8)}",
+        invoiceNumber = "INV-${(1000 + _invoices.value.size + 1)}",
+        consultationId = consultation.id,
+        patientId = patientId,
+        patientName = patient.name,
+        items = finalInvoiceItems,
+        consultationFee = consultationFee,
+        serviceFee = serviceFee,
+        totalAmount = calculatedTotal,
+        paidAmount = 0.0,
+        paymentStatus = "Unpaid",
+        cashierName = _currentUser.value?.fullName ?: "Counter Cashier",
+        timestamp = BurmeseDateUtils.getNowFormatted(),
+        updatedAt = nowEpochMs
+      )
+    }
+
+    val updatedInvoices = if (existingInvoice != null) {
+      _invoices.value.map { if (it.id == existingInvoice.id) invoice else it }
+    } else {
+      _invoices.value + invoice
+    }
+    _invoices.value = updatedInvoices
+    ClinicDataPersistence.saveInvoices(getApplication(), updatedInvoices)
+
+    // Notify Cashier & Pharmacy & Treatment counters on new completion (skip duplicate spam during recall edit)
+    val ctxNotif = getApplication<Application>()
+    if (!isRecallEdit && existingConsultation == null) {
+      com.example.service.notification.ClinicNotificationHelper.showInvoiceNotification(
+        context = ctxNotif,
+        title = "ပြေစာအသစ်: ${invoice.invoiceNumber}",
+        message = "${patient.name} • ကျသင့်ငွေ ${calculatedTotal.toInt()} Ks (ငွေရှင်းကောင်တာ)"
+      )
+      if (prescriptions.isNotEmpty()) {
+        com.example.service.notification.ClinicNotificationHelper.showPharmacyNotification(
+          context = ctxNotif,
+          title = "ဆေးညွှန်းအသစ် (${prescriptions.size} မျိုး)",
+          message = "${patient.name} အတွက် Pharmacy Dispense တွင် ဆေးထုတ်ပေးရန်"
+        )
+      }
+      if (treatmentOrders.isNotEmpty()) {
+        com.example.service.notification.ClinicNotificationHelper.showTreatmentNotification(
+          context = ctxNotif,
+          title = "ကုသမှု Order အသစ် (${treatmentOrders.size} ခု)",
+          message = "${patient.name} အတွက် Treatment & Injections တွင် ဆောင်ရွက်ရန်"
+        )
+      }
+    }
+
+    // Tag and persist Day-Care Treatment Cards linked to this consultation invoice
+    if (treatmentOrders.isNotEmpty() || existingInvoice != null) {
+      val ctx = getApplication<Application>()
+      val taggedCards = treatmentOrders.map { card ->
+        val isPrepaidCourse = card.isPrepaidFullCourse || !card.isPayPerVisit
+        val updatedSessions = card.sessions.mapIndexed { idx, s ->
+          if (isPrepaidCourse) {
+            s.copy(invoiceId = invoice.id, isPrepaid = true)
+          } else {
+            if (idx == 0) s.copy(invoiceId = invoice.id, isPrepaid = true) else s
+          }
+        }
+        card.copy(
+          consultationInvoiceId = invoice.id,
+          sessions = updatedSessions,
+          isPrepaidFullCourse = isPrepaidCourse,
+          isPayPerVisit = !isPrepaidCourse
+        )
+      }
+      val currentCards = _treatmentCards.value
+      val existingIds = taggedCards.map { it.id }.toSet()
+      val removedCards = currentCards.filter { card ->
+        !existingIds.contains(card.id) &&
+          (existingInvoice != null && card.consultationInvoiceId == existingInvoice.id && card.sessions.none { it.status == TreatmentStatus.COMPLETED })
+      }
+      removedCards.forEach { removed ->
+        ClinicDataPersistence.addDeletedTreatmentCardId(ctx, removed.id)
+      }
+      val mergedCards = currentCards.filterNot { card ->
+        existingIds.contains(card.id) ||
+          (existingInvoice != null && card.consultationInvoiceId == existingInvoice.id && card.sessions.none { it.status == TreatmentStatus.COMPLETED })
+      } + taggedCards
+      _treatmentCards.value = mergedCards
+      ClinicDataPersistence.saveTreatmentCards(ctx, mergedCards)
+    }
+
+    // Sync any uncompleted & unpaid Lab Order for this consultation visit when Recall Edit modifies investigations
+    if (existingConsultation != null && existingConsultation.suggestedInvestigations != suggestedInvestigations) {
+      syncPendingLabOrdersForConsultation(
+        patientId = patientId,
+        visitDate = consultation.timestamp.take(10),
+        suggestedInvestigations = suggestedInvestigations
+      )
+    }
+
+    // Route patient status (preserve COMPLETED if recalled paid invoice wasn't increased)
+    val prevRecallStatus = _recallPreviousStatus.remove(patientId)
+    if (isRecallEdit) {
+      _recallingPatients.value = _recallingPatients.value - patientId
+    }
+    val nextStatus = if (isRecallEdit && prevRecallStatus == QueueStatus.COMPLETED && invoice.isPaid && calculatedTotal <= (invoice.paidAmount + invoice.discountAmount + 1.0)) {
+      QueueStatus.COMPLETED
+    } else {
+      QueueStatus.AT_BILLING
+    }
+    updatePatientStatus(patientId, nextStatus)
+    _lastConsultedPatientId.value = patientId
+
+    viewModelScope.launch(Dispatchers.IO) {
+      syncManager.syncWithAllPeers()
+    }
+  }
+
+  fun recallPatientToConsultation(patientId: String) {
+    // Discard any stale draft so recalled consultation fields load cleanly without shadowing
+    discardCurrentConsultation(patientId)
+    val pat = _patients.value.find { it.id == patientId }
+    if (pat != null && pat.status != QueueStatus.IN_CONSULTATION) {
+      _recallPreviousStatus[patientId] = pat.status
+    }
+    val latestCons = _consultations.value
+      .filter { it.patientId == patientId }
+      .lastOrNull()
+      ?: _consultations.value.filter { !pat?.hn.isNullOrBlank() && !pat!!.hn.equals("WALK-IN", true) && it.patientHn.equals(pat.hn, true) }.lastOrNull()
+    _recallingPatients.value = _recallingPatients.value + (patientId to (latestCons?.id ?: ""))
+    _selectedPatientId.value = patientId
+    updatePatientStatus(patientId, QueueStatus.IN_CONSULTATION)
+  }
+
+  fun cancelRecallPatientConsultation(patientId: String) {
+    _recallingPatients.value = _recallingPatients.value - patientId
+    discardCurrentConsultation(patientId)
+    val restoreStatus = _recallPreviousStatus.remove(patientId) ?: QueueStatus.AT_BILLING
+    updatePatientStatus(patientId, restoreStatus)
+    val nextActive = _patients.value.firstOrNull {
+      it.id != patientId && (it.status == QueueStatus.IN_CONSULTATION || it.status == QueueStatus.WAITING)
+    }
+    _selectedPatientId.value = nextActive?.id
+  }
+
+  fun updateConsultation(updatedRecord: ConsultationRecord) {
+    val ctx = getApplication<Application>()
+    val currentList = _consultations.value
+    val prevRecord = currentList.find { it.id == updatedRecord.id }
+    val syncedReferral = syncReferralOnConsultationUpdate(prevRecord, updatedRecord)
+    val finalRecord = updatedRecord.copy(
+      referralRecord = syncedReferral ?: updatedRecord.referralRecord,
+      updatedAt = System.currentTimeMillis()
+    )
+    val updatedList = currentList.map { if (it.id == finalRecord.id) finalRecord else it }
+    _consultations.value = updatedList
+    ClinicDataPersistence.saveConsultations(ctx, updatedList)
+
+    // Sync patient follow-up due date / reason if updated
+    if (finalRecord.followUpDueDate != prevRecord?.followUpDueDate || finalRecord.followUpAppointment != prevRecord?.followUpAppointment) {
+      val updatedPatients = _patients.value.map { p ->
+        if (p.id == finalRecord.patientId) {
+          p.copy(
+            followUpDueDate = finalRecord.followUpDueDate,
+            followUpReason = finalRecord.followUpAppointment.ifBlank { p.followUpReason }
+          )
+        } else p
+      }
+      _patients.value = updatedPatients
+      ClinicDataPersistence.savePatients(ctx, updatedPatients)
+    }
+
+    val invoices = _invoices.value
+    val matchingInvoice = invoices.find { it.consultationId == finalRecord.id }
+
+    // Sync unstarted Treatment Cards if consultation treatmentOrderDetails changed cleanly
+    val activeLinkedCards = if (matchingInvoice != null) {
+      val existingCards = _treatmentCards.value
+      val keptCards = existingCards.filterNot { card ->
+        val belongsToCons = card.consultationInvoiceId == matchingInvoice.id
+        val unstarted = card.sessions.none { it.status == TreatmentStatus.COMPLETED }
+        val removedFromConsultation = belongsToCons && unstarted && finalRecord.treatmentOrderDetails.none { detail ->
+          detail.contains(card.medicationName, ignoreCase = true) || detail == card.orderSummaryText
+        }
+        if (removedFromConsultation) {
+          ClinicDataPersistence.addDeletedTreatmentCardId(ctx, card.id)
+        }
+        removedFromConsultation
+      }
+      if (keptCards.size != existingCards.size) {
+        _treatmentCards.value = keptCards
+        ClinicDataPersistence.saveTreatmentCards(ctx, keptCards)
+      }
+      keptCards.filter { it.consultationInvoiceId == matchingInvoice.id }
+    } else {
+      finalRecord.draftTreatmentCards
+    }
+
+    if (matchingInvoice != null) {
+      val preservedAddOns = matchingInvoice.items.filter { it.isAddOn }
+      val rebuiltItems = buildConsultationInvoiceItems(
+        prescriptions = finalRecord.prescriptions,
+        selectedProcedures = finalRecord.selectedProcedures,
+        treatmentOrders = activeLinkedCards
+      ) + preservedAddOns
+      val calculatedTotal = finalRecord.consultationFee + matchingInvoice.serviceFee + rebuiltItems.sumOf { it.totalPrice }
+      val (updatedPaymentStatus, updatedIsPaid) = resolveInvoicePaymentStatus(matchingInvoice, calculatedTotal)
+      val updatedInv = matchingInvoice.copy(
+        items = rebuiltItems,
+        consultationFee = finalRecord.consultationFee,
+        totalAmount = calculatedTotal,
+        paymentStatus = updatedPaymentStatus,
+        isPaid = updatedIsPaid,
+        updatedAt = System.currentTimeMillis()
+      )
+      val updatedInvoices = invoices.map { if (it.id == updatedInv.id) updatedInv else it }
+      _invoices.value = updatedInvoices
+      ClinicDataPersistence.saveInvoices(ctx, updatedInvoices)
+    }
+
+    // Sync uncompleted/unpaid Lab Order if investigations were modified
+    if (prevRecord != null && prevRecord.suggestedInvestigations != finalRecord.suggestedInvestigations) {
+      syncPendingLabOrdersForConsultation(
+        patientId = finalRecord.patientId,
+        visitDate = finalRecord.timestamp.take(10),
+        suggestedInvestigations = finalRecord.suggestedInvestigations
+      )
+    }
+
+    viewModelScope.launch(Dispatchers.IO) {
+      syncManager.syncWithAllPeers()
+    }
+  }
+
+  private fun resolveInvoicePaymentStatus(existingInvoice: Invoice, calculatedTotal: Double): Pair<String, Boolean> {
+    val status = when {
+      existingInvoice.paidAmount > 0.0 && calculatedTotal > (existingInvoice.paidAmount + existingInvoice.discountAmount + 1.0) -> "Partial"
+      existingInvoice.paidAmount > 0.0 && existingInvoice.paidAmount >= (calculatedTotal - existingInvoice.discountAmount - 1.0) -> "Paid"
+      else -> existingInvoice.paymentStatus
+    }
+    return status to status.equals("Paid", ignoreCase = true)
+  }
+
+  private fun buildConsultationInvoiceItems(
+    prescriptions: List<PrescribedDrug>,
+    selectedProcedures: List<ProcedureItem>,
+    treatmentOrders: List<TreatmentCard>
+  ): List<InvoiceItem> {
     val invoiceItems = mutableListOf<InvoiceItem>()
-
-    // Identify which prescribed drugs are handled by Day-Care Treatment Cards to prevent double-billing and full-course over-deduction
-    val treatmentCardMedNames = treatmentOrders.map {
-      it.medicationName
-        .replace(Regex("(?i)^inj\\.?\\s*"), "")
-        .replace(Regex("(?i)^iv\\s*"), "")
-        .replace(Regex("(?i)^im\\s*"), "")
-        .replace(Regex("(?i)^sc\\s*"), "")
-        .trim().lowercase()
-    }.filter { it.isNotBlank() }
-
     prescriptions.forEach { drug ->
-      if (drug.isCst || drug.isExternal) {
-        // Home medication continuation (CST) or external prescription - do not bill on invoice
+      if (drug.isCst || drug.isStopped || drug.isExternal) {
         return@forEach
       }
       val drugName = drug.fullDisplayName
@@ -2188,7 +2457,6 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       )
     }
 
-    // Auto-include Documentation Fee by default (1,000 Ks)
     val defaultDocFee = clinicSettings.value.defaultDocumentationFee.coerceAtLeast(1000.0)
     invoiceItems.add(
       InvoiceItem(
@@ -2202,180 +2470,107 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         pharmacyPortion = 0.0
       )
     )
-
-    val totalItemsPrice = invoiceItems.sumOf { it.totalPrice }
-    val calculatedTotal = consultationFee + serviceFee + totalItemsPrice
-
-    val existingInvoice = _invoices.value.find { it.consultationId == consultation.id }
-    val invoice = if (existingInvoice != null) {
-      val updatedPaymentStatus = when {
-        existingInvoice.paidAmount > 0.0 && calculatedTotal > (existingInvoice.paidAmount + existingInvoice.discountAmount + 1.0) -> "Partial"
-        else -> existingInvoice.paymentStatus
-      }
-      existingInvoice.copy(
-        items = invoiceItems,
-        consultationFee = consultationFee,
-        serviceFee = serviceFee,
-        totalAmount = calculatedTotal,
-        paymentStatus = updatedPaymentStatus,
-        isPaid = updatedPaymentStatus.equals("Paid", ignoreCase = true),
-        updatedAt = nowEpochMs
-      )
-    } else {
-      Invoice(
-        id = "INV-${UUID.randomUUID().toString().take(8)}",
-        invoiceNumber = "INV-${(1000 + _invoices.value.size + 1)}",
-        consultationId = consultation.id,
-        patientId = patientId,
-        patientName = patient.name,
-        items = invoiceItems,
-        consultationFee = consultationFee,
-        serviceFee = serviceFee,
-        totalAmount = calculatedTotal,
-        paidAmount = 0.0,
-        paymentStatus = "Unpaid",
-        cashierName = _currentUser.value?.fullName ?: "Counter Cashier",
-        timestamp = BurmeseDateUtils.getNowFormatted(),
-        updatedAt = nowEpochMs
-      )
-    }
-
-    val updatedInvoices = if (existingInvoice != null) {
-      _invoices.value.map { if (it.id == existingInvoice.id) invoice else it }
-    } else {
-      _invoices.value + invoice
-    }
-    _invoices.value = updatedInvoices
-    ClinicDataPersistence.saveInvoices(getApplication(), updatedInvoices)
-
-    // Notify Cashier & Pharmacy & Treatment counters on new completion (skip duplicate spam during recall edit)
-    val ctxNotif = getApplication<Application>()
-    if (!isRecallEdit && existingConsultation == null) {
-      com.example.service.notification.ClinicNotificationHelper.showInvoiceNotification(
-        context = ctxNotif,
-        title = "ပြေစာအသစ်: ${invoice.invoiceNumber}",
-        message = "${patient.name} • ကျသင့်ငွေ ${calculatedTotal.toInt()} Ks (ငွေရှင်းကောင်တာ)"
-      )
-      if (prescriptions.isNotEmpty()) {
-        com.example.service.notification.ClinicNotificationHelper.showPharmacyNotification(
-          context = ctxNotif,
-          title = "ဆေးညွှန်းအသစ် (${prescriptions.size} မျိုး)",
-          message = "${patient.name} အတွက် Pharmacy Dispense တွင် ဆေးထုတ်ပေးရန်"
-        )
-      }
-      if (treatmentOrders.isNotEmpty()) {
-        com.example.service.notification.ClinicNotificationHelper.showTreatmentNotification(
-          context = ctxNotif,
-          title = "ကုသမှု Order အသစ် (${treatmentOrders.size} ခု)",
-          message = "${patient.name} အတွက် Treatment & Injections တွင် ဆောင်ရွက်ရန်"
-        )
-      }
-    }
-
-    // Tag and persist Day-Care Treatment Cards linked to this consultation invoice
-    if (treatmentOrders.isNotEmpty() || existingInvoice != null) {
-      val ctx = getApplication<Application>()
-      val taggedCards = treatmentOrders.map { card ->
-        val isPrepaidCourse = card.isPrepaidFullCourse || !card.isPayPerVisit
-        val updatedSessions = card.sessions.mapIndexed { idx, s ->
-          if (isPrepaidCourse) {
-            s.copy(invoiceId = invoice.id, isPrepaid = true)
-          } else {
-            if (idx == 0) s.copy(invoiceId = invoice.id, isPrepaid = true) else s
-          }
-        }
-        card.copy(
-          consultationInvoiceId = invoice.id,
-          sessions = updatedSessions,
-          isPrepaidFullCourse = isPrepaidCourse,
-          isPayPerVisit = !isPrepaidCourse
-        )
-      }
-      val currentCards = _treatmentCards.value
-      val existingIds = taggedCards.map { it.id }.toSet()
-      val removedCards = currentCards.filter { card ->
-        !existingIds.contains(card.id) &&
-          (existingInvoice != null && card.consultationInvoiceId == existingInvoice.id && card.sessions.none { it.status == TreatmentStatus.COMPLETED })
-      }
-      removedCards.forEach { removed ->
-        ClinicDataPersistence.addDeletedTreatmentCardId(ctx, removed.id)
-      }
-      val mergedCards = currentCards.filterNot { card ->
-        existingIds.contains(card.id) ||
-          (existingInvoice != null && card.consultationInvoiceId == existingInvoice.id && card.sessions.none { it.status == TreatmentStatus.COMPLETED })
-      } + taggedCards
-      _treatmentCards.value = mergedCards
-      ClinicDataPersistence.saveTreatmentCards(ctx, mergedCards)
-    }
-
-    // Route patient status (preserve COMPLETED if recalled paid invoice wasn't increased)
-    val prevRecallStatus = _recallPreviousStatus.remove(patientId)
-    if (isRecallEdit) {
-      _recallingPatients.value = _recallingPatients.value - patientId
-    }
-    val nextStatus = if (isRecallEdit && prevRecallStatus == QueueStatus.COMPLETED && invoice.isPaid && calculatedTotal <= (invoice.paidAmount + invoice.discountAmount + 1.0)) {
-      QueueStatus.COMPLETED
-    } else {
-      QueueStatus.AT_BILLING
-    }
-    updatePatientStatus(patientId, nextStatus)
-    _lastConsultedPatientId.value = patientId
-
-    viewModelScope.launch(Dispatchers.IO) {
-      syncManager.syncWithAllPeers()
-    }
+    return invoiceItems
   }
 
-  fun recallPatientToConsultation(patientId: String) {
-    // Discard any stale draft so recalled consultation fields load cleanly without shadowing
-    discardCurrentConsultation(patientId)
-    val pat = _patients.value.find { it.id == patientId }
-    if (pat != null && pat.status != QueueStatus.IN_CONSULTATION) {
-      _recallPreviousStatus[patientId] = pat.status
+  private fun syncReferralOnConsultationUpdate(
+    prev: ConsultationRecord?,
+    updated: ConsultationRecord
+  ): ReferralRecord? {
+    val ref = updated.referralRecord ?: return null
+    val cleanedSummary = ref.clinicalSummary.replace("[BR]", "\n")
+    if (prev == null) {
+      return ref.copy(clinicalSummary = cleanedSummary)
     }
-    val latestCons = _consultations.value
-      .filter { it.patientId == patientId }
-      .lastOrNull()
-      ?: _consultations.value.filter { !pat?.hn.isNullOrBlank() && !pat!!.hn.equals("WALK-IN", true) && it.patientHn.equals(pat.hn, true) }.lastOrNull()
-    _recallingPatients.value = _recallingPatients.value + (patientId to (latestCons?.id ?: ""))
-    _selectedPatientId.value = patientId
-    updatePatientStatus(patientId, QueueStatus.IN_CONSULTATION)
+    val prevAutoSummary = prev.buildReferralClinicalSummary()
+    val nextSummary = if (cleanedSummary.isBlank() || cleanedSummary.trim() == prevAutoSummary.trim()) {
+      updated.buildReferralClinicalSummary()
+    } else {
+      cleanedSummary
+    }
+    val prevDiag = prev.diagnosisList.firstOrNull() ?: prev.assessment
+    val nextDiag = if (ref.provisionalDiagnosis.isBlank() || ref.provisionalDiagnosis.trim() == prevDiag.trim()) {
+      updated.diagnosisList.firstOrNull() ?: updated.assessment
+    } else {
+      ref.provisionalDiagnosis
+    }
+    val prevAutoMeds = prev.buildReferralMedicationsSummary()
+    val nextMeds = if (ref.currentMedicationsGiven.isBlank() || ref.currentMedicationsGiven.trim() == prevAutoMeds.trim()) {
+      updated.buildReferralMedicationsSummary()
+    } else {
+      ref.currentMedicationsGiven
+    }
+    return ref.copy(
+      provisionalDiagnosis = nextDiag,
+      clinicalSummary = nextSummary,
+      currentMedicationsGiven = nextMeds
+    )
   }
 
-  fun cancelRecallPatientConsultation(patientId: String) {
-    _recallingPatients.value = _recallingPatients.value - patientId
-    discardCurrentConsultation(patientId)
-    val restoreStatus = _recallPreviousStatus.remove(patientId) ?: QueueStatus.AT_BILLING
-    updatePatientStatus(patientId, restoreStatus)
-    val nextActive = _patients.value.firstOrNull {
-      it.id != patientId && (it.status == QueueStatus.IN_CONSULTATION || it.status == QueueStatus.WAITING)
-    }
-    _selectedPatientId.value = nextActive?.id
-  }
-
-  fun updateConsultation(updatedRecord: ConsultationRecord) {
+  private fun syncPendingLabOrdersForConsultation(
+    patientId: String,
+    visitDate: String,
+    suggestedInvestigations: List<String>
+  ) {
     val ctx = getApplication<Application>()
-    val currentList = _consultations.value
-    val updatedList = currentList.map { if (it.id == updatedRecord.id) updatedRecord else it }
-    _consultations.value = updatedList
-    ClinicDataPersistence.saveConsultations(ctx, updatedList)
+    val cleanPriceRegex = Regex("(?i)\\s*[•\\-]?\\s*\\(?\\s*\\d[\\d,]*\\s*(?:ks|mmk|kyat)?\\s*\\)?")
+    val targetOrder = _labOrders.value.firstOrNull { ord ->
+      ord.patientId == patientId &&
+        (visitDate.isBlank() || ord.orderDate == visitDate) &&
+        ord.status == LabOrderStatus.ORDERED &&
+        ord.paidAmount == 0.0 &&
+        ord.items.none { it.isCompleted }
+    } ?: return
 
-    val invoices = _invoices.value
-    val matchingInvoice = invoices.find { it.consultationId == updatedRecord.id }
-    if (matchingInvoice != null) {
-      val diffFee = updatedRecord.consultationFee - matchingInvoice.consultationFee
-      val updatedInv = matchingInvoice.copy(
-        consultationFee = updatedRecord.consultationFee,
-        totalAmount = (matchingInvoice.totalAmount + diffFee).coerceAtLeast(0.0)
-      )
-      val updatedInvoices = invoices.map { if (it.id == updatedInv.id) updatedInv else it }
-      _invoices.value = updatedInvoices
-      ClinicDataPersistence.saveInvoices(ctx, updatedInvoices)
+    val requestedNames = suggestedInvestigations
+      .map { it.replace(cleanPriceRegex, "").trim() }
+      .filter { it.isNotBlank() }
+
+    if (requestedNames.isEmpty()) {
+      val updatedOrders = _labOrders.value.filterNot { it.id == targetOrder.id }
+      _labOrders.value = updatedOrders
+      ClinicDataPersistence.saveLabOrders(ctx, updatedOrders)
+      return
     }
 
-    viewModelScope.launch(Dispatchers.IO) {
-      syncManager.syncWithAllPeers()
+    val templates = _labTemplates.value
+    val updatedItems = requestedNames.map { reqName ->
+      val existingItem = targetOrder.items.find { it.testName.equals(reqName, ignoreCase = true) }
+      if (existingItem != null) {
+        existingItem
+      } else {
+        val matchedTmpl = templates.find { it.name.equals(reqName, ignoreCase = true) || reqName.contains(it.name, ignoreCase = true) || it.name.contains(reqName, ignoreCase = true) }
+        if (matchedTmpl != null) {
+          LabOrderItem(
+            testId = matchedTmpl.id,
+            testName = matchedTmpl.name,
+            category = matchedTmpl.category,
+            price = matchedTmpl.defaultPrice,
+            specimenType = matchedTmpl.specimenType,
+            parameters = matchedTmpl.parameters.map { p ->
+              LabTestParameter(
+                name = p.name,
+                result = "",
+                unit = p.unit,
+                referenceRange = p.referenceRange,
+                flag = "",
+                section = p.section
+              )
+            }
+          )
+        } else {
+          LabOrderItem(testName = reqName)
+        }
+      }
     }
+    val updatedOrder = targetOrder.copy(
+      items = updatedItems,
+      totalAmount = updatedItems.sumOf { it.price },
+      updatedAt = System.currentTimeMillis()
+    )
+    val updatedOrders = _labOrders.value.map { if (it.id == targetOrder.id) updatedOrder else it }
+    _labOrders.value = updatedOrders
+    ClinicDataPersistence.saveLabOrders(ctx, updatedOrders)
   }
 
   fun deleteConsultation(consultationId: String) {
@@ -4563,6 +4758,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     val updatedProcs = _procedures.value + proc
     _procedures.value = updatedProcs
     ClinicDataPersistence.saveProcedures(getApplication(), updatedProcs)
+    syncRouteFeeSettingsFromProcedure(proc)
     return proc
   }
 
@@ -4574,20 +4770,26 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     val updatedProcs = _procedures.value.map { if (it.id == updated.id) updated else it }
     _procedures.value = updatedProcs
     ClinicDataPersistence.saveProcedures(getApplication(), updatedProcs)
+    syncRouteFeeSettingsFromProcedure(updated)
+  }
 
-    // Auto-sync injection procedure fees into ClinicSettings
-    val n = updated.name.lowercase()
-    val mn = updated.myanmarName.lowercase()
+  private fun syncRouteFeeSettingsFromProcedure(proc: ProcedureItem) {
+    val n = proc.name.lowercase()
+    val mn = proc.myanmarName.lowercase()
     val curSettings = clinicSettings.value
     var newSettings = curSettings
     if (n.contains("infusion") || n.contains("drip") || mn.contains("အကြောပုလင်း") || mn.contains("သွင်းဆေး")) {
-      newSettings = newSettings.copy(defaultIvInfusionFee = updated.standardFee)
+      newSettings = newSettings.copy(defaultIvInfusionFee = proc.standardFee)
     } else if (n.contains("iv") || mn.contains("အကြောဆေး")) {
-      newSettings = newSettings.copy(defaultIvPushFee = updated.standardFee)
+      newSettings = newSettings.copy(defaultIvPushFee = proc.standardFee)
     } else if (n.contains("im") || mn.contains("အသားဆေး")) {
-      newSettings = newSettings.copy(defaultImInjectionFee = updated.standardFee)
+      newSettings = newSettings.copy(defaultImInjectionFee = proc.standardFee)
     } else if (n.contains("neb") || mn.contains("အငွေ့")) {
-      newSettings = newSettings.copy(defaultNebulizerFee = updated.standardFee)
+      newSettings = newSettings.copy(defaultNebulizerFee = proc.standardFee)
+    } else if (n.contains("sc") || n.contains("subcutaneous") || n.contains("depo")) {
+      newSettings = newSettings.copy(defaultDepoFee = proc.standardFee)
+    } else if (n.contains("dressing") || mn.contains("ဆေးထည့်")) {
+      newSettings = newSettings.copy(defaultDressingFee = proc.standardFee)
     }
     if (newSettings != curSettings) {
       clinicSettings.value = newSettings
@@ -4728,8 +4930,36 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun updateClinicSettings(settings: ClinicSettings) {
+    val prev = clinicSettings.value
     clinicSettings.value = settings
     ClinicDataPersistence.saveClinicSettings(getApplication(), settings)
+
+    // Keep matching procedures in sync when machine/injection defaults are edited directly in ClinicSettingsDialog
+    val currentProcs = _procedures.value
+    if (currentProcs.isNotEmpty()) {
+      var changed = false
+      val syncedProcs = currentProcs.map { proc ->
+        val n = proc.name.lowercase()
+        val mn = proc.myanmarName.lowercase()
+        val updatedFee = when {
+          (n.contains("neb") || mn.contains("အငွေ့")) && settings.defaultNebulizerFee != prev.defaultNebulizerFee -> settings.defaultNebulizerFee
+          (n.contains("infusion") || n.contains("drip") || mn.contains("အကြောပုလင်း") || mn.contains("သွင်းဆေး")) && settings.defaultIvInfusionFee != prev.defaultIvInfusionFee -> settings.defaultIvInfusionFee
+          (n.contains("iv") || mn.contains("အကြောဆေး")) && !n.contains("infusion") && !n.contains("drip") && settings.defaultIvPushFee != prev.defaultIvPushFee -> settings.defaultIvPushFee
+          (n.contains("im") || mn.contains("အသားဆေး")) && !n.contains("infusion") && settings.defaultImInjectionFee != prev.defaultImInjectionFee -> settings.defaultImInjectionFee
+          (n.contains("sc") || n.contains("subcutaneous") || n.contains("depo")) && settings.defaultDepoFee != prev.defaultDepoFee -> settings.defaultDepoFee
+          (n.contains("dressing") || mn.contains("ဆေးထည့်")) && settings.defaultDressingFee != prev.defaultDressingFee -> settings.defaultDressingFee
+          else -> null
+        }
+        if (updatedFee != null && updatedFee != proc.standardFee) {
+          changed = true
+          proc.copy(price = updatedFee, standardFee = updatedFee)
+        } else proc
+      }
+      if (changed) {
+        _procedures.value = syncedProcs
+        ClinicDataPersistence.saveProcedures(getApplication(), syncedProcs)
+      }
+    }
   }
 
   // --- Backup, Export & Reset ---
@@ -5932,7 +6162,8 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
             result = "",
             unit = p.unit,
             referenceRange = p.referenceRange,
-            flag = ""
+            flag = "",
+            section = p.section
           )
         }
       )
@@ -6007,7 +6238,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
 
     val invoiceItems = mutableListOf<InvoiceItem>()
     consultation.prescriptions.forEach { drug ->
-      if (!drug.isCst && !drug.isExternal) {
+      if (!drug.isCst && !drug.isStopped && !drug.isExternal) {
         val drugName = drug.fullDisplayName
         val displayName = if (drug.dosage.isNotBlank() && !drugName.contains(drug.dosage, ignoreCase = true)) {
           "$drugName (${drug.dosage}) x ${drug.quantity}"

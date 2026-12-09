@@ -26,7 +26,7 @@ enum class TreatmentRoute(val label: String, val burmeseLabel: String) {
     IV_INFUSION -> settings.defaultIvInfusionFee
     NEBULIZATION -> settings.defaultNebulizerFee
     SC -> settings.defaultDepoFee
-    DRESSING -> 5000.0
+    DRESSING -> settings.defaultDressingFee
     CUSTOM -> settings.defaultImInjectionFee
   }
 
@@ -195,7 +195,9 @@ data class TreatmentCard(
       " $dayWord"
     }
     val patientOwnStr = if (isPatientSupplied) " [လူနာပါဆေး]" else ""
-    return "$routeShort $drugNameOnly$dosageStr$freqStr$durStr$patientOwnStr".trim()
+    val firstSchedDate = sessions.firstOrNull()?.scheduledDate?.takeIf { it.isNotBlank() }
+    val startNote = if (firstSchedDate != null && firstSchedDate != prescribedDate) " (Starts: $firstSchedDate)" else ""
+    return "$routeShort $drugNameOnly$dosageStr$freqStr$durStr$startNote$patientOwnStr".trim()
   }
   val completedSessionsCount: Int get() = sessions.count { it.status == TreatmentStatus.COMPLETED }
   val isFullyCompleted: Boolean get() = cardStatus == TreatmentStatus.COMPLETED || (sessions.isNotEmpty() && sessions.all { it.status == TreatmentStatus.COMPLETED })
@@ -527,7 +529,7 @@ data class NebulizationQuickPreset(
 
 val NEBULIZATION_PRESETS = listOf(
   NebulizationQuickPreset(
-    label = "Salbutamol / Ventolin (3,000 Ks)",
+    label = "Salbutamol / Ventolin",
     fullName = "Ventolin (Salbutamol) Nebulization",
     medicineName = "Ventolin Respirator Solution / Respules (2.5mg)",
     dosage = "2.5mg (1 neb)",
@@ -537,7 +539,7 @@ val NEBULIZATION_PRESETS = listOf(
     instructions = "Nebulize with 2.5ml Salbutamol + 2ml Normal Saline over 10-15 mins with oxygen/air."
   ),
   NebulizationQuickPreset(
-    label = "Combivent / Duolin (3,000 Ks)",
+    label = "Combivent / Duolin",
     fullName = "Combivent (Ipratropium + Salbutamol) Nebulization",
     medicineName = "Combivent / Duolin Respules",
     dosage = "1 respule (2.5ml)",
@@ -547,7 +549,7 @@ val NEBULIZATION_PRESETS = listOf(
     instructions = "Nebulize 1 respule over 10-15 mins. Monitor pulse and respiratory rate."
   ),
   NebulizationQuickPreset(
-    label = "Pulmicort (Budesonide) (4,000 Ks)",
+    label = "Pulmicort (Budesonide)",
     fullName = "Pulmicort (Budesonide) Nebulization",
     medicineName = "Pulmicort (Budesonide) Respules 0.5mg/2ml",
     dosage = "0.5mg (1 respule)",
@@ -557,7 +559,7 @@ val NEBULIZATION_PRESETS = listOf(
     instructions = "Nebulize 1 respule. Rinse mouth with water after nebulization."
   ),
   NebulizationQuickPreset(
-    label = "Normal Saline Inhalation (2,500 Ks)",
+    label = "Normal Saline Inhalation",
     fullName = "Normal Saline 0.9% Moist Nebulization",
     medicineName = "Normal Saline 0.9% Inhalation",
     dosage = "4-5 ml",
@@ -582,32 +584,8 @@ fun applyDefaultNebulizationConsumable(
   medicines: List<Medicine>,
   isPatientSupplied: Boolean
 ) {
+  // No auto-injected default 2,500 Ks consumable; clear only legacy auto-placeholder rows.
   consumablesList.removeAll { c -> autoNebMarkers.any { m -> c.name.contains(m, ignoreCase = true) } }
-  if (isPatientSupplied) return
-  val targetKeyword = when {
-    preset == null -> "Ventolin"
-    preset.medicineName.contains("Ventolin", ignoreCase = true) -> "Ventolin"
-    preset.medicineName.contains("Combivent", ignoreCase = true) -> "Combivent"
-    preset.medicineName.contains("Pulmicort", ignoreCase = true) -> "Pulmicort"
-    preset.medicineName.contains("Saline", ignoreCase = true) -> "Saline"
-    else -> preset.medicineName
-  }
-  val matchedMed = medicines.find {
-    it.name.contains(targetKeyword, ignoreCase = true) ||
-      (preset == null && it.name.contains("Nebulizer", ignoreCase = true))
-  }
-  val itemName = matchedMed?.name ?: (preset?.medicineName ?: "Nebulizer Respules & Consumables")
-  val itemPrice = matchedMed?.sellingPrice?.takeIf { it > 0.0 } ?: 2500.0
-  consumablesList.removeAll { it.name.equals(itemName, ignoreCase = true) }
-  consumablesList.add(
-    0,
-    TreatmentConsumable(
-      medicineId = matchedMed?.id ?: "",
-      name = itemName,
-      quantity = 1,
-      unitPrice = itemPrice
-    )
-  )
 }
 
 fun clearAutoNebulizationConsumables(consumablesList: MutableList<TreatmentConsumable>) {

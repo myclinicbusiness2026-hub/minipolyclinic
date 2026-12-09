@@ -302,6 +302,39 @@ fun A4CompactPatientHeader(
 }
 
 /**
+ * Treatment & Injections section: shown ONLY IF treatment orders are present.
+ */
+@Composable
+fun A4TreatmentAndInjectionsSection(consultation: ConsultationRecord) {
+  if (consultation.treatmentOrderDetails.isEmpty()) return
+  Column(modifier = Modifier.fillMaxWidth()) {
+    Text("Treatment & Injections:", fontWeight = FontWeight.Bold, fontSize = 9.5.sp, color = Color(0xFF0F766E))
+    Spacer(modifier = Modifier.height(3.dp))
+    Column(modifier = Modifier.fillMaxWidth().border(0.8.dp, Color(0xFF99F6E4), RoundedCornerShape(4.dp))) {
+      consultation.treatmentOrderDetails.forEachIndexed { idx, detail ->
+        val cleanText = if (detail.startsWith("• ")) detail else "• $detail"
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .background(if (idx % 2 == 0) Color(0xFFF0FDFA) else PureWhite)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+        ) {
+          Text(
+            cleanText,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = DarkGrayText
+          )
+        }
+        if (idx < consultation.treatmentOrderDetails.size - 1) {
+          HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFCCF0EB))
+        }
+      }
+    }
+  }
+}
+
+/**
  * Procedures section: shown ONLY IF procedures are present.
  * Shows Date/Time, Operative Notes, Consumable Items from Pharmacy, and Fee Breakdown.
  */
@@ -533,7 +566,10 @@ fun A4AttachedDocumentsSection(
  * Meal Timing: After meal -> စားပြီး, Before meal -> မစားမီ
  */
 fun formatDosageAndDirection(drug: PrescribedDrug): String {
-  val isCst = drug.isCst || drug.medicineId.startsWith("CST-") || drug.medicineId == "EXT-CST" || drug.name.startsWith("CST")
+  if (drug.isStoppedEffective) {
+    return drug.frequency.ifBlank { "ဆေးရပ်ရန် (Discontinue)" }
+  }
+  val isCst = drug.isCstEffective
   if (isCst && (drug.frequency.isBlank() || drug.frequency == "-" || drug.frequency.contains("ပုံမှန်အတိုင်း"))) {
     return "-"
   }
@@ -564,10 +600,6 @@ fun formatDosageAndDirection(drug: PrescribedDrug): String {
   val instRaw = drug.instructions.trim()
   val cleanTiming = when {
     isInjectableOrExternal && (instRaw.contains("စားပြီး") || instRaw.contains("မစားမီ") || instRaw.contains("after", ignoreCase = true) || instRaw.contains("before", ignoreCase = true)) -> ""
-    instRaw.contains("after", ignoreCase = true) || instRaw.contains("စားပြီး") -> "After meal"
-    instRaw.contains("before", ignoreCase = true) || instRaw.contains("မစားမီ") -> "Before meal"
-    instRaw.contains("with", ignoreCase = true) || instRaw.contains("အစာနှင့်") -> "With food"
-    instRaw.isBlank() -> ""
     else -> instRaw
   }
 
@@ -604,17 +636,19 @@ fun A4PrescriptionTable(
         verticalAlignment = Alignment.CenterVertically
       ) {
         Text("#", modifier = Modifier.weight(0.22f), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
-        Text("DRUG & FORMULATION", modifier = Modifier.weight(3.68f), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
-        Text("DOSAGE & DIRECTION", modifier = Modifier.weight(1.35f), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+        Text("DRUG & FORMULATION", modifier = Modifier.weight(3.15f), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+        Text("DOSAGE & DIRECTION", modifier = Modifier.weight(1.88f), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
         Text("DURATION", modifier = Modifier.weight(0.65f), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = DarkGrayText, textAlign = TextAlign.End)
       }
       HorizontalDivider(thickness = 0.8.dp, color = BorderGray)
       consultation.prescriptions.forEachIndexed { idx, drug ->
-        val isCst = drug.isCst || drug.medicineId.startsWith("CST-") || drug.medicineId == "EXT-CST" || drug.name.startsWith("CST") || drug.name.contains("သောက်နေကြဆေး") || drug.instructions.contains("သောက်လက်စ")
+        val isStopped = drug.isStoppedEffective
+        val isCst = drug.isCstEffective
         val isExt = drug.isExternal || drug.medicineId.startsWith("EXT-")
         val effectiveDrugName = drug.effectiveName.ifBlank { drug.name.ifBlank { drug.medicineName } }
         val hasSpecificName = effectiveDrugName.isNotBlank() &&
           !effectiveDrugName.contains("သောက်နေကြဆေးများပုံမှန်သောက်ရန်") &&
+          !effectiveDrugName.contains("ယာယီ/အပြီး ရပ်နားရန်") &&
           effectiveDrugName != "CST (Continue Same Treatment)" &&
           effectiveDrugName != "(သောက်နေကြဆေးများပုံမှန်သောက်ရန်)"
 
@@ -623,32 +657,40 @@ fun A4PrescriptionTable(
         } else {
           effectiveDrugName
         }
-        val drugTitle = if (isCst) {
+        val drugTitle = if (isStopped) {
+          if (hasSpecificName) "[STOP ဆေးရပ်ရန်] $baseTitle" else "သောက်လက်စသောက်ဆေးများ ရပ်နားရန် (Discontinue)"
+        } else if (isCst) {
           if (hasSpecificName) "[CST ဆက်သောက်ရန်] $baseTitle" else "သောက်လက်စသောက်ဆေးများ ပုံမှန်အတိုင်း ဆက်သောက်ရန်"
         } else if (isExt) {
           "$baseTitle  [External]"
         } else {
           baseTitle
         }
+        val rowBgColor = when {
+          isStopped && !isGrayscale -> Color(0xFFFEF2F2)
+          idx % 2 == 0 -> PureWhite
+          else -> Color(0xFFFBFBFB)
+        }
+        val rowTextColor = if (isStopped && !isGrayscale) Color(0xFFB91C1C) else DarkGrayText
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .background(if (idx % 2 == 0) PureWhite else Color(0xFFFBFBFB))
+            .background(rowBgColor)
             .padding(horizontal = 6.dp, vertical = 6.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {
-          Text("${idx + 1}", modifier = Modifier.weight(0.22f), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+          Text("${idx + 1}", modifier = Modifier.weight(0.22f), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = rowTextColor)
           if (isCst && !hasSpecificName) {
             Text(
               "သောက်လက်စသောက်ဆေးများ ပုံမှန်အတိုင်း ဆက်သောက်ရန်",
-              modifier = Modifier.weight(3.68f),
+              modifier = Modifier.weight(3.15f),
               fontWeight = FontWeight.Bold,
               fontSize = 10.sp,
               color = DarkGrayText
             )
             Text(
               "ပုံမှန်အတိုင်း",
-              modifier = Modifier.weight(1.35f),
+              modifier = Modifier.weight(1.88f),
               fontSize = 10.sp,
               color = DarkGrayText
             )
@@ -662,24 +704,25 @@ fun A4PrescriptionTable(
           } else {
             Text(
               drugTitle,
-              modifier = Modifier.weight(3.68f),
+              modifier = Modifier.weight(3.15f),
               fontWeight = FontWeight.Bold,
               fontSize = 10.5.sp,
-              color = DarkGrayText,
+              color = rowTextColor,
               softWrap = true
             )
             Text(
               formatDosageAndDirection(drug),
-              modifier = Modifier.weight(1.35f),
+              modifier = Modifier.weight(1.88f),
               fontSize = 10.sp,
-              color = DarkGrayText,
+              color = rowTextColor,
               lineHeight = 16.sp
             )
             Text(
-              if (isCst || drug.duration.contains("Continuous", ignoreCase = true) || drug.duration.contains("ပုံမှန်")) "Cont." else drug.duration,
+              if (isStopped) "STOP" else if (isCst || drug.duration.contains("Continuous", ignoreCase = true) || drug.duration.contains("ပုံမှန်")) "Cont." else drug.duration,
               modifier = Modifier.weight(0.65f),
               fontSize = 9.5.sp,
-              color = DarkGrayText,
+              fontWeight = if (isStopped) FontWeight.Bold else FontWeight.Normal,
+              color = rowTextColor,
               textAlign = TextAlign.End
             )
           }
@@ -990,7 +1033,11 @@ fun ColumnScope.A4OfficialPrescriptionPageContent(
 
   Spacer(modifier = Modifier.height(3.dp))
 
-  // 3. Procedure that is shown IF PRESENT:
+  // 3. Treatment & Injections + Procedures (shown IF PRESENT):
+  if (consultation.treatmentOrderDetails.isNotEmpty()) {
+    A4TreatmentAndInjectionsSection(consultation = consultation)
+    Spacer(modifier = Modifier.height(5.dp))
+  }
   if (incProcedures && consultation.selectedProcedures.isNotEmpty()) {
     A4ProceduresSection(consultation = consultation)
     Spacer(modifier = Modifier.height(5.dp))
@@ -1205,7 +1252,11 @@ fun ColumnScope.A4UnifiedSinglePageContent(
     Spacer(modifier = Modifier.height(6.dp))
   }
 
-  // 3. Procedure that is shown IF PRESENT
+  // 3. Treatment & Injections + Procedures (shown IF PRESENT)
+  if (consultation.treatmentOrderDetails.isNotEmpty()) {
+    Spacer(modifier = Modifier.height(8.dp))
+    A4TreatmentAndInjectionsSection(consultation = consultation)
+  }
   if (incProcedures && consultation.selectedProcedures.isNotEmpty()) {
     Spacer(modifier = Modifier.height(8.dp))
     A4ProceduresSection(consultation = consultation)

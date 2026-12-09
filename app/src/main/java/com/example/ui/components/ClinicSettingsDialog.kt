@@ -52,6 +52,14 @@ fun ClinicSettingsDialog(
   var thermalPaperWidthMm by remember(currentSettings) { mutableStateOf(currentSettings.thermalPaperWidthMm) }
   var receiptGreetingMm by remember(currentSettings) { mutableStateOf(currentSettings.receiptGreetingMm) }
   var activeStationName by remember(currentSettings) { mutableStateOf(currentSettings.activeStationName) }
+  var defaultConsultationFeeText by remember(currentSettings) { mutableStateOf(currentSettings.defaultConsultationFee.toInt().toString()) }
+  var defaultNebulizerFeeText by remember(currentSettings) { mutableStateOf(currentSettings.defaultNebulizerFee.toInt().toString()) }
+  var defaultImFeeText by remember(currentSettings) { mutableStateOf(currentSettings.defaultImInjectionFee.toInt().toString()) }
+  var defaultIvPushFeeText by remember(currentSettings) { mutableStateOf(currentSettings.defaultIvPushFee.toInt().toString()) }
+  var defaultIvInfusionFeeText by remember(currentSettings) { mutableStateOf(currentSettings.defaultIvInfusionFee.toInt().toString()) }
+  var defaultDepoFeeText by remember(currentSettings) { mutableStateOf(currentSettings.defaultDepoFee.toInt().toString()) }
+  var defaultDressingFeeText by remember(currentSettings) { mutableStateOf(currentSettings.defaultDressingFee.toInt().toString()) }
+  var defaultDocFeeText by remember(currentSettings) { mutableStateOf(currentSettings.defaultDocumentationFee.toInt().toString()) }
   var wifiHubHostIp by remember(currentSettings) { mutableStateOf(currentSettings.wifiHubHostIp) }
   var wifiSyncPort by remember(currentSettings) { mutableStateOf(currentSettings.wifiSyncPort.toString()) }
   var supabaseUrl by remember(currentSettings) { mutableStateOf(currentSettings.supabaseUrl) }
@@ -379,13 +387,99 @@ fun ClinicSettingsDialog(
                   color = MedicalGreenDark
                 )
                 Text(
-                  "ကုသမှုလုပ်ငန်းများ (Minor Surgery/Dressing) နှင့် ဆေးခန်းဝန်ဆောင်ခ နှုန်းထားများကို ဘယ်ဘက် Menu ရှိ 'Procedures & Services (ကုသမှုနှင့် ဝန်ဆောင်ခများ)' တွင် စနစ်တကျ သတ်မှတ်နိုင်ပါသည်။ (မှတ်ချက် - ဆရာဝန်ပြသခကိုမူ လူနာပြသချိန်တွင် သီးသန့် ပြင်ဆင်ကောက်ခံနိုင်ပါသည်)",
-                  fontSize = 11.sp,
+                  "ကုသမှုလုပ်ငန်းများ (Minor Surgery/Dressing) နှင့် ဆေးခန်းဝန်ဆောင်ခ နှုန်းထားများကို ဘယ်ဘက် Menu ရှိ 'Procedures & Services' တွင် ပြင်ဆင်နိုင်သကဲ့သို့ အောက်ပါ Default စက်/ဆေးထိုး ဝန်ဆောင်ခများကိုလည်း တိုက်ရိုက်သတ်မှတ်နိုင်ပါသည် (Procedure စျေးရှိပါက ၎င်းစျေးကို ဦးစားပေးယူပါမည်)။",
+                  fontSize = 10.5.sp,
                   color = SlateDark,
-                  lineHeight = 16.sp
+                  lineHeight = 15.sp
                 )
               }
             }
+          }
+
+          Text("စက်အသုံးပြုခနှင့် ဆေးထိုးဝန်ဆောင်ခ Default နှုန်းထားများ (Ks)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
+
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ClinicOutlinedTextField(
+              value = defaultNebulizerFeeText,
+              onValueChange = { defaultNebulizerFeeText = it.filter { ch -> ch.isDigit() } },
+              label = { Text("Nebulizer စက်အသုံးပြုခ", fontSize = 10.sp) },
+              modifier = Modifier.weight(1f),
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
+            )
+            ClinicOutlinedTextField(
+              value = defaultConsultationFeeText,
+              onValueChange = { defaultConsultationFeeText = it.filter { ch -> ch.isDigit() } },
+              label = { Text("Consultation ကြည့်ခ", fontSize = 10.sp) },
+              modifier = Modifier.weight(1f),
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
+            )
+          }
+
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ClinicOutlinedTextField(
+              value = defaultImFeeText,
+              onValueChange = { defaultImFeeText = it.filter { ch -> ch.isDigit() } },
+              label = { Text("IM အသားဆေးထိုးခ", fontSize = 10.sp) },
+              modifier = Modifier.weight(1f),
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
+            )
+            ClinicOutlinedTextField(
+              value = defaultIvPushFeeText,
+              onValueChange = { defaultIvPushFeeText = it.filter { ch -> ch.isDigit() } },
+              label = { Text("IV Push အကြောဆေးခ", fontSize = 10.sp) },
+              modifier = Modifier.weight(1f),
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
+            )
+          }
+
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ClinicOutlinedTextField(
+              value = defaultIvInfusionFeeText,
+              onValueChange = { defaultIvInfusionFeeText = it.filter { ch -> ch.isDigit() } },
+              label = { Text("IV Drip / Infusion ခ", fontSize = 10.sp) },
+              modifier = Modifier.weight(1f),
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
+            )
+            ClinicOutlinedTextField(
+              value = defaultDressingFeeText,
+              onValueChange = { defaultDressingFeeText = it.filter { ch -> ch.isDigit() } },
+              label = { Text("Wound Dressing ခ", fontSize = 10.sp) },
+              modifier = Modifier.weight(1f),
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
+            )
+          }
+
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ClinicOutlinedTextField(
+              value = defaultDepoFeeText,
+              onValueChange = { defaultDepoFeeText = it.filter { ch -> ch.isDigit() } },
+              label = { Text("SC / Depo ထိုးခ", fontSize = 10.sp) },
+              modifier = Modifier.weight(1f),
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
+            )
+            ClinicOutlinedTextField(
+              value = defaultDocFeeText,
+              onValueChange = { defaultDocFeeText = it.filter { ch -> ch.isDigit() } },
+              label = { Text("Doc / Card ဝန်ဆောင်ခ", fontSize = 10.sp) },
+              modifier = Modifier.weight(1f),
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
+            )
           }
 
           Divider(color = BorderGrey, thickness = 0.8.dp)
@@ -612,12 +706,14 @@ fun ClinicSettingsDialog(
                   clinicAddress = addressMm.trim(),
                   clinicHours = clinicHours.trim(),
                   clinicRegNo = clinicRegNo.trim(),
-                  defaultConsultationFee = currentSettings.defaultConsultationFee,
-                  defaultImInjectionFee = currentSettings.defaultImInjectionFee,
-                  defaultIvPushFee = currentSettings.defaultIvPushFee,
-                  defaultIvInfusionFee = currentSettings.defaultIvInfusionFee,
-                  defaultNebulizerFee = currentSettings.defaultNebulizerFee,
-                  defaultDepoFee = currentSettings.defaultDepoFee,
+                  defaultConsultationFee = defaultConsultationFeeText.toDoubleOrNull() ?: currentSettings.defaultConsultationFee,
+                  defaultImInjectionFee = defaultImFeeText.toDoubleOrNull() ?: currentSettings.defaultImInjectionFee,
+                  defaultIvPushFee = defaultIvPushFeeText.toDoubleOrNull() ?: currentSettings.defaultIvPushFee,
+                  defaultIvInfusionFee = defaultIvInfusionFeeText.toDoubleOrNull() ?: currentSettings.defaultIvInfusionFee,
+                  defaultNebulizerFee = defaultNebulizerFeeText.toDoubleOrNull() ?: currentSettings.defaultNebulizerFee,
+                  defaultDepoFee = defaultDepoFeeText.toDoubleOrNull() ?: currentSettings.defaultDepoFee,
+                  defaultDressingFee = defaultDressingFeeText.toDoubleOrNull() ?: currentSettings.defaultDressingFee,
+                  defaultDocumentationFee = defaultDocFeeText.toDoubleOrNull() ?: currentSettings.defaultDocumentationFee,
                   thermalPaperWidthMm = thermalPaperWidthMm,
                   bluetoothPrinterMac = currentSettings.bluetoothPrinterMac,
                   receiptGreetingMm = receiptGreetingMm.trim(),

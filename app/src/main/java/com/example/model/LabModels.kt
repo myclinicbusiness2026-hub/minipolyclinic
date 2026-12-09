@@ -14,6 +14,27 @@ data class LabTestParameter(
   val section: String = "" // e.g. "Routine Examination (Physical & Chemical)" or "Microscopic Examination (/HPF)"
 ) {
   val normalRange: String get() = referenceRange
+
+  fun isCbcMainHeadline(): Boolean {
+    val p = name.trim().lowercase()
+    if (p.isBlank()) return false
+    val isWbc = !p.contains("%") && !p.contains("#") && !p.contains("diff") && (
+      p == "wbc" || p.startsWith("wbc ") || p.startsWith("wbc(") ||
+        p.contains("total wbc") || p.contains("total white") ||
+        p.contains("white blood cell") || p.contains("leukocyte")
+      )
+    val isHb = !p.contains("a1c") && !p.contains("mch") && (
+      p == "hb" || p == "hgb" || p.startsWith("hb ") || p.startsWith("hb(") ||
+        p.startsWith("hgb ") || p.startsWith("hgb(") ||
+        p.contains("hemoglobin") || p.contains("haemoglobin")
+      )
+    val isPlt = !p.contains("mpv") && !p.contains("pdw") && !p.contains("pct") &&
+      !p.contains("crit") && !p.contains("volume") && !p.contains("width") && !p.contains("ratio") && (
+      p == "plt" || p.startsWith("plt ") || p.startsWith("plt(") ||
+        p.contains("platelet count") || p == "platelets" || p.startsWith("platelets")
+      )
+    return isWbc || isHb || isPlt
+  }
 }
 
 /**
@@ -48,6 +69,18 @@ data class LabOrderItem(
   val templateName: String get() = testName
   val slipImageUri: String get() = attachedImageUri ?: ""
   val isAnalyzerSlipOnly: Boolean get() = parameters.isEmpty() || (preferSlipPrint && !attachedImageUri.isNullOrBlank())
+
+  fun isHematologyCbcPanel(): Boolean {
+    val t = testName.lowercase()
+    val c = category.lowercase()
+    val s = specimenType.lowercase()
+    if (t.contains("urine") || t.contains("stool")) return false
+    return c.contains("hematology") || c.contains("haematology") ||
+      t.contains("cbc") || t.contains("complete blood") ||
+      t.contains("haemogram") || t.contains("hemogram") ||
+      t.contains("cp") || t.contains("complete picture") ||
+      s.contains("edta")
+  }
 }
 
 enum class LabOrderStatus {

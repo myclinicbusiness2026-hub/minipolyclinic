@@ -327,11 +327,13 @@ fun DrugPickerModal(
     Pair("မျက်စိခတ်", "မျက်စိထဲ ခတ်ရန် (Eye drops)"),
     Pair("နားခတ်", "နားထဲ ခတ်ရန် (Ear drops)"),
     Pair("နှာခေါင်းဖျန်း", "နှာခေါင်းဖျန်းရန် (Nasal spray)"),
-    Pair("CST", "သောက်လက်စသောက်ဆေးများ ပုံမှန်အတိုင်းဆက်သောက်ရန်")
+    Pair("CST", "သောက်လက်စသောက်ဆေးများ ပုံမှန်အတိုင်းဆက်သောက်ရန်"),
+    Pair("STOP", "ဆေးရပ်နားရန် (STOP / Off)")
   )
 
   val commonExternalPresets = listOf(
     "CST (သောက်လက်စသောက်ဆေးများ ပုံမှန်အတိုင်းဆက်သောက်ရန်)",
+    "STOP (သောက်လက်စသောက်ဆေးများ ရပ်နားရန်)",
     "Tab. Telmisartan 40mg",
     "Tab. Rosuvastatin 10mg",
     "Inj. Ceftriaxone 1g",
@@ -1246,36 +1248,42 @@ fun DrugPickerModal(
             Button(
               onClick = {
                 selectedMedicine?.let { med ->
-                  val isCst = instructions.contains("သောက်လက်စ") || instructions.contains("CST", ignoreCase = true)
-                  val qty = if (isCst) 0 else (quantityText.toIntOrNull() ?: 10)
+                  val isStop = instructions.contains("STOP", ignoreCase = true) || instructions.contains("ဆေးရပ်")
+                  val isCst = !isStop && (instructions.contains("သောက်လက်စ") || instructions.contains("CST", ignoreCase = true))
+                  val qty = if (isCst || isStop) 0 else (quantityText.toIntOrNull() ?: 10)
                   
                   // Check stock out
-                  if (!isCst && med.isOutOfStock) {
+                  if (!isCst && !isStop && med.isOutOfStock) {
                     showOutOfStockDialog = true
                     return@Button
                   }
                   
                   // Check stock insufficient
-                  if (!isCst && qty > med.totalStock) {
+                  if (!isCst && !isStop && qty > med.totalStock) {
                     showQuantityExceedsStockWarning = "$qty"
                     return@Button
                   }
 
-                  val finalUnitPrice = if (isCst) 0.0 else med.calculatedSellingPrice
+                  val finalUnitPrice = if (isCst || isStop) 0.0 else med.calculatedSellingPrice
                   onDrugAdded(
                     PrescribedDrug(
-                      medicineId = if (isCst) "CST-${med.id}" else med.id,
+                      medicineId = when {
+                        isStop -> "STOP-${med.id}"
+                        isCst -> "CST-${med.id}"
+                        else -> med.id
+                      },
                       medicineName = med.name,
                       name = med.name,
                       genericName = med.genericName,
                       dosage = dosage,
-                      frequency = frequency,
-                      duration = duration,
+                      frequency = if (isStop) "ဆေးရပ်ရန် (Discontinue)" else frequency,
+                      duration = if (isStop) "STOP" else duration,
                       quantity = qty,
                       unitPrice = finalUnitPrice,
                       instructions = instructions,
-                      isExternal = isCst,
-                      isCst = isCst
+                      isExternal = isCst || isStop,
+                      isCst = isCst,
+                      isStopped = isStop
                     )
                   )
                 }
@@ -1315,12 +1323,31 @@ fun DrugPickerModal(
           FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             commonExternalPresets.forEach { p ->
               val isCstPreset = p.startsWith("CST")
+              val isStopPreset = p.startsWith("STOP")
               Surface(
                 shape = RoundedCornerShape(4.dp),
-                color = if (isCstPreset) Color(0xFFEFF6FF) else PureWhite,
-                border = BorderStroke(0.8.dp, if (isCstPreset) Color(0xFF93C5FD) else BorderGray),
+                color = when {
+                  isStopPreset -> Color(0xFFFEF2F2)
+                  isCstPreset -> Color(0xFFEFF6FF)
+                  else -> PureWhite
+                },
+                border = BorderStroke(
+                  0.8.dp,
+                  when {
+                    isStopPreset -> Color(0xFFFCA5A5)
+                    isCstPreset -> Color(0xFF93C5FD)
+                    else -> BorderGray
+                  }
+                ),
                 modifier = Modifier.clickable {
-                  if (isCstPreset) {
+                  if (isStopPreset) {
+                    extDrugName = "(သောက်လက်စသောက်ဆေးများ ရပ်နားရန်)"
+                    extDosage = "-"
+                    extFrequency = "ဆေးရပ်ရန် (STOP)"
+                    extDuration = "STOP"
+                    extInstructions = "ဆေးရပ်နားရန် (STOP / Off)"
+                    extQuantityText = "0"
+                  } else if (isCstPreset) {
                     extDrugName = "CST (Continue Same Treatment)"
                     extDosage = "-"
                     extFrequency = "ပုံမှန်အတိုင်း"
@@ -1336,10 +1363,18 @@ fun DrugPickerModal(
                 }
               ) {
                 Text(
-                  if (isCstPreset) "✓ $p" else "+ $p",
+                  when {
+                    isStopPreset -> "⛔ $p"
+                    isCstPreset -> "✓ $p"
+                    else -> "+ $p"
+                  },
                   fontSize = 8.5.sp,
-                  fontWeight = if (isCstPreset) FontWeight.Bold else FontWeight.Normal,
-                  color = if (isCstPreset) Color(0xFF1D4ED8) else SlateDark,
+                  fontWeight = if (isCstPreset || isStopPreset) FontWeight.Bold else FontWeight.Normal,
+                  color = when {
+                    isStopPreset -> Color(0xFFB91C1C)
+                    isCstPreset -> Color(0xFF1D4ED8)
+                    else -> SlateDark
+                  },
                   modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                 )
               }
@@ -1955,19 +1990,29 @@ fun DrugPickerModal(
                   } else {
                     extInstructions
                   }
-                  val isCst = extDrugName.contains("သောက်လက်စ") || extDrugName.contains("CST", ignoreCase = true) || fullInstructions.contains("သောက်လက်စ") || fullInstructions.contains("CST", ignoreCase = true)
+                  val isStop = extDuration.equals("STOP", ignoreCase = true) ||
+                    extDrugName.contains("STOP", ignoreCase = true) ||
+                    extDrugName.contains("ရပ်နားရန်") ||
+                    fullInstructions.contains("STOP", ignoreCase = true) ||
+                    fullInstructions.contains("ဆေးရပ်")
+                  val isCst = !isStop && (extDrugName.contains("သောက်လက်စ") || extDrugName.contains("CST", ignoreCase = true) || fullInstructions.contains("သောက်လက်စ") || fullInstructions.contains("CST", ignoreCase = true))
                   onDrugAdded(
                     PrescribedDrug(
-                      medicineId = if (isCst) "CST-" + UUID.randomUUID().toString() else "EXT-" + UUID.randomUUID().toString(),
+                      medicineId = when {
+                        isStop -> "STOP-" + UUID.randomUUID().toString()
+                        isCst -> "CST-" + UUID.randomUUID().toString()
+                        else -> "EXT-" + UUID.randomUUID().toString()
+                      },
                       name = extDrugName.trim(),
                       dosage = extDosage.trim(),
                       frequency = extFrequency,
-                      duration = extDuration.trim(),
-                      quantity = if (isCst) 0 else qty,
+                      duration = if (isStop) "STOP" else extDuration.trim(),
+                      quantity = if (isCst || isStop) 0 else qty,
                       unitPrice = 0.0,
                       instructions = fullInstructions,
                       isExternal = true,
-                      isCst = isCst
+                      isCst = isCst,
+                      isStopped = isStop
                     )
                   )
                 }

@@ -205,9 +205,12 @@ data class PrescribedDrug(
   val unitPrice: Double = 0.0,
   val instructions: String = "",
   val isExternal: Boolean = false,
-  val isCst: Boolean = false
+  val isCst: Boolean = false,
+  val isStopped: Boolean = false
 ) {
   val effectiveName: String get() = if (name.isNotBlank()) name else medicineName
+  val isStoppedEffective: Boolean get() = isStopped || medicineId.startsWith("STOP-") || medicineId == "EXT-STOP" || duration.equals("STOP", ignoreCase = true)
+  val isCstEffective: Boolean get() = !isStoppedEffective && (isCst || medicineId.startsWith("CST-") || medicineId == "EXT-CST" || name.startsWith("CST") || name.contains("သောက်နေကြဆေး") || instructions.contains("သောက်လက်စ"))
   val fullDisplayName: String get() {
     val trade = effectiveName.trim()
     val generic = genericName.trim()
@@ -217,7 +220,16 @@ data class PrescribedDrug(
       trade
     }
   }
-  val totalPrice: Double get() = if (isCst) 0.0 else (quantity * unitPrice)
+  val totalPrice: Double get() = if (isCst || isStopped) 0.0 else (quantity * unitPrice)
+
+  fun toReferralSummaryLine(): String {
+    val disp = if (dosage.isNotBlank() && !effectiveName.contains(dosage, ignoreCase = true)) "$effectiveName $dosage" else effectiveName
+    return when {
+      isStoppedEffective -> "• [STOP - ဆေးရပ်ရန်] $disp"
+      isCstEffective -> "• [CST - ဆက်သောက်] $disp - $frequency"
+      else -> "• $effectiveName $dosage - $frequency ($duration)".replace("  ", " ").trim()
+    }
+  }
 
   constructor(
     medicineId: String,
@@ -229,7 +241,8 @@ data class PrescribedDrug(
     unitPrice: Double,
     instructions: String,
     isExternal: Boolean = false,
-    isCst: Boolean = false
+    isCst: Boolean = false,
+    isStopped: Boolean = false
   ) : this(
     medicineId = medicineId,
     medicineName = medicineName,
@@ -242,7 +255,8 @@ data class PrescribedDrug(
     unitPrice = unitPrice,
     instructions = instructions,
     isExternal = isExternal,
-    isCst = isCst
+    isCst = isCst,
+    isStopped = isStopped
   )
 }
 
@@ -375,7 +389,24 @@ data class ConsultationRecord(
   val draftTreatmentCards: List<com.example.ui.screens.treatment.TreatmentCard> = emptyList(),
   val timestamp: String = "",
   val updatedAt: Long = 0L
-)
+) {
+  fun buildReferralClinicalSummary(): String = buildString {
+    if (subjective.isNotBlank()) append("History & Presentation:\n${subjective.replace("[BR]", "\n")}\n")
+    if (objective.isNotBlank()) append("Clinical Examination: $objective\n")
+    if (assessment.isNotBlank()) append("Assessment: $assessment")
+  }.trim().ifBlank { assessment }
+
+  fun buildReferralMedicationsSummary(): String = buildList {
+    prescriptions.forEach { add(it.toReferralSummaryLine()) }
+    treatmentOrderDetails.forEach { line ->
+      add(if (line.startsWith("•")) line else "• $line")
+    }
+    selectedProcedures.filter { it.name.isNotBlank() }.forEach { proc ->
+      val notePart = if (proc.notes.isNotBlank()) " — ${proc.notes}" else ""
+      add("• Procedure: ${proc.name}$notePart")
+    }
+  }.joinToString("\n")
+}
 
 data class InvoiceItem(
   val name: String,

@@ -641,7 +641,7 @@ fun ColumnScope.A4ReferralLetterPageContent(
   Spacer(modifier = Modifier.height(6.dp))
 
   // Clinical Summary & Examination Findings
-  val clinicalSumm = ref?.clinicalSummary?.ifBlank {
+  val clinicalSumm = (ref?.clinicalSummary?.replace("[BR]", "\n"))?.ifBlank {
     listOfNotNull(
       if (consultation.subjective.isNotBlank()) "History & Presentation: ${consultation.subjective.replace("[BR]", "\n")}" else null,
       if (consultation.objective.isNotBlank()) "Physical Examination Findings: ${consultation.objective}" else null,
@@ -672,7 +672,18 @@ fun ColumnScope.A4ReferralLetterPageContent(
 
   // Treatment Given & Current Medications
   val medText = ref?.currentMedicationsGiven?.ifBlank {
-    consultation.prescriptions.joinToString("\n") { "• ${it.name} ${it.dosage} - ${it.frequency} (${it.duration})" }
+    buildList {
+      consultation.prescriptions.forEach {
+        add(it.toReferralSummaryLine())
+      }
+      consultation.treatmentOrderDetails.forEach { line ->
+        add(if (line.startsWith("•")) line else "• $line")
+      }
+      consultation.selectedProcedures.filter { it.name.isNotBlank() }.forEach { proc ->
+        val notePart = if (proc.notes.isNotBlank()) " — ${proc.notes}" else ""
+        add("• Procedure: ${proc.name}$notePart")
+      }
+    }.joinToString("\n")
   } ?: ""
 
   if (medText.isNotBlank()) {

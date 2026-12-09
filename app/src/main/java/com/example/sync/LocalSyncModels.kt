@@ -187,6 +187,7 @@ data class SyncDataPayload(
         ro.put("instructions", rx.instructions)
         ro.put("isExternal", rx.isExternal)
         ro.put("isCst", rx.isCst)
+        ro.put("isStopped", rx.isStopped)
         rxArr.put(ro)
       }
       co.put("prescriptions", rxArr)

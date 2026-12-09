@@ -47,6 +47,82 @@ object A4PdfNativeCanvasRenderer {
     return emptyList()
   }
 
+  private data class PageOneLayoutPlan(
+    val invOnP1: Boolean,
+    val injOnP1: Boolean,
+    val procOnP1: Boolean,
+    val rxCountOnP1: Int
+  )
+
+  private fun computePageOneLayoutPlan(
+    consultation: ConsultationRecord,
+    patient: Patient?,
+    height: Float = 842f
+  ): PageOneLayoutPlan {
+    val headerBottom = 16f + 62f // 78f
+    val demoBottom = headerBottom + 6f + 22f + 5f // 111f
+    val allergiesH = 18f + 5f // 23f
+    val vitalsH = 34f + 6f // 40f
+    var simY = demoBottom + allergiesH + vitalsH // ~174f
+
+    val dummyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 8.5f }
+    val hasHistory = !patient?.chiefComplaint.isNullOrBlank() || consultation.subjective.isNotBlank()
+    val hasExam = consultation.objective.isNotBlank()
+    if (hasHistory || hasExam) {
+      val colW = (PAGE_WIDTH - 40f - 12f) / 2f
+      val subLines = getSubjectiveLines(consultation, patient)
+      val objLines = getObjectiveLines(consultation)
+      val subWrapped = if (hasHistory) subLines.sumOf { wrapTextIntoLines(it, colW, dummyPaint).size.coerceAtLeast(1) } else 0
+      val objWrapped = if (hasExam) objLines.sumOf { wrapTextIntoLines(it, colW, dummyPaint).size.coerceAtLeast(1) } else 0
+      val clinicalLineCount = maxOf(subWrapped, objWrapped)
+      simY += 15f + (clinicalLineCount * 14.5f).coerceAtLeast(30f) + 6f
+    }
+
+    val diagText = when {
+      consultation.diagnosisList.isNotEmpty() -> consultation.diagnosisList.joinToString(" • ")
+      consultation.assessment.isNotBlank() -> consultation.assessment
+      else -> ""
+    }
+    if (diagText.isNotBlank()) simY += 26f
+
+    val invH = if (consultation.suggestedInvestigations.isNotEmpty()) {
+      15f + (Math.ceil(consultation.suggestedInvestigations.size / 2.0).toFloat() * 14f) + 4f
+    } else 0f
+    val invOnP1 = consultation.suggestedInvestigations.isNotEmpty() && (simY + invH <= 680f)
+    if (invOnP1) simY += invH
+
+    val injItems = getTreatmentAndInjectionItems(consultation)
+    val injH = if (injItems.isNotEmpty()) 15f + (injItems.size * 21f) + 4f else 0f
+    val injOnP1 = injItems.isNotEmpty() && (simY + injH <= 680f)
+    if (injOnP1) simY += injH
+
+    val validProcs = consultation.selectedProcedures.filter { it.name.isNotBlank() }
+    val procH = if (validProcs.isNotEmpty()) {
+      15f + validProcs.sumOf { p ->
+        val noteLines = if (p.notes.isNotBlank()) wrapTextIntoLines("Notes: ${p.notes}", PAGE_WIDTH - 68f, dummyPaint).size.coerceAtLeast(1) else 0
+        (18.0 + (noteLines * 11.5) + 8.0)
+      }.toFloat() + 4f
+    } else 0f
+    val procOnP1 = validProcs.isNotEmpty() && (simY + procH <= 680f)
+    if (procOnP1) simY += procH
+
+    val maxPageOneY = height - 58f
+    val spaceLeft = maxPageOneY - simY - 30f // 30f for Prescription (Rx) table header
+    val allRx = consultation.prescriptions
+    val rxCountOnP1 = if (allRx.isEmpty() || spaceLeft < 18f) {
+      0
+    } else {
+      ((spaceLeft) / 18.5f).toInt().coerceIn(0, allRx.size)
+    }
+
+    return PageOneLayoutPlan(
+      invOnP1 = invOnP1,
+      injOnP1 = injOnP1,
+      procOnP1 = procOnP1,
+      rxCountOnP1 = rxCountOnP1
+    )
+  }
+
   /**
    * Helper function to calculate how many prescriptions can fit on Page 1
    * when flowing dynamically across multiple pages in a waterfall layout.
@@ -55,60 +131,7 @@ object A4PdfNativeCanvasRenderer {
     consultation: ConsultationRecord,
     patient: Patient? = null,
     height: Float = 842f
-  ): Int {
-    val headerBottom = 16f + 62f // 78f
-    val demoBottom = headerBottom + 6f + 22f + 5f // 111f
-    val allergies = patient?.knownAllergies?.takeIf { it.isNotEmpty() } ?: patient?.allergies?.takeIf { it.isNotEmpty() }
-    val allergiesH = 18f + 5f // 23f
-    val vitalsH = 34f + 6f // 40f
-    val p1Top = demoBottom + allergiesH + vitalsH // ~174f
-
-    val dummyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 8.5f }
-    val colW = (PAGE_WIDTH - 40f - 12f) / 2f
-    val subLines = getSubjectiveLines(consultation, patient)
-    val objLines = getObjectiveLines(consultation)
-    val subWrapped = subLines.sumOf { wrapTextIntoLines(it, colW, dummyPaint).size.coerceAtLeast(1) }
-    val objWrapped = objLines.sumOf { wrapTextIntoLines(it, colW, dummyPaint).size.coerceAtLeast(1) }
-    val clinicalLineCount = maxOf(subWrapped, objWrapped)
-    val clinicalH = 15f + (clinicalLineCount * 14.5f).coerceAtLeast(30f) + 6f
-
-    val diagText = when {
-      consultation.diagnosisList.isNotEmpty() -> consultation.diagnosisList.joinToString(" • ")
-      consultation.assessment.isNotBlank() -> consultation.assessment
-      else -> ""
-    }
-    val diagH = if (diagText.isNotBlank()) 26f else 0f
-
-    val invH = if (consultation.suggestedInvestigations.isNotEmpty()) {
-      16f + (Math.ceil(consultation.suggestedInvestigations.size / 2.0).toFloat() * 14f)
-    } else 0f
-
-    val injItems = getTreatmentAndInjectionItems(consultation)
-    val injItemsCount = injItems.size
-    val injH = if (injItemsCount > 0) 16f + (injItemsCount * 21f) else 0f
-
-    val contentStartY = p1Top + clinicalH + diagH + invH + injH
-
-    val validProcs = consultation.selectedProcedures.filter { it.name.isNotBlank() }
-    val procH = if (validProcs.isNotEmpty()) {
-      16f + validProcs.sumOf { p ->
-        val noteLines = if (p.notes.isNotBlank()) wrapTextIntoLines("Notes: ${p.notes}", PAGE_WIDTH - 68f, dummyPaint).size.coerceAtLeast(1) else 0
-        (18.0 + (noteLines * 11.5) + 8.0)
-      }.toFloat()
-    } else 0f
-
-    val procDrawnOnP1 = validProcs.isNotEmpty() && (contentStartY + procH <= 680f)
-    val afterProcY = if (procDrawnOnP1) contentStartY + procH else contentStartY
-
-    val maxPageOneY = height - 58f
-    val spaceLeft = maxPageOneY - afterProcY - 30f // 30f for Prescription (Rx) table header
-
-    val allRx = consultation.prescriptions
-    if (allRx.isEmpty() || spaceLeft < 18f) return 0
-    val maxCanFit = ((spaceLeft) / 18.5f).toInt().coerceIn(0, allRx.size)
-
-    return maxCanFit
-  }
+  ): Int = computePageOneLayoutPlan(consultation, patient, height).rxCountOnP1
 
   /**
    * Deterministically calculates whether procedures can fit on Page 1 before 680pt boundary.
@@ -118,34 +141,7 @@ object A4PdfNativeCanvasRenderer {
     consultation: ConsultationRecord,
     patient: Patient?,
     height: Float = 842f
-  ): Boolean {
-    val validProcs = consultation.selectedProcedures.filter { it.name.isNotBlank() }
-    if (validProcs.isEmpty()) return false
-
-    val dummyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 8.5f }
-    val p1Top = 138f
-    val colW = (PAGE_WIDTH - 44f) / 2f
-    val subLines = consultation.subjective.replace("[BR]", "\n").split("\n").filter { it.isNotBlank() }
-    val objText = if (consultation.objective.isNotBlank()) consultation.objective else consultation.canvasNotes
-    val objLines = objText.split("\n").filter { it.isNotBlank() }
-    val subWrapped = subLines.sumOf { wrapTextIntoLines(it, colW, dummyPaint).size.coerceAtLeast(1) }
-    val objWrapped = objLines.sumOf { wrapTextIntoLines(it, colW, dummyPaint).size.coerceAtLeast(1) }
-    val clinicalH = 15f + (maxOf(subWrapped, objWrapped) * 14.5f).coerceAtLeast(30f) + 6f
-
-    val diagH = if (consultation.diagnosisList.isNotEmpty() || consultation.assessment.isNotBlank()) 26f else 0f
-    val invH = if (consultation.suggestedInvestigations.isNotEmpty()) 16f + (Math.ceil(consultation.suggestedInvestigations.size / 2.0).toFloat() * 14f) else 0f
-    val injItems = getTreatmentAndInjectionItems(consultation)
-    val injItemsCount = injItems.size
-    val injH = if (injItemsCount > 0) 16f + (injItemsCount * 21f) else 0f
-
-    val procH = 16f + validProcs.sumOf { p ->
-      val noteLines = if (p.notes.isNotBlank()) wrapTextIntoLines("Notes: ${p.notes}", PAGE_WIDTH - 68f, dummyPaint).size.coerceAtLeast(1) else 0
-      (18.0 + (noteLines * 11.5) + 8.0)
-    }.toFloat()
-
-    val estEndP1 = p1Top + clinicalH + diagH + invH + injH + procH
-    return estEndP1 <= 680f
-  }
+  ): Boolean = computePageOneLayoutPlan(consultation, patient, height).procOnP1
 
   /**
    * Dynamically calculate how many A4 pages are needed strictly for the base EMR consultation.
@@ -201,6 +197,11 @@ object A4PdfNativeCanvasRenderer {
     val validInvs = consultation.suggestedInvestigations.filter { it.isNotBlank() }
     if (validInvs.isNotEmpty()) {
       estY += 16f + (Math.ceil(validInvs.size / 2.0).toFloat() * 14f)
+    }
+
+    val injItemsForCount = getTreatmentAndInjectionItems(consultation)
+    if (injItemsForCount.isNotEmpty()) {
+      estY += 19f + (injItemsForCount.size * 21f)
     }
 
     val contentBeforeInstructions = estY
@@ -451,32 +452,28 @@ object A4PdfNativeCanvasRenderer {
       currentY = drawDiagnosisBox(canvas, width, currentY, diagTextMulti)
     }
 
+    val layoutPlan = computePageOneLayoutPlan(consultation, patient, height)
+
     // 7. Suggested Diagnostic Investigations on Page 1 (if fits before 680pt)
-    val invH = if (consultation.suggestedInvestigations.isNotEmpty()) 16f + (Math.ceil(consultation.suggestedInvestigations.size / 2.0).toFloat() * 14f) else 0f
-    val invDrawnOnP1 = consultation.suggestedInvestigations.isNotEmpty() && (currentY + invH <= 680f)
-    if (invDrawnOnP1) {
+    if (layoutPlan.invOnP1 && consultation.suggestedInvestigations.isNotEmpty()) {
       currentY = drawSuggestedInvestigations(canvas, width, currentY, consultation.suggestedInvestigations)
     }
 
     // 8. Treatment & Injections on Page 1 (if fits before 680pt)
     val injItems = getTreatmentAndInjectionItems(consultation)
-    val injCount = injItems.size
-    val injH = if (injCount > 0) 16f + (injCount * 21f) else 0f
-    val injDrawnOnP1 = injCount > 0 && (currentY + injH <= 680f)
-    if (injDrawnOnP1) {
+    if (layoutPlan.injOnP1 && injItems.isNotEmpty()) {
       currentY = drawTreatmentAndInjections(canvas, width, currentY, consultation)
     }
 
     // 9. Clinical Procedures & Minor Surgery (Page 1 - placed above prescriptions)
     val validProcs = consultation.selectedProcedures.filter { it.name.isNotBlank() }
-    val procDrawnOnP1 = didProceduresFitOnPageOne(consultation, patient, height)
-    if (procDrawnOnP1 && validProcs.isNotEmpty()) {
+    if (layoutPlan.procOnP1 && validProcs.isNotEmpty()) {
       currentY = drawProceduresSection(canvas, width, currentY, validProcs, consultation.timestamp)
     }
 
     // 10. Prescription (Rx) (All take-home medications)
     val allRx = consultation.prescriptions
-    val rxRowsCanFit = calculateRxFitOnPageOne(consultation, patient, height)
+    val rxRowsCanFit = layoutPlan.rxCountOnP1
 
     if (rxRowsCanFit > 0 && allRx.isNotEmpty()) {
       val p1Rx = allRx.take(rxRowsCanFit)
@@ -490,7 +487,9 @@ object A4PdfNativeCanvasRenderer {
     paint.textAlign = Paint.Align.CENTER
     val continueNotice = if (rxRowsCanFit in 1 until allRx.size) {
       "▼ Continued on Page 2 (Remaining Prescriptions & Attending Physician Seal) ▼"
-    } else if (!procDrawnOnP1 && validProcs.isNotEmpty()) {
+    } else if (!layoutPlan.injOnP1 && injItems.isNotEmpty()) {
+      "▼ Continued on Page 2 (Treatment & Injections, Orders & Attending Physician Seal) ▼"
+    } else if (!layoutPlan.procOnP1 && validProcs.isNotEmpty()) {
       "▼ Continued on Page 2 (Clinical Procedures, Advice & Attending Physician Seal) ▼"
     } else {
       "▼ Continued on Page 2 (Patient Instructions, Review & Attending Physician Seal) ▼"
@@ -535,25 +534,24 @@ object A4PdfNativeCanvasRenderer {
     canvas.drawLine(22f, currentY + 16f, width - 22f, currentY + 16f, paint)
     currentY += 22f
 
-    // 2. Investigations on Page 2 (if overflowed from Page 1)
-    val invH = if (consultation.suggestedInvestigations.isNotEmpty()) 16f + (Math.ceil(consultation.suggestedInvestigations.size / 2.0).toFloat() * 14f) else 0f
-    // Compute P1 estimate to check if inv was drawn on P1
-    val rxRowsOnP1 = calculateRxFitOnPageOne(consultation, patient, height)
+    val layoutPlan = computePageOneLayoutPlan(consultation, patient, height)
+    val rxRowsOnP1 = layoutPlan.rxCountOnP1
     val allRx = consultation.prescriptions
 
-    // 3. Treatment & Injections on Page 2 (if overflowed from Page 1)
+    // 2. Investigations on Page 2 (if not drawn on Page 1)
+    if (consultation.suggestedInvestigations.isNotEmpty() && !layoutPlan.invOnP1) {
+      currentY = drawSuggestedInvestigations(canvas, width, currentY, consultation.suggestedInvestigations)
+    }
+
+    // 3. Treatment & Injections on Page 2 (always drawn if not drawn on Page 1)
     val injItems = getTreatmentAndInjectionItems(consultation)
-    val injCount = injItems.size
-    // If not drawn on Page 1, draw here
-    val hasInjections = injCount > 0
-    if (hasInjections && rxRowsOnP1 == 0) {
+    if (injItems.isNotEmpty() && !layoutPlan.injOnP1) {
       currentY = drawTreatmentAndInjections(canvas, width, currentY, consultation)
     }
 
     // 4. Clinical Procedures & Minor Surgery (drawn on Page 2 if not drawn on Page 1)
     val validProcs = consultation.selectedProcedures.filter { it.name.isNotBlank() }
-    val procsDrawnOnP1 = didProceduresFitOnPageOne(consultation, patient, height)
-    if (validProcs.isNotEmpty() && !procsDrawnOnP1) {
+    if (validProcs.isNotEmpty() && !layoutPlan.procOnP1) {
       currentY = drawProceduresSection(canvas, width, currentY, validProcs, consultation.timestamp)
     }
 
@@ -875,7 +873,7 @@ object A4PdfNativeCanvasRenderer {
 
     // 7. Clinical Summary & Examination Findings (Full History & Examination without truncation)
     val summaryLines = mutableListOf<String>()
-    val customClinicalSummary = ref?.clinicalSummary?.trim() ?: ""
+    val customClinicalSummary = (ref?.clinicalSummary?.trim() ?: "").replace("[BR]", "\n")
     val summaryPaint = Paint(paint).apply {
       textSize = 8f
       typeface = Typeface.DEFAULT
@@ -941,12 +939,34 @@ object A4PdfNativeCanvasRenderer {
 
     // 8. Medications Given / Current Regimen (Respect edited medications from referral modal)
     val editedMedText = ref?.currentMedicationsGiven?.trim() ?: ""
-    if (editedMedText.isNotBlank()) {
+    val fallbackMedText = buildString {
+      if (consultation.prescriptions.isNotEmpty()) {
+        consultation.prescriptions.forEach { rx ->
+          if (isNotEmpty()) append("\n")
+          append(rx.toReferralSummaryLine())
+        }
+      }
+      val injItems = getTreatmentAndInjectionItems(consultation)
+      if (injItems.isNotEmpty()) {
+        injItems.forEach { line ->
+          if (isNotEmpty()) append("\n")
+          append(if (line.startsWith("•")) line else "• $line")
+        }
+      }
+      val validProcs = consultation.selectedProcedures.filter { it.name.isNotBlank() }
+      validProcs.forEach { p ->
+        if (isNotEmpty()) append("\n")
+        val notePart = if (p.notes.isNotBlank()) " — ${p.notes}" else ""
+        append("• Procedure: ${p.name}$notePart")
+      }
+    }.trim()
+    val effectiveMedText = editedMedText.ifBlank { fallbackMedText }
+    if (effectiveMedText.isNotBlank()) {
       val medPaint = Paint(paint).apply {
         textSize = 8.5f
         typeface = Typeface.DEFAULT
       }
-      val medLines = editedMedText.lines().flatMap { line ->
+      val medLines = effectiveMedText.lines().flatMap { line ->
         val cleanLine = if (line.startsWith("•") || line.startsWith("-")) line else "• $line"
         if (cleanLine.isBlank()) listOf("") else wrapTextIntoLines(cleanLine, width - 56f, medPaint)
       }
@@ -976,8 +996,6 @@ object A4PdfNativeCanvasRenderer {
         mY += 12.5f
       }
       currentY += boxH + 8f
-    } else if (consultation.prescriptions.isNotEmpty()) {
-      currentY = drawPrescriptionsTable(canvas, width, currentY, consultation, isExpanded = false)
     }
 
     // 9. Closing appreciation
@@ -1627,24 +1645,31 @@ object A4PdfNativeCanvasRenderer {
     paint.color = Color.rgb(0x47, 0x55, 0x69)
     paint.textSize = 8.5f
     paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    val directionColX = 344f // Shifted 0.5 inch (36pt) left for wider direction text
     val colY = currentY + 12f
     canvas.drawText("#", 28f, colY, paint)
     canvas.drawText("DRUG & FORMULATION", 52f, colY, paint)
-    canvas.drawText("DOSAGE & DIRECTION", 380f, colY, paint)
+    canvas.drawText("DOSAGE & DIRECTION", directionColX, colY, paint)
     canvas.drawText("DURATION", width - 62f, colY, paint)
     currentY += 18f
 
     // Rows
     prescriptions.forEachIndexed { i, rx ->
       val idx = startIndex + i
-      val isCst = rx.isCst || rx.medicineId.startsWith("CST-") || rx.medicineId == "EXT-CST" || rx.name.startsWith("CST") || rx.name.contains("သောက်နေကြဆေး") || rx.instructions.contains("သောက်လက်စ")
+      val isStopped = rx.isStoppedEffective
+      val isCst = rx.isCstEffective
       val medName = rx.fullDisplayName
       val hasSpecificName = rx.name.isNotBlank() &&
         !rx.name.contains("သောက်နေကြဆေးများပုံမှန်သောက်ရန်") &&
+        !rx.name.contains("ယာယီ/အပြီး ရပ်နားရန်") &&
         rx.name != "CST (Continue Same Treatment)" &&
         rx.name != "(သောက်နေကြဆေးများပုံမှန်သောက်ရန်)"
 
-      val rawDirection = if (isCst && !hasSpecificName) "ပုံမှန်အတိုင်း" else formatDosageAndDirection(rx)
+      val rawDirection = when {
+        isStopped -> rx.frequency.ifBlank { "ဆေးရပ်ရန် (Discontinue)" }
+        isCst && !hasSpecificName -> "ပုံမှန်အတိုင်း"
+        else -> formatDosageAndDirection(rx)
+      }
       val directionText = rawDirection
         .replace("ပြင်ပဆေးဆိုင်တွင် ဝယ်ယူရန်", "")
         .replace("(ပြင်ပဆေးဆိုင်တွင် ဝယ်ယူရန်)", "")
@@ -1652,7 +1677,7 @@ object A4PdfNativeCanvasRenderer {
         .trim()
         .ifBlank { if (isCst) "ပုံမှန်အတိုင်း" else "-" }
 
-      val maxDirWidth = (width - 66f) - 380f
+      val maxDirWidth = (width - 66f) - directionColX
       paint.textSize = 8.5f
       paint.typeface = Typeface.DEFAULT
       val dirLines = mutableListOf<String>()
@@ -1688,37 +1713,54 @@ object A4PdfNativeCanvasRenderer {
 
       val baseDrug = if (rx.dosage.isNotBlank() && rx.dosage != "-" && !medName.contains(rx.dosage)) "$medName (${rx.dosage})" else medName
 
-      if (isCst && !hasSpecificName) {
+      if (isStopped && !hasSpecificName) {
+        paint.color = Color.rgb(0xB9, 0x1C, 0x1C)
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        canvas.drawText("သောက်လက်စသောက်ဆေးများ ရပ်နားရန် (Discontinue / Off)", 52f, textRowY, paint)
+        paint.typeface = Typeface.DEFAULT
+        canvas.drawText("ဆေးရပ်ရန်", directionColX, textRowY, paint)
+        canvas.drawText("STOP", width - 62f, textRowY, paint)
+      } else if (isCst && !hasSpecificName) {
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         canvas.drawText("သောက်လက်စသောက်ဆေးများ ပုံမှန်အတိုင်း ဆက်သောက်ရန်", 52f, textRowY, paint)
         paint.typeface = Typeface.DEFAULT
-        canvas.drawText("ပုံမှန်အတိုင်း", 380f, textRowY, paint)
+        canvas.drawText("ပုံမှန်အတိုင်း", directionColX, textRowY, paint)
         canvas.drawText("Continuous", width - 62f, textRowY, paint)
       } else {
         val prefix = when {
+          isStopped -> "[STOP ဆေးရပ်ရန်] "
           isCst -> "[CST ဆက်သောက်ရန်] "
           rx.isExternal -> "[External - ပြင်ပဝယ်] "
           else -> ""
         }
         val fullDrug = "$prefix$baseDrug"
-        paint.typeface = if (isCst) Typeface.create(Typeface.DEFAULT, Typeface.BOLD) else Typeface.DEFAULT
-        canvas.drawText(fullDrug.take(55), 52f, textRowY, paint)
+        paint.color = if (isStopped) Color.rgb(0xB9, 0x1C, 0x1C) else Color.rgb(0x21, 0x21, 0x21)
+        paint.typeface = if (isCst || isStopped) Typeface.create(Typeface.DEFAULT, Typeface.BOLD) else Typeface.DEFAULT
+        val maxDrugW = directionColX - 58f
+        var fittedDrug = fullDrug
+        if (paint.measureText(fittedDrug) > maxDrugW) {
+          while (fittedDrug.isNotEmpty() && paint.measureText("$fittedDrug…") > maxDrugW) {
+            fittedDrug = fittedDrug.dropLast(1)
+          }
+          fittedDrug = "$fittedDrug…"
+        }
+        canvas.drawText(fittedDrug, 52f, textRowY, paint)
 
         // Dosage & Direction (multi-line safe for tapering)
         paint.typeface = Typeface.DEFAULT
         dirLines.forEachIndexed { lIdx, lText ->
-          canvas.drawText(lText, 380f, textRowY + lIdx * 10.5f, paint)
+          canvas.drawText(lText, directionColX, textRowY + lIdx * 10.5f, paint)
         }
 
         // Duration (guaranteed to fit within 40pt column width without border overflow)
-        val durationText = if (isCst || rx.duration.contains("Continuous", ignoreCase = true) || rx.duration.contains("ပုံမှန်")) {
-          "Cont."
-        } else {
-          rx.duration.ifBlank { "5 Days" }
+        val durationText = when {
+          isStopped -> "STOP"
+          isCst || rx.duration.contains("Continuous", ignoreCase = true) || rx.duration.contains("ပုံမှန်") -> "Cont."
+          else -> rx.duration.ifBlank { "5 Days" }
         }
         val maxDurWidth = 40f
         val fittedDur = if (paint.measureText(durationText) > maxDurWidth) {
-          if (isCst) "Cont." else {
+          if (isStopped) "STOP" else if (isCst) "Cont." else {
             var trimmed = durationText
             while (trimmed.isNotEmpty() && paint.measureText("$trimmed.") > maxDurWidth) {
               trimmed = trimmed.dropLast(1)

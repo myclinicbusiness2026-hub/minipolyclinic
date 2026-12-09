@@ -773,6 +773,7 @@ private fun buildPatientAuditUsageGroups(
         val isTopical = isTopicalForm(itemName, drug.medicineId)
         val catKey = if (isTopical) "TOPICAL" else "ORAL"
         val catLabel = when {
+          drug.isStopped -> "STOP Rx"
           drug.isExternal || drug.isCst -> if (isTopical) "External Topical" else "External Rx"
           isTopical -> "Topical"
           else -> "Oral Rx"
@@ -790,9 +791,9 @@ private fun buildPatientAuditUsageGroups(
             categoryLabel = catLabel,
             detailText = meta,
             qtyDisplay = drug.quantity.toString(),
-            unitPrice = if (drug.isExternal || drug.isCst) 0.0 else drug.unitPrice,
-            totalCost = if (drug.isExternal || drug.isCst) 0.0 else drug.unitPrice * drug.quantity,
-            isExternal = drug.isExternal || drug.isCst
+            unitPrice = if (drug.isExternal || drug.isCst || drug.isStopped) 0.0 else drug.unitPrice,
+            totalCost = if (drug.isExternal || drug.isCst || drug.isStopped) 0.0 else drug.unitPrice * drug.quantity,
+            isExternal = drug.isExternal || drug.isCst || drug.isStopped
           )
         )
       }

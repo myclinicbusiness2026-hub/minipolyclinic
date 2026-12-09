@@ -23,13 +23,15 @@ import com.example.model.PrescribedDrug
 import com.example.ui.theme.*
 import java.text.NumberFormat
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PrescriptionBuilderCard(
   prescribedDrugs: List<PrescribedDrug>,
   onOpenAddDrug: () -> Unit,
   onRemoveDrug: (Int) -> Unit,
   currencyFmt: NumberFormat,
-  onAddCstDrug: (() -> Unit)? = null
+  onAddCstDrug: (() -> Unit)? = null,
+  onAddStopDrug: (() -> Unit)? = null
 ) {
   Card(
     modifier = Modifier.fillMaxWidth(),
@@ -38,57 +40,95 @@ fun PrescriptionBuilderCard(
     border = CardDefaults.outlinedCardBorder()
   ) {
     Column(modifier = Modifier.padding(10.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Column {
-          Text("Prescriptions (Rx)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = SkyBluePrimary)
-          Text("${prescribedDrugs.size} items prescribed", fontSize = 10.sp, color = SlateMuted)
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          if (onAddCstDrug != null) {
-            val hasCst = prescribedDrugs.any { it.isCst || it.medicineId == "EXT-CST" || it.name.contains("သောက်နေကြဆေး") || it.name.startsWith("CST") || it.instructions.contains("သောက်လက်စ") }
-            Surface(
-              shape = RoundedCornerShape(6.dp),
-              color = if (hasCst) Color(0xFFDBEAFE) else Color(0xFFEFF6FF),
-              border = BorderStroke(1.dp, if (hasCst) Color(0xFF2563EB) else Color(0xFF93C5FD)),
-              modifier = Modifier
-                .height(30.dp)
-                .clickable { onAddCstDrug() }
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-              ) {
-                Text(
-                  if (hasCst) "✓ CST" else "+ CST",
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = if (hasCst) Color(0xFF1D4ED8) else Color(0xFF2563EB)
-                )
-                Text(
-                  "(ဆက်သောက်ရန်)",
-                  fontSize = 9.sp,
-                  color = if (hasCst) Color(0xFF1E40AF) else Color(0xFF3B82F6)
-                )
-              }
-            }
+      Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text("Prescriptions (Rx)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = SkyBluePrimary)
+            Text("${prescribedDrugs.size} items prescribed", fontSize = 10.sp, color = SlateMuted)
           }
 
           Button(
             onClick = onOpenAddDrug,
             colors = ButtonDefaults.buttonColors(containerColor = SkyBluePrimary),
             shape = RoundedCornerShape(6.dp),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
             modifier = Modifier.height(30.dp)
           ) {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
             Spacer(modifier = Modifier.width(4.dp))
             Text("Add Rx", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+          }
+        }
+
+        if (onAddCstDrug != null || onAddStopDrug != null) {
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+          ) {
+            if (onAddCstDrug != null) {
+              val hasCst = prescribedDrugs.any { it.isCstEffective }
+              Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = if (hasCst) Color(0xFFDBEAFE) else Color(0xFFEFF6FF),
+                border = BorderStroke(1.dp, if (hasCst) Color(0xFF2563EB) else Color(0xFF93C5FD)),
+                modifier = Modifier
+                  .height(30.dp)
+                  .clickable { onAddCstDrug() }
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 9.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                  Text(
+                    if (hasCst) "✓ CST" else "+ CST",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (hasCst) Color(0xFF1D4ED8) else Color(0xFF2563EB)
+                  )
+                  Text(
+                    "(ဆက်သောက်ရန်)",
+                    fontSize = 9.sp,
+                    color = if (hasCst) Color(0xFF1E40AF) else Color(0xFF3B82F6)
+                  )
+                }
+              }
+            }
+
+            if (onAddStopDrug != null) {
+              val hasStop = prescribedDrugs.any { it.isStoppedEffective }
+              Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = if (hasStop) Color(0xFFFEE2E2) else Color(0xFFFEF2F2),
+                border = BorderStroke(1.dp, if (hasStop) Color(0xFFDC2626) else Color(0xFFFCA5A5)),
+                modifier = Modifier
+                  .height(30.dp)
+                  .clickable { onAddStopDrug() }
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 9.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                  Text(
+                    if (hasStop) "⛔ STOP" else "⛔ STOP",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFB91C1C)
+                  )
+                  Text(
+                    "(ဆေးရပ်ရန်)",
+                    fontSize = 9.sp,
+                    color = Color(0xFFDC2626)
+                  )
+                }
+              }
+            }
           }
         }
       }
@@ -119,12 +159,32 @@ fun PrescriptionBuilderCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
           ) {
-            val isCst = drug.isCst || drug.medicineId.startsWith("CST-") || drug.medicineId == "EXT-CST" || drug.name.contains("သောက်နေကြဆေး") || drug.name.startsWith("CST") || drug.instructions.contains("သောက်လက်စ")
+            val isStopped = drug.isStoppedEffective
+            val isCst = drug.isCstEffective
             val isExt = drug.isExternal || drug.medicineId.startsWith("EXT-")
-            val hasSpecificName = drug.name.isNotBlank() && !drug.name.contains("သောက်နေကြဆေးများပုံမှန်သောက်ရန်") && drug.name != "CST (Continue Same Treatment)"
+            val hasSpecificName = drug.name.isNotBlank() &&
+              !drug.name.contains("သောက်နေကြဆေးများပုံမှန်သောက်ရန်") &&
+              !drug.name.contains("ယာယီ/အပြီး ရပ်နားရန်") &&
+              drug.name != "CST (Continue Same Treatment)"
 
             Column(modifier = Modifier.weight(1f)) {
-              if (isCst && !hasSpecificName) {
+              if (isStopped) {
+                Text(
+                  "${index + 1}. ${if (hasSpecificName) "${drug.name}${if (drug.dosage.isNotBlank() && !drug.name.contains(drug.dosage)) " (${drug.dosage})" else ""}" else "သောက်လက်စသောက်ဆေးများ ရပ်နားရန် (STOP)"}",
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 11.sp,
+                  color = Color(0xFFB91C1C),
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                  "${drug.frequency.ifBlank { "ဆေးရပ်ရန်" }} • (ဆေးရပ်နားရန် / 0 Ks)",
+                  fontSize = 10.sp,
+                  color = Color(0xFFDC2626),
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              } else if (isCst && !hasSpecificName) {
                 Text(
                   "${index + 1}. သောက်လက်စသောက်ဆေးများ ပုံမှန်အတိုင်းဆက်သောက်ရန်",
                   fontWeight = FontWeight.Bold,
@@ -172,7 +232,21 @@ fun PrescriptionBuilderCard(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-              if (isCst) {
+              if (isStopped) {
+                Surface(
+                  color = Color(0xFFFEE2E2),
+                  shape = RoundedCornerShape(4.dp),
+                  border = BorderStroke(0.8.dp, Color(0xFFDC2626))
+                ) {
+                  Text(
+                    "STOP (ရပ်ရန်)",
+                    fontSize = 9.sp,
+                    color = Color(0xFFB91C1C),
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                  )
+                }
+              } else if (isCst) {
                 Surface(
                   color = Color(0xFFE0F2FE),
                   shape = RoundedCornerShape(4.dp),

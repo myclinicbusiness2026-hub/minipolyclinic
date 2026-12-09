@@ -1805,6 +1805,7 @@ fun DoctorConsultationScreen(
       patient = activePatient,
       medicines = medicines,
       clinicSettings = clinicSettings,
+      procedures = procedures,
       doctorName = effectiveDoctor.first,
       initialCard = editingTreatmentIndex?.let { orderedTreatmentCards.getOrNull(it) },
       onDismiss = {
@@ -1891,11 +1892,21 @@ fun DoctorConsultationScreen(
       initialRecord = referralState,
       diagnosisDefault = selectedDiagnoses.firstOrNull() ?: assessment,
       clinicalSummaryDefault = buildString {
-        if (subjective.isNotBlank()) append("History & Presentation: $subjective\n")
+        if (subjective.isNotBlank()) append("History & Presentation:\n${subjective.replace("[BR]", "\n")}\n")
         if (objective.isNotBlank()) append("Clinical Examination: $objective\n")
         if (assessment.isNotBlank()) append("Assessment: $assessment")
       }.trim().ifBlank { assessment },
-      currentMedicationsDefault = prescribedDrugs.joinToString("\n") { "• ${it.name} ${it.dosage} - ${it.frequency} (${it.duration})" },
+      currentMedicationsDefault = buildList {
+        prescribedDrugs.forEach { add(it.toReferralSummaryLine()) }
+        orderedTreatmentCards.forEach { tc ->
+          val line = tc.orderSummaryText
+          add(if (line.startsWith("•")) line else "• $line")
+        }
+        selectedProcedures.filter { it.name.isNotBlank() }.forEach { proc ->
+          val notePart = if (proc.notes.isNotBlank()) " — ${proc.notes}" else ""
+          add("• Procedure: ${proc.name}$notePart")
+        }
+      }.joinToString("\n"),
       onDismiss = { showReferralModal = false },
       onSave = { record ->
         referralState = record
@@ -2156,15 +2167,33 @@ private fun ConsultationLabResultsCard(
               if (testItem.parameters.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(testItem.testName, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = SlateDark)
+                val isCbcPanel = testItem.isHematologyCbcPanel()
                 testItem.parameters.forEach { res ->
                   val isHigh = res.flag.contains("High", ignoreCase = true)
                   val isLow = res.flag.contains("Low", ignoreCase = true)
+                  val isCbcHeadline = isCbcPanel && res.isCbcMainHeadline()
                   Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .then(
+                        if (isCbcHeadline) {
+                          Modifier
+                            .background(Color(0xFFE0F2FE), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                        } else {
+                          Modifier.padding(start = if (isCbcPanel) 10.dp else 0.dp, top = 1.dp, bottom = 1.dp)
+                        }
+                      ),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                   ) {
-                    Text(res.name, fontSize = 9.5.sp, color = DarkGrayText, modifier = Modifier.weight(1.2f))
+                    Text(
+                      res.name,
+                      fontSize = 9.5.sp,
+                      fontWeight = if (isCbcHeadline) FontWeight.Bold else FontWeight.Normal,
+                      color = if (isCbcHeadline) Color(0xFF0C4A6E) else DarkGrayText,
+                      modifier = Modifier.weight(1.2f)
+                    )
                     Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                       Text(
                         res.result,

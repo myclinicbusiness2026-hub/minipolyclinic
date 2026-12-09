@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,6 +31,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.model.ClinicSettings
 import com.example.model.Medicine
 import com.example.model.Patient
+import com.example.model.ProcedureItem
 import com.example.ui.screens.treatment.CocktailDrugItem
 import com.example.ui.screens.treatment.DRESSING_PRESETS
 import com.example.ui.screens.treatment.NEBULIZATION_PRESETS
@@ -38,6 +40,7 @@ import com.example.ui.screens.treatment.TreatmentCardFactory
 import com.example.ui.screens.treatment.TreatmentConsumable
 import com.example.ui.screens.treatment.TreatmentOrderMode
 import com.example.ui.screens.treatment.TreatmentRoute
+import com.example.ui.screens.treatment.TreatmentStatus
 import com.example.ui.screens.treatment.applyDefaultNebulizationConsumable
 import com.example.ui.screens.treatment.clearAutoNebulizationConsumables
 import com.example.ui.theme.*
@@ -285,6 +288,7 @@ fun AddTreatmentOrderModal(
   medicines: List<Medicine>,
   clinicSettings: ClinicSettings,
   doctorName: String,
+  procedures: List<ProcedureItem> = emptyList(),
   initialCard: TreatmentCard? = null,
   onDismiss: () -> Unit,
   onConfirm: (TreatmentCard) -> Unit
@@ -348,10 +352,10 @@ fun AddTreatmentOrderModal(
     mutableStateOf((initialCard?.totalDays ?: 1).coerceAtLeast(1).toString())
   }
   var medFeeText by remember(initialCard) { mutableStateOf((initialCard?.medicationFee?.toInt() ?: 0).toString()) }
-  var sessionFeeText by remember(initialCard, selectedRoute) {
+  var sessionFeeText by remember(initialCard, selectedRoute, procedures) {
     mutableStateOf(
       initialCard?.sessionFee?.toInt()?.toString()
-        ?: (if (initialCard?.route == TreatmentRoute.DRESSING) "5000" else selectedRoute.getDefaultFee(clinicSettings).toInt().toString())
+        ?: selectedRoute.getEffectiveFee(clinicSettings, procedures).toInt().toString()
     )
   }
   var instructions by remember(initialCard) {
@@ -363,7 +367,18 @@ fun AddTreatmentOrderModal(
   }
   var searchQuery by remember { mutableStateOf("") }
   var splitVialMode by remember { mutableStateOf(false) }
+  val context = LocalContext.current
   val isAfternoonOrEveningStart = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 12 }
+  val todayIsoDefault = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+  val tomorrowIsoDefault = remember {
+    val c = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, 1) }
+    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(c.time)
+  }
+  var startDateStr by remember(initialCard) {
+    mutableStateOf(initialCard?.sessions?.firstOrNull()?.scheduledDate?.takeIf { it.isNotBlank() } ?: todayIsoDefault)
+  }
+  var customStartTimeLabel by remember(initialCard) { mutableStateOf<String?>(null) }
+  var customStartHour24 by remember(initialCard) { mutableStateOf<Int?>(null) }
   var skipPassedSlotsToday by remember(initialCard) { mutableStateOf(initialCard == null && isAfternoonOrEveningStart) }
   var preserveTotalDoses by remember(initialCard) { mutableStateOf(true) }
   var singleDrugQty by remember(initialCard) {
@@ -414,7 +429,7 @@ fun AddTreatmentOrderModal(
 
   val days = totalDaysText.toIntOrNull() ?: 1
   val medFee = if (isPatientSupplied && orderMode != TreatmentOrderMode.WOUND_DRESSING) 0.0 else (medFeeText.toDoubleOrNull() ?: 0.0)
-  val sessionFee = sessionFeeText.toDoubleOrNull() ?: selectedRoute.getDefaultFee(clinicSettings)
+  val sessionFee = sessionFeeText.toDoubleOrNull() ?: selectedRoute.getEffectiveFee(clinicSettings, procedures)
 
   val isMobilePortrait = LocalConfiguration.current.screenWidthDp < 600
   Dialog(
@@ -524,7 +539,7 @@ fun AddTreatmentOrderModal(
                     isCocktail = false
                     clearAutoNebulizationConsumables(consumablesList)
                     if (selectedRoute == TreatmentRoute.DRESSING || selectedRoute == TreatmentRoute.NEBULIZATION) selectedRoute = TreatmentRoute.IV_PUSH
-                    sessionFeeText = selectedRoute.getDefaultFee(clinicSettings).toInt().toString()
+                    sessionFeeText = selectedRoute.getEffectiveFee(clinicSettings, procedures).toInt().toString()
                     if (medicationName.contains("Dressing", ignoreCase = true) || medicationName.contains("Stitch", ignoreCase = true) || medicationName.contains("Nebulization", ignoreCase = true)) {
                       medicationName = ""
                       dosage = ""
@@ -557,7 +572,7 @@ fun AddTreatmentOrderModal(
                     if (selectedRoute == TreatmentRoute.IM || selectedRoute == TreatmentRoute.DRESSING || selectedRoute == TreatmentRoute.NEBULIZATION) {
                       selectedRoute = TreatmentRoute.IV_INFUSION
                     }
-                    sessionFeeText = selectedRoute.getDefaultFee(clinicSettings).toInt().toString()
+                    sessionFeeText = selectedRoute.getEffectiveFee(clinicSettings, procedures).toInt().toString()
                     if (!isPatientSupplied) {
                       medFeeText = cocktailItems.sumOf { it.totalPrice }.toInt().toString()
                     }
@@ -586,7 +601,7 @@ fun AddTreatmentOrderModal(
                     isCocktail = false
                     clearAutoNebulizationConsumables(consumablesList)
                     selectedRoute = TreatmentRoute.DRESSING
-                    sessionFeeText = "5000"
+                    sessionFeeText = TreatmentRoute.DRESSING.getEffectiveFee(clinicSettings, procedures).toInt().toString()
                     if (medicationName.isBlank() || medicationName == "IV Cocktail Mix" || medicationName.contains("Nebulization", ignoreCase = true)) {
                       medicationName = "Regular Clean Dressing"
                       dosage = "Aseptic Clean Dressing"
@@ -617,7 +632,7 @@ fun AddTreatmentOrderModal(
                     orderMode = TreatmentOrderMode.NEBULIZATION
                     isCocktail = false
                     selectedRoute = TreatmentRoute.NEBULIZATION
-                    sessionFeeText = "3000"
+                    sessionFeeText = TreatmentRoute.NEBULIZATION.getEffectiveFee(clinicSettings, procedures).toInt().toString()
                     if (medicationName.isBlank() || medicationName.contains("Dressing", ignoreCase = true) || medicationName == "IV Cocktail Mix") {
                       medicationName = "Ventolin (Salbutamol) Nebulization"
                       dosage = "2.5mg (1 neb)"
@@ -1198,7 +1213,7 @@ fun AddTreatmentOrderModal(
                     onClick = {
                       medicationName = preset.fullName
                       dosage = preset.dosage
-                      sessionFeeText = preset.fee.toInt().toString()
+                      sessionFeeText = TreatmentRoute.NEBULIZATION.getEffectiveFee(clinicSettings, procedures).toInt().toString()
                       frequency = preset.frequency
                       totalDaysText = preset.days.toString()
                       instructions = preset.instructions
@@ -1439,7 +1454,7 @@ fun AddTreatmentOrderModal(
                 selected = isSel,
                 onClick = {
                   selectedRoute = r
-                  sessionFeeText = r.getDefaultFee(clinicSettings).toInt().toString()
+                  sessionFeeText = r.getEffectiveFee(clinicSettings, procedures).toInt().toString()
                 },
                 label = { Text(r.label, fontSize = 10.sp) },
                 colors = FilterChipDefaults.filterChipColors(
@@ -1523,18 +1538,102 @@ fun AddTreatmentOrderModal(
             }
           }
 
+          // Start Date & Start Time Picker Row (Today / Tomorrow / Custom DatePicker)
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            FilterChip(
+              selected = startDateStr == todayIsoDefault,
+              onClick = { startDateStr = todayIsoDefault },
+              label = { Text("ယနေ့ (Today)", fontSize = 9.5.sp) }
+            )
+            FilterChip(
+              selected = startDateStr == tomorrowIsoDefault,
+              onClick = { startDateStr = tomorrowIsoDefault },
+              label = { Text("မနက်ဖြန် (Tomorrow)", fontSize = 9.5.sp) }
+            )
+            OutlinedButton(
+              onClick = {
+                val cal = java.util.Calendar.getInstance()
+                try {
+                  SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(startDateStr)?.let { cal.time = it }
+                } catch (_: Exception) {}
+                android.app.DatePickerDialog(
+                  context,
+                  { _, y, m, day ->
+                    startDateStr = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, day)
+                  },
+                  cal.get(java.util.Calendar.YEAR),
+                  cal.get(java.util.Calendar.MONTH),
+                  cal.get(java.util.Calendar.DAY_OF_MONTH)
+                ).show()
+              },
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+              modifier = Modifier.height(30.dp)
+            ) {
+              Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(13.dp), tint = MedicalGreen)
+              Spacer(modifier = Modifier.width(4.dp))
+              Text("စတင်ရက်: $startDateStr", fontSize = 9.5.sp, color = SlateDark)
+            }
+            OutlinedButton(
+              onClick = {
+                val cal = java.util.Calendar.getInstance()
+                android.app.TimePickerDialog(
+                  context,
+                  { _, hourOfDay, minute ->
+                    val amPm = if (hourOfDay >= 12) "PM" else "AM"
+                    val hour12 = when {
+                      hourOfDay == 0 -> 12
+                      hourOfDay > 12 -> hourOfDay - 12
+                      else -> hourOfDay
+                    }
+                    customStartTimeLabel = String.format(Locale.US, "%02d:%02d %s", hour12, minute, amPm)
+                    customStartHour24 = hourOfDay
+                  },
+                  cal.get(java.util.Calendar.HOUR_OF_DAY),
+                  cal.get(java.util.Calendar.MINUTE),
+                  false
+                ).show()
+              },
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+              modifier = Modifier.height(30.dp)
+            ) {
+              Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(13.dp), tint = Color(0xFF0284C7))
+              Spacer(modifier = Modifier.width(4.dp))
+              Text(if (customStartTimeLabel != null) customStartTimeLabel!! else "အချိန်: Auto", fontSize = 9.5.sp, color = SlateDark)
+            }
+            if (customStartTimeLabel != null) {
+              TextButton(
+                onClick = {
+                  customStartTimeLabel = null
+                  customStartHour24 = null
+                },
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                modifier = Modifier.height(28.dp)
+              ) {
+                Text("Auto", fontSize = 9.sp, color = SlateMuted)
+              }
+            }
+          }
+
           // Smart Start Time / Evening Scheduling Policy + Live Session Preview
           val isMultiDailyFreq = frequency.contains("12", true) || frequency.contains("BD", true) ||
             frequency.contains("8", true) || frequency.contains("TDS", true)
-          if (!frequency.contains("Stat", true) && (isMultiDailyFreq || isAfternoonOrEveningStart)) {
-            val todayPreviewIso = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
-            val previewSessions = remember(frequency, days, skipPassedSlotsToday, preserveTotalDoses, todayPreviewIso) {
+          val isFutureStartDate = startDateStr > todayIsoDefault
+          if (isFutureStartDate || (!frequency.contains("Stat", true) && (isMultiDailyFreq || isAfternoonOrEveningStart))) {
+            val previewSessions = remember(frequency, days, startDateStr, skipPassedSlotsToday, preserveTotalDoses, customStartTimeLabel, customStartHour24) {
               TreatmentCardFactory.generateSessions(
-                startDateStr = todayPreviewIso,
+                startDateStr = startDateStr,
                 frequency = frequency.ifBlank { "Stat" },
                 days = days,
-                skipPassedSlotsToday = skipPassedSlotsToday,
-                preserveTotalDoses = preserveTotalDoses
+                skipPassedSlotsToday = if (isFutureStartDate) false else skipPassedSlotsToday,
+                preserveTotalDoses = preserveTotalDoses,
+                firstSessionTimeLabel = customStartTimeLabel,
+                customStartHour24 = customStartHour24
               )
             }
             Surface(
@@ -1545,43 +1644,45 @@ fun AddTreatmentOrderModal(
             ) {
               Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                  "စတင်ထိုးမည့် အချိန်ဇယား (Schedule Mode — ယနေ့စုစုပေါင်း ${previewSessions.count { it.scheduledDate == todayPreviewIso }} ကြိမ် / စုစုပေါင်း ${previewSessions.size} Doses):",
+                  "စတင်ထိုးမည့် အချိန်ဇယား (Schedule • $startDateStr တွင် ${previewSessions.count { it.scheduledDate == startDateStr }} ကြိမ် / စုစုပေါင်း ${previewSessions.size} Doses):",
                   fontSize = 10.sp,
                   fontWeight = FontWeight.Bold,
                   color = MedicalGreenDark
                 )
-                Row(
-                  modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                  horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                  FilterChip(
-                    selected = skipPassedSlotsToday && preserveTotalDoses,
-                    onClick = {
-                      skipPassedSlotsToday = true
-                      preserveTotalDoses = true
-                    },
-                    label = { Text("ယခုအချိန်မှစ • Dose ပြည့် (${previewSessions.size})", fontSize = 9.5.sp) }
-                  )
-                  FilterChip(
-                    selected = skipPassedSlotsToday && !preserveTotalDoses,
-                    onClick = {
-                      skipPassedSlotsToday = true
-                      preserveTotalDoses = false
-                    },
-                    label = { Text("ယခုအချိန်မှစ • ရက်သတ်မှတ်", fontSize = 9.5.sp) }
-                  )
-                  FilterChip(
-                    selected = !skipPassedSlotsToday,
-                    onClick = {
-                      skipPassedSlotsToday = false
-                      preserveTotalDoses = true
-                    },
-                    label = { Text("မနက်မှစ (တစ်နေ့အကြိမ်စုံ)", fontSize = 9.5.sp) }
-                  )
+                if (!isFutureStartDate && !frequency.contains("Stat", true)) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                  ) {
+                    FilterChip(
+                      selected = skipPassedSlotsToday && preserveTotalDoses,
+                      onClick = {
+                        skipPassedSlotsToday = true
+                        preserveTotalDoses = true
+                      },
+                      label = { Text("ယခုအချိန်မှစ • Dose ပြည့် (${previewSessions.size})", fontSize = 9.5.sp) }
+                    )
+                    FilterChip(
+                      selected = skipPassedSlotsToday && !preserveTotalDoses,
+                      onClick = {
+                        skipPassedSlotsToday = true
+                        preserveTotalDoses = false
+                      },
+                      label = { Text("ယခုအချိန်မှစ • ရက်သတ်မှတ်", fontSize = 9.5.sp) }
+                    )
+                    FilterChip(
+                      selected = !skipPassedSlotsToday,
+                      onClick = {
+                        skipPassedSlotsToday = false
+                        preserveTotalDoses = true
+                      },
+                      label = { Text("မနက်မှစ (တစ်နေ့အကြိမ်စုံ)", fontSize = 9.5.sp) }
+                    )
+                  }
                 }
                 Text(
                   previewSessions.take(8).joinToString(" • ") { s ->
-                    val dayTag = if (s.scheduledDate == todayPreviewIso) "Today" else s.scheduledDate.takeLast(5)
+                    val dayTag = if (s.scheduledDate == todayIsoDefault) "Today" else s.scheduledDate.takeLast(5)
                     "D${s.sessionNumber}:$dayTag ${s.scheduledTime}"
                   } + if (previewSessions.size > 8) " … (+${previewSessions.size - 8})" else "",
                   fontSize = 9.sp,
@@ -1841,24 +1942,32 @@ fun AddTreatmentOrderModal(
               }
 
               val sessions = TreatmentCardFactory.generateSessions(
-                startDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
+                startDateStr = startDateStr,
                 frequency = frequency.ifBlank { "Stat" },
                 days = days,
                 medicationFee = medFee,
                 sessionFee = sessionFee,
                 splitVialMode = splitVialMode,
                 consumables = consumablesList.toList(),
-                skipPassedSlotsToday = skipPassedSlotsToday,
-                preserveTotalDoses = preserveTotalDoses
+                skipPassedSlotsToday = if (startDateStr > todayIsoDefault) false else skipPassedSlotsToday,
+                preserveTotalDoses = preserveTotalDoses,
+                firstSessionTimeLabel = customStartTimeLabel,
+                customStartHour24 = customStartHour24
               )
               val finalSessions = sessions.mapIndexed { idx, s ->
                 val prev = initialCard?.sessions?.getOrNull(idx)
-                if (prev != null) {
+                if (prev != null && prev.status == TreatmentStatus.COMPLETED) {
                   prev.copy(
                     medicationFee = medFee,
                     sessionFee = sessionFee,
                     consumables = consumablesList.toList(),
                     isPrepaid = !isPayPerVisit
+                  )
+                } else if (prev != null) {
+                  s.copy(
+                    id = prev.id,
+                    invoiceId = prev.invoiceId,
+                    isPrepaid = prev.isPrepaid || !isPayPerVisit
                   )
                 } else {
                   if (!isPayPerVisit) s.copy(isPrepaid = true) else s

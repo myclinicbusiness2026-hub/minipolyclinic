@@ -1314,15 +1314,33 @@ private fun PatientDetailedEmrPane(
               if (testItem.parameters.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(testItem.testName, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = SlateDark)
+                val isCbcPanel = testItem.isHematologyCbcPanel()
                 testItem.parameters.forEach { res ->
                   val isHigh = res.flag.contains("High", ignoreCase = true)
                   val isLow = res.flag.contains("Low", ignoreCase = true)
+                  val isCbcHeadline = isCbcPanel && res.isCbcMainHeadline()
                   Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 1.5.dp),
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .then(
+                        if (isCbcHeadline) {
+                          Modifier
+                            .background(Color(0xFFE0F2FE), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 2.5.dp)
+                        } else {
+                          Modifier.padding(start = if (isCbcPanel) 10.dp else 0.dp, top = 1.5.dp, bottom = 1.5.dp)
+                        }
+                      ),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                   ) {
-                    Text(res.name, fontSize = 10.sp, color = DarkGrayText, modifier = Modifier.weight(1.3f))
+                    Text(
+                      res.name,
+                      fontSize = 10.sp,
+                      fontWeight = if (isCbcHeadline) FontWeight.Bold else FontWeight.Normal,
+                      color = if (isCbcHeadline) Color(0xFF0C4A6E) else DarkGrayText,
+                      modifier = Modifier.weight(1.3f)
+                    )
                     Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                       Text(
                         res.result,
@@ -1419,13 +1437,17 @@ private fun PatientMedConsumableUsageCard(
             PatientUsageEntry(
               date = dateStr,
               name = displayName,
-              categoryLabel = if (drug.isExternal) "External Rx" else "Rx ဆေး",
+              categoryLabel = when {
+                drug.isStopped -> "STOP Rx"
+                drug.isExternal -> "External Rx"
+                else -> "Rx ဆေး"
+              },
               isConsumable = false,
               detailText = metaParts,
               qtyDisplay = drug.quantity.toString(),
-              unitPrice = if (drug.isExternal || drug.isCst) 0.0 else drug.unitPrice,
-              totalCost = if (drug.isExternal || drug.isCst) 0.0 else drug.unitPrice * drug.quantity,
-              isExternal = drug.isExternal || drug.isCst
+              unitPrice = if (drug.isExternal || drug.isCst || drug.isStopped) 0.0 else drug.unitPrice,
+              totalCost = if (drug.isExternal || drug.isCst || drug.isStopped) 0.0 else drug.unitPrice * drug.quantity,
+              isExternal = drug.isExternal || drug.isCst || drug.isStopped
             )
           )
         }

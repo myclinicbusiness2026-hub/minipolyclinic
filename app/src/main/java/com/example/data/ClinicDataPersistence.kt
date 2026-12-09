@@ -882,6 +882,7 @@ object ClinicDataPersistence {
           put("instructions", rx.instructions)
           put("isExternal", rx.isExternal)
           put("isCst", rx.isCst)
+          put("isStopped", rx.isStopped)
         }
         rxArr.put(rObj)
       }
@@ -990,7 +991,8 @@ object ClinicDataPersistence {
             unitPrice = ro.optDouble("unitPrice", 0.0),
             instructions = ro.optString("instructions"),
             isExternal = ro.optBoolean("isExternal", false),
-            isCst = ro.optBoolean("isCst", false)
+            isCst = ro.optBoolean("isCst", false),
+            isStopped = ro.optBoolean("isStopped", false)
           )
         )
       }
@@ -1698,6 +1700,7 @@ object ClinicDataPersistence {
       put("defaultIvInfusionFee", s.defaultIvInfusionFee)
       put("defaultNebulizerFee", s.defaultNebulizerFee)
       put("defaultDepoFee", s.defaultDepoFee)
+      put("defaultDressingFee", s.defaultDressingFee)
       put("defaultDocumentationFee", s.defaultDocumentationFee)
       put("allowQuickLogin", s.allowQuickLogin)
       put("thermalPaperWidthMm", s.thermalPaperWidthMm)
@@ -1764,6 +1767,7 @@ object ClinicDataPersistence {
       defaultIvInfusionFee = if (o.has("defaultIvInfusionFee")) o.optDouble("defaultIvInfusionFee", fallback.defaultIvInfusionFee) else fallback.defaultIvInfusionFee,
       defaultNebulizerFee = if (o.has("defaultNebulizerFee")) o.optDouble("defaultNebulizerFee", fallback.defaultNebulizerFee) else fallback.defaultNebulizerFee,
       defaultDepoFee = if (o.has("defaultDepoFee")) o.optDouble("defaultDepoFee", fallback.defaultDepoFee) else fallback.defaultDepoFee,
+      defaultDressingFee = if (o.has("defaultDressingFee")) o.optDouble("defaultDressingFee", fallback.defaultDressingFee) else fallback.defaultDressingFee,
       defaultDocumentationFee = if (o.has("defaultDocumentationFee")) o.optDouble("defaultDocumentationFee", fallback.defaultDocumentationFee) else fallback.defaultDocumentationFee,
       allowQuickLogin = o.optBoolean("allowQuickLogin", fallback.allowQuickLogin),
       thermalPaperWidthMm = if (o.has("thermalPaperWidthMm")) o.optInt("thermalPaperWidthMm", fallback.thermalPaperWidthMm) else fallback.thermalPaperWidthMm,
