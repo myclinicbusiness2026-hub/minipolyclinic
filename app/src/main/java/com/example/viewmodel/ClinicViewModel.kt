@@ -22,8 +22,12 @@ import com.example.sync.SyncPayloadParser
 import com.example.util.BurmeseDateUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -90,6 +94,26 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
 
   private val _treatmentCards = MutableStateFlow<List<TreatmentCard>>(emptyList())
   val treatmentCards: StateFlow<List<TreatmentCard>> = _treatmentCards.asStateFlow()
+
+  val dueFollowUpCount: StateFlow<Int> = combine(
+    _patients,
+    _vaccines,
+    _consultations,
+    _treatmentCards,
+    _invoices
+  ) { pats, vacs, cons, cards, invs ->
+    val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    com.example.ui.components.buildActiveFollowUpPatientsList(
+      patients = pats,
+      vaccines = vacs,
+      todayStr = today,
+      consultations = cons,
+      treatmentCards = cards,
+      invoices = invs
+    ).count { !it.isReminderSent }
+  }
+    .flowOn(Dispatchers.Default)
+    .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
   private val _labOrders = MutableStateFlow<List<LabOrder>>(emptyList())
   val labOrders: StateFlow<List<LabOrder>> = _labOrders.asStateFlow()
@@ -2834,19 +2858,22 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     val deductedMedIds = newlyDeducted.keys.toMutableSet()
     var totalBatchCostForInvoice = 0.0
 
-    fun deductMed(med: Medicine, qtyToDeduct: Double) {
+    fun deductMed(med: Medicine, qtyToDeduct: Double, countTowardPharmacyCost: Boolean = true) {
       if (qtyToDeduct <= 0.0) return
       val outcome = deductMedicineBatchesFifo(med, qtyToDeduct, now)
       medMap[med.id] = outcome.updatedMedicine
       if (outcome.deductedQty > 0.0) {
         newlyDeducted[med.id] = (newlyDeducted[med.id] ?: 0.0) + outcome.deductedQty
         deductedMedIds.add(med.id)
-        totalBatchCostForInvoice += outcome.totalBatchCost
+        if (countTowardPharmacyCost) {
+          totalBatchCostForInvoice += outcome.totalBatchCost
+        }
         modified = true
       }
     }
 
-    fun deductMed(med: Medicine, qtyToDeduct: Int) = deductMed(med, qtyToDeduct.toDouble())
+    fun deductMed(med: Medicine, qtyToDeduct: Int, countTowardPharmacyCost: Boolean = true) =
+      deductMed(med, qtyToDeduct.toDouble(), countTowardPharmacyCost)
 
     val consultation = _consultations.value.find { it.id == inv.consultationId }
 
@@ -2855,9 +2882,11 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       card.consultationInvoiceId == inv.id || (card.patientId == inv.patientId && card.sessions.any { it.invoiceId == inv.id })
     }
 
-    // 1. Deduct consultation prescriptions (if present, not external)
+    // 1. Deduct consultation prescriptions (if present, not external, not CST/STOP)
     if (consultation != null && consultation.prescriptions.isNotEmpty()) {
-      for (item in consultation.prescriptions.filter { !it.isExternal }) {
+      for (item in consultation.prescriptions.filter {
+        !it.isExternal && !it.isCstEffective && !it.isStoppedEffective && it.quantity > 0 && it.totalPrice > 0.0
+      }) {
         val cleanRxName = (item.effectiveName.ifBlank { item.medicineName })
           .replace(Regex("(?i)^inj\\.?\\s*"), "")
           .replace(Regex("(?i)^iv\\s*"), "")
@@ -2939,6 +2968,13 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     // 2.5 Deduct consumables from clinical procedures (e.g. Minor Suturing, Wound Dressing)
     if (consultation != null && consultation.selectedProcedures.isNotEmpty()) {
       for (proc in consultation.selectedProcedures) {
+        val matchingProcItem = inv.items.firstOrNull { item ->
+          item.isProcedure && proc.name.isNotBlank() && item.name.contains(proc.name.trim(), ignoreCase = true)
+        }
+        // Only charge consumable cost into pharmacy COGS when that procedure item allocates revenue to pharmacy
+        val countCostToPharmacy = matchingProcItem == null ||
+          !matchingProcItem.hasExplicitRevenueSplit ||
+          matchingProcItem.pharmacyPortion > 0.0
         val consToDeduct = if (proc.consumableItems.isNotEmpty()) {
           proc.consumableItems
         } else {
@@ -2948,7 +2984,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
           val med = findMatchingMedicine(c.medicineId, c.name, medMap)
           val qty = if (c.quantity > 0) c.quantity else 1
           if (med != null && qty > 0) {
-            deductMed(med, qty)
+            deductMed(med, qty, countTowardPharmacyCost = countCostToPharmacy)
           }
         }
       }

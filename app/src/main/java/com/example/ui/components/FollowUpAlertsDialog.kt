@@ -42,14 +42,55 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private val ISO_PREFIX_REGEX = Regex("""\b(\d{4}-\d{2}-\d{2})\b""")
+private val DMY_DATE_REGEX = Regex("""\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})\b""")
+private val FIRST_INT_REGEX = Regex("""(\d+)""")
+private val SHORT_YEAR_REGEX = Regex("""\b\d+\s*y\b""", RegexOption.IGNORE_CASE)
+private val SHORT_MONTH_REGEX = Regex("""\b\d+\s*m\b""", RegexOption.IGNORE_CASE)
+private val SHORT_WEEK_REGEX = Regex("""\b\d+\s*w\b""", RegexOption.IGNORE_CASE)
+private val SHORT_DAY_REGEX = Regex("""\b\d+\s*d\b""", RegexOption.IGNORE_CASE)
+private val VACCINE_DOSE_REGEX = Regex("""\bDose\s*\d""", RegexOption.IGNORE_CASE)
+
+private val SDF_ISO_THREAD_LOCAL = object : ThreadLocal<SimpleDateFormat>() {
+  override fun initialValue(): SimpleDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+}
+private val SDF_DMY_THREAD_LOCAL = object : ThreadLocal<SimpleDateFormat>() {
+  override fun initialValue(): SimpleDateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.US)
+}
+
+private fun normalizeBurmeseDigits(input: String): String {
+  for (i in input.indices) {
+    if (input[i] in '၀'..'၉') {
+      return input
+        .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
+        .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
+    }
+  }
+  return input
+}
+
+private fun isFastIsoDate(s: String, start: Int = 0): Boolean {
+  if (s.length < start + 10) return false
+  return s[start].isDigit() && s[start + 1].isDigit() && s[start + 2].isDigit() && s[start + 3].isDigit() &&
+    s[start + 4] == '-' &&
+    s[start + 5].isDigit() && s[start + 6].isDigit() &&
+    s[start + 7] == '-' &&
+    s[start + 8].isDigit() && s[start + 9].isDigit()
+}
+
 internal fun parseFollowUpDueIso(raw: String?, baseDateStr: String? = null): String? {
   val trimmed = raw?.trim().orEmpty()
-  if (trimmed.isBlank() || trimmed.contains("Completed", ignoreCase = true) || trimmed.contains("အကြိမ်ပြည့်ပြီး")) return null
-  val norm = trimmed
-    .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
-    .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
-  Regex("""\b(\d{4}-\d{2}-\d{2})\b""").find(norm)?.groupValues?.getOrNull(1)?.let { return it }
-  val dmy = Regex("""\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})\b""").find(norm)
+  if (trimmed.isBlank()) return null
+  // Ultra-fast path for exact ISO dates without Burmese digits or text
+  if (trimmed.length == 10 && isFastIsoDate(trimmed)) return trimmed
+  if (trimmed.contains("Completed", ignoreCase = true) || trimmed.contains("အကြိမ်ပြည့်ပြီး")) return null
+
+  val norm = normalizeBurmeseDigits(trimmed)
+  if (isFastIsoDate(norm) && (norm.length == 10 || !norm[10].isLetterOrDigit())) {
+    return norm.substring(0, 10)
+  }
+  ISO_PREFIX_REGEX.find(norm)?.groupValues?.getOrNull(1)?.let { return it }
+  val dmy = DMY_DATE_REGEX.find(norm)
   if (dmy != null) {
     val d = dmy.groupValues[1].toIntOrNull()?.coerceIn(1, 31) ?: return null
     val m = dmy.groupValues[2].toIntOrNull()?.coerceIn(1, 12) ?: return null
@@ -57,39 +98,38 @@ internal fun parseFollowUpDueIso(raw: String?, baseDateStr: String? = null): Str
     val y = if (rawY < 100) 2000 + rawY else rawY
     return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
   }
-  val numMatch = Regex("""(\d+)""").find(norm)?.groupValues?.getOrNull(1)?.toIntOrNull()
+  val numMatch = FIRST_INT_REGEX.find(norm)?.groupValues?.getOrNull(1)?.toIntOrNull()
   val lower = norm.lowercase(Locale.US)
   val daysToAdd = when {
-    lower.contains("year") || norm.contains("နှစ်") || Regex("""\b\d+\s*y\b""", RegexOption.IGNORE_CASE).containsMatchIn(norm) -> (numMatch ?: 1) * 365
-    lower.contains("month") || norm.contains("လ") || Regex("""\b\d+\s*m\b""", RegexOption.IGNORE_CASE).containsMatchIn(norm) -> (numMatch ?: 1) * 30
-    lower.contains("week") || norm.contains("ပတ်") || Regex("""\b\d+\s*w\b""", RegexOption.IGNORE_CASE).containsMatchIn(norm) -> (numMatch ?: 1) * 7
-    lower.contains("day") || norm.contains("ရက်") || Regex("""\b\d+\s*d\b""", RegexOption.IGNORE_CASE).containsMatchIn(norm) -> numMatch ?: 0
+    lower.contains("year") || norm.contains("နှစ်") || SHORT_YEAR_REGEX.containsMatchIn(norm) -> (numMatch ?: 1) * 365
+    lower.contains("month") || norm.contains("လ") || SHORT_MONTH_REGEX.containsMatchIn(norm) -> (numMatch ?: 1) * 30
+    lower.contains("week") || norm.contains("ပတ်") || SHORT_WEEK_REGEX.containsMatchIn(norm) -> (numMatch ?: 1) * 7
+    lower.contains("day") || norm.contains("ရက်") || SHORT_DAY_REGEX.containsMatchIn(norm) -> numMatch ?: 0
     else -> 0
   }
   if (daysToAdd > 0) {
     val cal = java.util.Calendar.getInstance()
-    val baseNorm = baseDateStr?.trim().orEmpty()
-      .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
-      .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
+    val baseNorm = normalizeBurmeseDigits(baseDateStr?.trim().orEmpty())
     if (baseNorm.isNotBlank()) {
-      listOf("dd/MM/yyyy", "yyyy-MM-dd").forEach { fmt ->
-        try {
-          val parsed = SimpleDateFormat(fmt, Locale.US).parse(baseNorm.take(10))
-          if (parsed != null) cal.time = parsed
-        } catch (_: Exception) {}
-      }
+      val basePrefix = baseNorm.take(10)
+      try {
+        val parsed = if (isFastIsoDate(basePrefix)) {
+          SDF_ISO_THREAD_LOCAL.get()?.parse(basePrefix)
+        } else {
+          SDF_DMY_THREAD_LOCAL.get()?.parse(basePrefix) ?: SDF_ISO_THREAD_LOCAL.get()?.parse(basePrefix)
+        }
+        if (parsed != null) cal.time = parsed
+      } catch (_: Exception) {}
     }
     cal.add(java.util.Calendar.DAY_OF_YEAR, daysToAdd)
-    return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+    return SDF_ISO_THREAD_LOCAL.get()?.format(cal.time)
   }
   return null
 }
 
 private fun extractDoseOrder(doseNumber: String): Int {
-  val norm = doseNumber
-    .replace('၀', '0').replace('၁', '1').replace('၂', '2').replace('၃', '3').replace('၄', '4')
-    .replace('၅', '5').replace('၆', '6').replace('၇', '7').replace('၈', '8').replace('၉', '9')
-  val num = Regex("""(\d+)""").find(norm)?.groupValues?.getOrNull(1)?.toIntOrNull()
+  val norm = normalizeBurmeseDigits(doseNumber)
+  val num = FIRST_INT_REGEX.find(norm)?.groupValues?.getOrNull(1)?.toIntOrNull()
   if (num != null) return num
   val lower = norm.lowercase(Locale.US)
   return when {
@@ -101,12 +141,35 @@ private fun extractDoseOrder(doseNumber: String): Int {
 private fun isVaccineFollowUpReason(reason: String): Boolean {
   return reason.contains("ကာကွယ်ဆေး") ||
     reason.contains("Vaccine", ignoreCase = true) ||
-    Regex("""\bDose\s*\d""", RegexOption.IGNORE_CASE).containsMatchIn(reason)
+    VACCINE_DOSE_REGEX.containsMatchIn(reason)
+}
+
+private data class TopTwoRegDates(
+  var firstDate: String = "",
+  var firstId: String = "",
+  var secondDate: String = ""
+) {
+  fun record(date: String, patientId: String) {
+    if (date.isBlank()) return
+    if (date > firstDate) {
+      if (patientId != firstId) {
+        secondDate = firstDate
+      }
+      firstDate = date
+      firstId = patientId
+    } else if (patientId != firstId && date > secondDate) {
+      secondDate = date
+    }
+  }
+
+  fun latestExcluding(patientId: String): String =
+    if (patientId == firstId) secondDate else firstDate
 }
 
 /**
  * Merges Patient follow-up due dates and the LATEST VaccineRecord schedule per patient+vaccine,
  * preserving Reminded state and automatically excluding patients who already returned/completed visits.
+ * Indexed in O(N + C + T + I) so queue rendering and background count stay instant.
  */
 fun buildActiveFollowUpPatientsList(
   patients: List<Patient>,
@@ -125,31 +188,86 @@ fun buildActiveFollowUpPatientsList(
     return false
   }
 
-  val hnByPatientId = patients.associate { it.id to it.hn.trim().lowercase(Locale.US) }
-
-  fun matchesRecord(p: Patient, recPatientId: String, recHn: String, recName: String): Boolean {
-    if (recPatientId.isNotBlank() && recPatientId == p.id) return true
-    val pHn = p.hn.trim().lowercase(Locale.US)
-    val rHn = recHn.ifBlank { hnByPatientId[recPatientId] ?: "" }.trim().lowercase(Locale.US)
-    if (pHn.isNotBlank() && pHn != "walk-in" && rHn.isNotBlank() && rHn != "walk-in" && pHn == rHn) return true
-    val cleanRecName = recName.substringBefore("(").trim()
-    return cleanRecName.isNotBlank() && p.name.trim().equals(cleanRecName, ignoreCase = true)
-  }
-
   fun normalizeDateIso(raw: String?): String {
     val s = raw?.trim().orEmpty()
     if (s.isBlank()) return ""
+    if (isFastIsoDate(s)) return s.substring(0, 10)
     return parseFollowUpDueIso(s.take(10)) ?: parseFollowUpDueIso(s) ?: ""
   }
 
-  // Patients who registered today for a new visit / direct injection without a new follow-up due date
-  val arrivedTodayHns = patients
-    .filter {
-      val regIso = normalizeDateIso(it.registrationDate).ifBlank { it.registrationDate }
-      regIso >= todayStr && it.followUpDueDate.isNullOrBlank() && it.hn.isNotBlank() && !it.hn.equals("WALK-IN", true)
+  val hnByPatientId = HashMap<String, String>(patients.size)
+  val patientById = HashMap<String, Patient>(patients.size)
+  val latestPatientByNameLower = HashMap<String, Patient>(patients.size)
+  val arrivedTodayHns = HashSet<String>()
+  val regDatesByHn = HashMap<String, TopTwoRegDates>(patients.size)
+  val regDatesByPhoneName = HashMap<String, TopTwoRegDates>(patients.size)
+  val normalizedRegByPatientId = HashMap<String, String>(patients.size)
+
+  patients.forEach { p ->
+    patientById[p.id] = p
+    val hnKey = p.hn.trim().lowercase(Locale.US)
+    hnByPatientId[p.id] = hnKey
+    val nameKey = p.name.trim().lowercase(Locale.US)
+    if (nameKey.isNotBlank()) {
+      val prev = latestPatientByNameLower[nameKey]
+      if (prev == null || p.registrationDate > prev.registrationDate) {
+        latestPatientByNameLower[nameKey] = p
+      }
     }
-    .map { it.hn.trim().lowercase(Locale.US) }
-    .toSet()
+    val regIso = normalizeDateIso(p.registrationDate).ifBlank { p.registrationDate }
+    normalizedRegByPatientId[p.id] = regIso
+    if (hnKey.isNotBlank() && hnKey != "walk-in") {
+      if (regIso >= todayStr && p.followUpDueDate.isNullOrBlank()) {
+        arrivedTodayHns.add(hnKey)
+      }
+      regDatesByHn.getOrPut(hnKey) { TopTwoRegDates() }.record(regIso, p.id)
+    }
+    val phoneKey = p.phone.trim()
+    if (phoneKey.isNotBlank() && nameKey.isNotBlank()) {
+      regDatesByPhoneName.getOrPut("$phoneKey|$nameKey") { TopTwoRegDates() }.record(regIso, p.id)
+    }
+  }
+
+  val activityByPatientId = HashMap<String, String>(consultations.size + invoices.size)
+  val activityByHn = HashMap<String, String>(consultations.size + invoices.size)
+  val activityByName = HashMap<String, String>(consultations.size + invoices.size)
+
+  fun recordActivity(recPatientId: String, recHn: String, recName: String, dateIso: String) {
+    if (dateIso.length != 10) return
+    if (recPatientId.isNotBlank()) {
+      val prev = activityByPatientId[recPatientId]
+      if (prev == null || dateIso > prev) activityByPatientId[recPatientId] = dateIso
+    }
+    val rHn = recHn.ifBlank { hnByPatientId[recPatientId] ?: "" }.trim().lowercase(Locale.US)
+    if (rHn.isNotBlank() && rHn != "walk-in") {
+      val prev = activityByHn[rHn]
+      if (prev == null || dateIso > prev) activityByHn[rHn] = dateIso
+    }
+    val cleanRecName = recName.substringBefore("(").trim().lowercase(Locale.US)
+    if (cleanRecName.isNotBlank()) {
+      val prev = activityByName[cleanRecName]
+      if (prev == null || dateIso > prev) activityByName[cleanRecName] = dateIso
+    }
+  }
+
+  consultations.forEach { c ->
+    val cDate = normalizeDateIso(c.timestamp.take(10))
+    recordActivity(c.patientId, c.patientHn, c.patientName, cDate)
+  }
+
+  treatmentCards.forEach { card ->
+    card.sessions.forEach { s ->
+      if (s.status == TreatmentStatus.COMPLETED) {
+        val sDate = normalizeDateIso(s.administeredAt?.take(10))
+        recordActivity(card.patientId, card.patientHn, card.patientName, sDate)
+      }
+    }
+  }
+
+  invoices.forEach { inv ->
+    val invDate = normalizeDateIso(inv.dateString)
+    recordActivity(inv.patientId, "", inv.patientName, invDate)
+  }
 
   fun hasAlreadyArrived(
     p: Patient,
@@ -159,49 +277,41 @@ fun buildActiveFollowUpPatientsList(
   ): Boolean {
     val hnKey = p.hn.trim().lowercase(Locale.US)
     val anchorIso = normalizeDateIso(anchorDate).ifBlank { anchorDate }
-    // For vaccine schedules, intermediate non-vaccine visits/invoices before dueIso must NOT hide the pending vaccine dose!
     val visitCutoffIso = if (isVaccineSchedule) dueIso else anchorIso
 
     // 1. Any newer patient registration row after the schedule cutoff
-    val newerVisitExists = patients.any { other ->
-      val otherRegIso = normalizeDateIso(other.registrationDate).ifBlank { other.registrationDate }
-      other.id != p.id && sameIdentity(p, other) &&
-        if (isVaccineSchedule) otherRegIso >= dueIso else otherRegIso > anchorIso
+    val regCutoff = if (isVaccineSchedule) dueIso else anchorIso
+    if (hnKey.isNotBlank() && hnKey != "walk-in") {
+      val latestOther = regDatesByHn[hnKey]?.latestExcluding(p.id).orEmpty()
+      if (latestOther.isNotBlank() && (if (isVaccineSchedule) latestOther >= regCutoff else latestOther > regCutoff)) {
+        return true
+      }
     }
-    if (newerVisitExists) return true
+    val phoneKey = p.phone.trim()
+    val nameKey = p.name.trim().lowercase(Locale.US)
+    if (phoneKey.isNotBlank() && nameKey.isNotBlank()) {
+      val latestOther = regDatesByPhoneName["$phoneKey|$nameKey"]?.latestExcluding(p.id).orEmpty()
+      if (latestOther.isNotBlank() && (if (isVaccineSchedule) latestOther >= regCutoff else latestOther > regCutoff)) {
+        return true
+      }
+    }
 
     // 2. Checked in today for an active/non-follow-up visit
     if (dueIso <= todayStr && hnKey.isNotBlank() && hnKey in arrivedTodayHns && anchorIso < todayStr) return true
 
-    // 3. Consultation completed on/after cutoff
-    val hasNewerCons = consultations.any { c ->
-      val cDate = normalizeDateIso(c.timestamp.take(10))
-      cDate.length == 10 &&
-        (if (isVaccineSchedule) cDate >= visitCutoffIso else cDate > visitCutoffIso) &&
-        matchesRecord(p, c.patientId, c.patientHn, c.patientName)
-    }
-    if (hasNewerCons) return true
+    // 3. Consultation / Treatment / Invoice on or after cutoff
+    val actId = activityByPatientId[p.id]
+    if (actId != null && (if (isVaccineSchedule) actId >= visitCutoffIso else actId > visitCutoffIso)) return true
 
-    // 4. Treatment/Injection dose administered on/after cutoff
-    val hasNewerTreatment = treatmentCards.any { card ->
-      matchesRecord(p, card.patientId, card.patientHn, card.patientName) &&
-        card.sessions.any { s ->
-          val sDate = normalizeDateIso(s.administeredAt?.take(10))
-          s.status == TreatmentStatus.COMPLETED &&
-            sDate.length == 10 &&
-            (if (isVaccineSchedule) sDate >= visitCutoffIso else sDate > visitCutoffIso)
-        }
+    if (hnKey.isNotBlank() && hnKey != "walk-in") {
+      val actHn = activityByHn[hnKey]
+      if (actHn != null && (if (isVaccineSchedule) actHn >= visitCutoffIso else actHn > visitCutoffIso)) return true
     }
-    if (hasNewerTreatment) return true
 
-    // 5. Invoice billed on/after cutoff (normalized yyyy-MM-dd so dd/MM/yyyy never falsely compares > yyyy-MM-dd!)
-    val hasNewerInvoice = invoices.any { inv ->
-      val invDate = normalizeDateIso(inv.dateString)
-      invDate.length == 10 &&
-        (if (isVaccineSchedule) invDate >= visitCutoffIso else invDate > visitCutoffIso) &&
-        matchesRecord(p, inv.patientId, "", inv.patientName)
+    if (nameKey.isNotBlank()) {
+      val actName = activityByName[nameKey]
+      if (actName != null && (if (isVaccineSchedule) actName >= visitCutoffIso else actName > visitCutoffIso)) return true
     }
-    if (hasNewerInvoice) return true
 
     return false
   }
@@ -213,10 +323,9 @@ fun buildActiveFollowUpPatientsList(
   }.toMutableList()
 
   // Group vaccines by Patient/HN + Vaccine Name and keep ONLY the latest administered dose per course!
-  val patientById = patients.associateBy { it.id }
   val groupedVaccines = vaccines.mapIndexed { idx, vac ->
     val linked = patientById[vac.patientId]
-      ?: patients.filter { it.name.equals(vac.patientName, ignoreCase = true) }.maxByOrNull { it.registrationDate }
+      ?: latestPatientByNameLower[vac.patientName.trim().lowercase(Locale.US)]
       ?: Patient(
         id = vac.patientId.ifBlank { "VAC-${vac.id}" },
         hn = "",

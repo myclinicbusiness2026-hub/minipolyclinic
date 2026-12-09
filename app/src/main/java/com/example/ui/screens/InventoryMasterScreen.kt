@@ -1,5 +1,6 @@
 package com.example.ui.screens
 import com.example.ui.components.ClinicOutlinedTextField
+import com.example.ui.components.PharmacyProfitInspectorDialog
 import com.example.ui.components.RevenueBreakdownSummaryCard
 
 import android.content.ClipData
@@ -156,6 +157,7 @@ fun InventoryMasterScreen(
   var isKpiExpanded by remember { mutableStateOf(false) }
   var isRevenueBreakdownExpanded by remember { mutableStateOf(true) }
   var revenueDateFilter by remember { mutableStateOf("TODAY") }
+  var showPharmacyProfitInspector by remember { mutableStateOf(false) }
 
   val currencyFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
   val sdf = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
@@ -437,187 +439,191 @@ fun InventoryMasterScreen(
 
     Spacer(modifier = Modifier.height(6.dp))
 
-    // Financial KPI Summary: Ultra-Compact Collapsible Card to Save Vertical Space
-    Surface(
-      modifier = Modifier.fillMaxWidth(),
-      shape = RoundedCornerShape(6.dp),
-      color = PureWhite,
-      border = BorderStroke(1.dp, BorderGrey)
-    ) {
-      Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
-        // Compact Summary Bar with Toggle
-        if (isMobilePortrait) {
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .clickable { isKpiExpanded = !isKpiExpanded }
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(6.dp))
+    // Scrollable Overview Cards Header passed into each tab's LazyColumn so bottom lists never clip on mobile
+    val overviewHeaderContent: @Composable () -> Unit = {
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+      ) {
+        // Financial KPI Summary: Ultra-Compact Collapsible Card
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(6.dp),
+          color = PureWhite,
+          border = BorderStroke(1.dp, BorderGrey)
+        ) {
+          Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+            if (isMobilePortrait) {
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clickable { isKpiExpanded = !isKpiExpanded }
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                      "စတော့တန်ဖိုး စုစုပေါင်း",
+                      fontSize = 11.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = DarkGrayText
+                    )
+                  }
+
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                      shape = RoundedCornerShape(3.dp),
+                      color = SoftGreenContainer
+                    ) {
+                      Text(
+                        "+${currencyFmt.format(totalProjectedMargin.toInt())} Ks (${String.format(Locale.US, "%.1f", overallMarginPercent)}%)",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MedicalGreenDark,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                      )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                      if (isKpiExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                      contentDescription = "Toggle KPI details",
+                      tint = SlateMedium,
+                      modifier = Modifier.size(16.dp)
+                    )
+                  }
+                }
+                Spacer(modifier = Modifier.height(3.dp))
                 Text(
-                  "စတော့တန်ဖိုး စုစုပေါင်း",
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = DarkGrayText
+                  "ဝယ်ရင်း: ${currencyFmt.format(totalStockCost.toInt())} Ks • ရောင်းရငွေ: ${currencyFmt.format(totalRetailValue.toInt())} Ks",
+                  fontSize = 10.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  color = SlateDark
                 )
               }
-
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                  shape = RoundedCornerShape(3.dp),
-                  color = SoftGreenContainer
-                ) {
+            } else {
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clickable { isKpiExpanded = !isKpiExpanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                  Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(15.dp))
+                  Spacer(modifier = Modifier.width(6.dp))
                   Text(
-                    "+${currencyFmt.format(totalProjectedMargin.toInt())} Ks (${String.format(Locale.US, "%.1f", overallMarginPercent)}%)",
-                    fontSize = 9.sp,
+                    "စတော့တန်ဖိုး: ${currencyFmt.format(totalStockCost.toInt())} Ks (ဝယ်) / ${currencyFmt.format(totalRetailValue.toInt())} Ks (ရောင်း)",
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MedicalGreenDark,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    color = DarkGrayText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                   )
                 }
-                Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                  if (isKpiExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                  contentDescription = "Toggle KPI details",
-                  tint = SlateMedium,
-                  modifier = Modifier.size(16.dp)
-                )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  Surface(
+                    shape = RoundedCornerShape(3.dp),
+                    color = SoftGreenContainer
+                  ) {
+                    Text(
+                      "+${currencyFmt.format(totalProjectedMargin.toInt())} Ks (${String.format(Locale.US, "%.1f", overallMarginPercent)}%)",
+                      fontSize = 9.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = MedicalGreenDark,
+                      modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                  }
+                  Spacer(modifier = Modifier.width(4.dp))
+                  Icon(
+                    if (isKpiExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = "Toggle KPI details",
+                    tint = SlateMedium,
+                    modifier = Modifier.size(16.dp)
+                  )
+                }
               }
             }
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-              "ဝယ်ရင်း: ${currencyFmt.format(totalStockCost.toInt())} Ks • ရောင်းရငွေ: ${currencyFmt.format(totalRetailValue.toInt())} Ks",
-              fontSize = 10.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = SlateDark
-            )
-          }
-        } else {
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .clickable { isKpiExpanded = !isKpiExpanded },
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-              Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(15.dp))
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(
-                "စတော့တန်ဖိုး: ${currencyFmt.format(totalStockCost.toInt())} Ks (ဝယ်) / ${currencyFmt.format(totalRetailValue.toInt())} Ks (ရောင်း)",
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = DarkGrayText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-              )
-            }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Surface(
-                shape = RoundedCornerShape(3.dp),
-                color = SoftGreenContainer
+            // Expanded 2x2 Detailed Grid
+            if (isKpiExpanded) {
+              Spacer(modifier = Modifier.height(6.dp))
+              HorizontalDivider(color = BorderGrey, thickness = 0.5.dp)
+              Spacer(modifier = Modifier.height(6.dp))
+
+              Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
               ) {
-                Text(
-                  "+${currencyFmt.format(totalProjectedMargin.toInt())} Ks (${String.format(Locale.US, "%.1f", overallMarginPercent)}%)",
-                  fontSize = 9.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = MedicalGreenDark,
-                  modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                )
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                  KpiValuationCard(
+                    title = "ဝယ်ရင်းတန်ဖိုး စုစုပေါင်း",
+                    subtitle = "Cost Valuation",
+                    amountStr = "${currencyFmt.format(totalStockCost.toInt())} Ks",
+                    icon = Icons.Default.AccountBalance,
+                    indicatorColor = SlateMedium,
+                    modifier = Modifier.weight(1f)
+                  )
+                  KpiValuationCard(
+                    title = "ရောင်းဈေးတန်ဖိုး စုစုပေါင်း",
+                    subtitle = "Retail Valuation",
+                    amountStr = "${currencyFmt.format(totalRetailValue.toInt())} Ks",
+                    icon = Icons.Default.PointOfSale,
+                    indicatorColor = MedicalGreen,
+                    modifier = Modifier.weight(1f)
+                  )
+                }
+
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                  KpiValuationCard(
+                    title = "ခန့်မှန်းအမြတ်ငွေ (Margin)",
+                    subtitle = String.format(Locale.US, "Avg Margin: %.1f%%", overallMarginPercent),
+                    amountStr = "+${currencyFmt.format(totalProjectedMargin.toInt())} Ks",
+                    icon = Icons.Default.TrendingUp,
+                    indicatorColor = StatusPurple,
+                    modifier = Modifier.weight(1f)
+                  )
+                  KpiValuationCard(
+                    title = "ဆေးဝါး အမျိုးအစား & လက်ကျန်",
+                    subtitle = "${currencyFmt.format(totalUnitsCount)} Units In Stock",
+                    amountStr = "$totalSkus SKUs",
+                    icon = Icons.Default.Medication,
+                    indicatorColor = StatusInfo,
+                    modifier = Modifier.weight(1f)
+                  )
+                }
               }
-              Spacer(modifier = Modifier.width(4.dp))
-              Icon(
-                if (isKpiExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = "Toggle KPI details",
-                tint = SlateMedium,
-                modifier = Modifier.size(16.dp)
-              )
             }
           }
         }
 
-        // Expanded 2x2 Detailed Grid
-        if (isKpiExpanded) {
-          Spacer(modifier = Modifier.height(6.dp))
-          HorizontalDivider(color = BorderGrey, thickness = 0.5.dp)
-          Spacer(modifier = Modifier.height(6.dp))
-
-          Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-              KpiValuationCard(
-                title = "ဝယ်ရင်းတန်ဖိုး စုစုပေါင်း",
-                subtitle = "Cost Valuation",
-                amountStr = "${currencyFmt.format(totalStockCost.toInt())} Ks",
-                icon = Icons.Default.AccountBalance,
-                indicatorColor = SlateMedium,
-                modifier = Modifier.weight(1f)
-              )
-              KpiValuationCard(
-                title = "ရောင်းဈေးတန်ဖိုး စုစုပေါင်း",
-                subtitle = "Retail Valuation",
-                amountStr = "${currencyFmt.format(totalRetailValue.toInt())} Ks",
-                icon = Icons.Default.PointOfSale,
-                indicatorColor = MedicalGreen,
-                modifier = Modifier.weight(1f)
-              )
-            }
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-              KpiValuationCard(
-                title = "ခန့်မှန်းအမြတ်ငွေ (Margin)",
-                subtitle = String.format(Locale.US, "Avg Margin: %.1f%%", overallMarginPercent),
-                amountStr = "+${currencyFmt.format(totalProjectedMargin.toInt())} Ks",
-                icon = Icons.Default.TrendingUp,
-                indicatorColor = StatusPurple,
-                modifier = Modifier.weight(1f)
-              )
-              KpiValuationCard(
-                title = "ဆေးဝါး အမျိုးအစား & လက်ကျန်",
-                subtitle = "${currencyFmt.format(totalUnitsCount)} Units In Stock",
-                amountStr = "$totalSkus SKUs",
-                icon = Icons.Default.Medication,
-                indicatorColor = StatusInfo,
-                modifier = Modifier.weight(1f)
-              )
-            }
-          }
-        }
+        // 4-Way Clinic Revenue Breakdown with Date Filter (Today / Month / All)
+        RevenueBreakdownSummaryCard(
+          split = docServiceFinancials,
+          currencyFmt = currencyFmt,
+          selectedPeriodKey = revenueDateFilter,
+          onSelectPeriodKey = { revenueDateFilter = it },
+          isCollapsible = true,
+          isExpanded = isRevenueBreakdownExpanded,
+          onToggleExpand = { isRevenueBreakdownExpanded = !isRevenueBreakdownExpanded },
+          onInspectPharmacyProfit = { showPharmacyProfitInspector = true },
+          modifier = Modifier.fillMaxWidth()
+        )
       }
     }
 
-    Spacer(modifier = Modifier.height(6.dp))
-
-    // 4-Way Clinic Revenue Breakdown with Date Filter (Today / Month / All)
-    RevenueBreakdownSummaryCard(
-      split = docServiceFinancials,
-      currencyFmt = currencyFmt,
-      selectedPeriodKey = revenueDateFilter,
-      onSelectPeriodKey = { revenueDateFilter = it },
-      isCollapsible = true,
-      isExpanded = isRevenueBreakdownExpanded,
-      onToggleExpand = { isRevenueBreakdownExpanded = !isRevenueBreakdownExpanded },
-      modifier = Modifier.fillMaxWidth()
-    )
-
-    Spacer(modifier = Modifier.height(6.dp))
-
-    // Main Content based on Selected Tab
+    // Main Content based on Selected Tab (each tab embeds overviewHeaderContent + controls inside its LazyColumn)
     when (currentTab) {
       InventoryMasterTab.VALUATION -> {
         ValuationAndLedgerView(
@@ -633,14 +639,18 @@ fun InventoryMasterScreen(
           criticalExpiryCount = criticalExpiryList.size,
           expiringSoonCount = expiringSoonList.size,
           zeroStockCount = zeroStockList.size,
-          onNavigateToStockIn = { onNavigateToTab(3) }
+          onNavigateToStockIn = { onNavigateToTab(3) },
+          headerContent = overviewHeaderContent,
+          modifier = Modifier.weight(1f)
         )
       }
       InventoryMasterTab.CATEGORY_ANALYSIS -> {
         CategoryBreakdownView(
           categories = categoriesList,
           currencyFmt = currencyFmt,
-          totalRetailAll = totalRetailValue
+          totalRetailAll = totalRetailValue,
+          headerContent = overviewHeaderContent,
+          modifier = Modifier.weight(1f)
         )
       }
       InventoryMasterTab.REORDER_CHECKLIST -> {
@@ -669,10 +679,35 @@ fun InventoryMasterScreen(
             Toast.makeText(context, "ဆေးမှာယူရန် စာရင်းကို Clipboard သို့ ကူးယူပြီးပါပြီ", Toast.LENGTH_SHORT).show()
           },
           onOpenSummary = { showPoSummaryDialog = true },
-          onNavigateToStockIn = { onNavigateToTab(3) }
+          onNavigateToStockIn = { onNavigateToTab(3) },
+          headerContent = overviewHeaderContent,
+          modifier = Modifier.weight(1f)
         )
       }
     }
+  }
+
+  // Pharmacy Profit Audit Inspector Dialog
+  if (showPharmacyProfitInspector) {
+    val auditLines = remember(filteredPaidInvoices, medicines, treatmentCards, procedures) {
+      ClinicFinancialCalculator.inspectInvoicesForProfit(
+        paidInvoices = filteredPaidInvoices,
+        medicines = medicines,
+        treatmentCards = treatmentCards,
+        procedures = procedures
+      )
+    }
+    val periodLabel = when (revenueDateFilter) {
+      "TODAY" -> "ဒီနေ့ ($todayDateStr)"
+      "MONTH" -> "ဒီလ ($currentMonthStr)"
+      else -> "အားလုံး (All)"
+    }
+    PharmacyProfitInspectorDialog(
+      auditLines = auditLines,
+      currencyFmt = currencyFmt,
+      periodLabel = periodLabel,
+      onDismiss = { showPharmacyProfitInspector = false }
+    )
   }
 
   // PO Summary Dialog
@@ -804,139 +839,32 @@ private fun ValuationAndLedgerView(
   criticalExpiryCount: Int,
   expiringSoonCount: Int,
   zeroStockCount: Int,
-  onNavigateToStockIn: () -> Unit
+  onNavigateToStockIn: () -> Unit,
+  headerContent: @Composable () -> Unit,
+  modifier: Modifier = Modifier
 ) {
-  Column(modifier = Modifier.fillMaxSize()) {
-    // Search, Filter & Sort Controls
-    val controlsScreenWidthDp = LocalConfiguration.current.screenWidthDp
-    val isControlsMobile = controlsScreenWidthDp < 600
+  val controlsScreenWidthDp = LocalConfiguration.current.screenWidthDp
+  val isControlsMobile = controlsScreenWidthDp < 600
 
-    Surface(
-      modifier = Modifier.fillMaxWidth(),
-      shape = RoundedCornerShape(6.dp),
-      color = PureWhite,
-      border = BorderStroke(1.dp, BorderGrey)
-    ) {
-      Column(modifier = Modifier.padding(6.dp)) {
-        if (isControlsMobile) {
-          // Mobile Search Box (Full Width)
-          ClinicOutlinedTextField(
-            value = searchQuery,
-            onValueChange = onSearchChange,
-            placeholder = { Text("Search trade, generic, supplier, batch...", fontSize = 10.5.sp, color = SlateMuted) },
-            leadingIcon = {
-              Icon(Icons.Default.Search, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(15.dp))
-            },
-            trailingIcon = {
-              if (searchQuery.isNotBlank()) {
-                IconButton(onClick = { onSearchChange("") }) {
-                  Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(14.dp))
-                }
-              }
-            },
-            modifier = Modifier
-              .fillMaxWidth()
-              .height(38.dp),
-            shape = RoundedCornerShape(6.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-              focusedBorderColor = MedicalGreen,
-              unfocusedBorderColor = BorderGrey,
-              focusedContainerColor = PureWhite,
-              unfocusedContainerColor = PureWhite
-            ),
-            singleLine = true
-          )
+  LazyColumn(
+    modifier = modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+    contentPadding = PaddingValues(bottom = 16.dp)
+  ) {
+    item(key = "valuation_overview_header") {
+      headerContent()
+    }
 
-          Spacer(modifier = Modifier.height(6.dp))
-
-          // Mobile Sort Button & Fast Filter Chips in scrollable row
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Surface(
-              modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .clickable { onToggleSort() },
-              shape = RoundedCornerShape(6.dp),
-              color = if (sortByValueDesc) SoftGreenContainer else BackgroundSurface,
-              border = BorderStroke(1.dp, if (sortByValueDesc) MedicalGreen else BorderGrey)
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Icon(
-                  if (sortByValueDesc) Icons.Default.ArrowDownward else Icons.Default.SortByAlpha,
-                  contentDescription = null,
-                  tint = if (sortByValueDesc) MedicalGreenDark else SlateDark,
-                  modifier = Modifier.size(13.dp)
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-                Text(
-                  if (sortByValueDesc) "Sort: Value (High)" else "Sort: Name (A-Z)",
-                  fontSize = 9.sp,
-                  fontWeight = FontWeight.SemiBold,
-                  color = if (sortByValueDesc) MedicalGreenDark else SlateDark
-                )
-              }
-            }
-
-            MasterStockFilter.values().forEach { filter ->
-              val isSelected = activeFilter == filter
-              val countStr = when (filter) {
-                MasterStockFilter.ALL -> medicines.size
-                MasterStockFilter.LOW_STOCK -> lowStockCount
-                MasterStockFilter.CRITICAL_EXPIRY -> criticalExpiryCount
-                MasterStockFilter.EXPIRING_SOON -> expiringSoonCount
-                MasterStockFilter.ZERO_STOCK -> zeroStockCount
-              }
-
-              Surface(
-                modifier = Modifier
-                  .clip(RoundedCornerShape(4.dp))
-                  .clickable { onFilterChange(filter) },
-                shape = RoundedCornerShape(4.dp),
-                color = if (isSelected) MedicalGreen else BackgroundSurface,
-                border = BorderStroke(0.8.dp, if (isSelected) MedicalGreenDark else BorderGrey)
-              ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.5.dp),
-                  verticalAlignment = Alignment.CenterVertically
-                ) {
-                  Text(
-                    filter.label,
-                    fontSize = 8.5.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) PureWhite else DarkGrayText
-                  )
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Surface(
-                    shape = RoundedCornerShape(3.dp),
-                    color = if (isSelected) PureWhite.copy(alpha = 0.25f) else BorderGrey
-                  ) {
-                    Text(
-                      "$countStr",
-                      fontSize = 7.5.sp,
-                      fontWeight = FontWeight.Bold,
-                      color = if (isSelected) PureWhite else SlateDark,
-                      modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                    )
-                  }
-                }
-              }
-            }
-          }
-        } else {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-          ) {
-            // Search Box
+    // Search, Filter & Sort Controls (scrollable inside LazyColumn so list never clips on mobile)
+    item(key = "valuation_search_controls") {
+      Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(6.dp),
+        color = PureWhite,
+        border = BorderStroke(1.dp, BorderGrey)
+      ) {
+        Column(modifier = Modifier.padding(6.dp)) {
+          if (isControlsMobile) {
             ClinicOutlinedTextField(
               value = searchQuery,
               onValueChange = onSearchChange,
@@ -952,7 +880,7 @@ private fun ValuationAndLedgerView(
                 }
               },
               modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .height(38.dp),
               shape = RoundedCornerShape(6.dp),
               colors = OutlinedTextFieldDefaults.colors(
@@ -964,85 +892,199 @@ private fun ValuationAndLedgerView(
               singleLine = true
             )
 
-            // Sort Button
-            Surface(
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
               modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .clickable { onToggleSort() },
-              shape = RoundedCornerShape(6.dp),
-              color = if (sortByValueDesc) SoftGreenContainer else BackgroundSurface,
-              border = BorderStroke(1.dp, if (sortByValueDesc) MedicalGreen else BorderGrey)
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
+              verticalAlignment = Alignment.CenterVertically
             ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
+              Surface(
+                modifier = Modifier
+                  .clip(RoundedCornerShape(6.dp))
+                  .clickable { onToggleSort() },
+                shape = RoundedCornerShape(6.dp),
+                color = if (sortByValueDesc) SoftGreenContainer else BackgroundSurface,
+                border = BorderStroke(1.dp, if (sortByValueDesc) MedicalGreen else BorderGrey)
               ) {
-                Icon(
-                  if (sortByValueDesc) Icons.Default.ArrowDownward else Icons.Default.SortByAlpha,
-                  contentDescription = null,
-                  tint = if (sortByValueDesc) MedicalGreenDark else SlateDark,
-                  modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                  if (sortByValueDesc) "Sort: Value (High)" else "Sort: Name (A-Z)",
-                  fontSize = 9.sp,
-                  fontWeight = FontWeight.SemiBold,
-                  color = if (sortByValueDesc) MedicalGreenDark else SlateDark
-                )
+                Row(
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Icon(
+                    if (sortByValueDesc) Icons.Default.ArrowDownward else Icons.Default.SortByAlpha,
+                    contentDescription = null,
+                    tint = if (sortByValueDesc) MedicalGreenDark else SlateDark,
+                    modifier = Modifier.size(13.dp)
+                  )
+                  Spacer(modifier = Modifier.width(3.dp))
+                  Text(
+                    if (sortByValueDesc) "Sort: Value (High)" else "Sort: Name (A-Z)",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (sortByValueDesc) MedicalGreenDark else SlateDark
+                  )
+                }
+              }
+
+              MasterStockFilter.values().forEach { filter ->
+                val isSelected = activeFilter == filter
+                val countStr = when (filter) {
+                  MasterStockFilter.ALL -> medicines.size
+                  MasterStockFilter.LOW_STOCK -> lowStockCount
+                  MasterStockFilter.CRITICAL_EXPIRY -> criticalExpiryCount
+                  MasterStockFilter.EXPIRING_SOON -> expiringSoonCount
+                  MasterStockFilter.ZERO_STOCK -> zeroStockCount
+                }
+
+                Surface(
+                  modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable { onFilterChange(filter) },
+                  shape = RoundedCornerShape(4.dp),
+                  color = if (isSelected) MedicalGreen else BackgroundSurface,
+                  border = BorderStroke(0.8.dp, if (isSelected) MedicalGreenDark else BorderGrey)
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Text(
+                      filter.label,
+                      fontSize = 8.5.sp,
+                      fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                      color = if (isSelected) PureWhite else DarkGrayText
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Surface(
+                      shape = RoundedCornerShape(3.dp),
+                      color = if (isSelected) PureWhite.copy(alpha = 0.25f) else BorderGrey
+                    ) {
+                      Text(
+                        "$countStr",
+                        fontSize = 7.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isSelected) PureWhite else SlateDark,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                      )
+                    }
+                  }
+                }
               }
             }
-          }
-
-          Spacer(modifier = Modifier.height(6.dp))
-
-          // Fast Filter Chips
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-          ) {
-            MasterStockFilter.values().forEach { filter ->
-              val isSelected = activeFilter == filter
-              val countStr = when (filter) {
-                MasterStockFilter.ALL -> medicines.size
-                MasterStockFilter.LOW_STOCK -> lowStockCount
-                MasterStockFilter.CRITICAL_EXPIRY -> criticalExpiryCount
-                MasterStockFilter.EXPIRING_SOON -> expiringSoonCount
-                MasterStockFilter.ZERO_STOCK -> zeroStockCount
-              }
+          } else {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              ClinicOutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchChange,
+                placeholder = { Text("Search trade, generic, supplier, batch...", fontSize = 10.5.sp, color = SlateMuted) },
+                leadingIcon = {
+                  Icon(Icons.Default.Search, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(15.dp))
+                },
+                trailingIcon = {
+                  if (searchQuery.isNotBlank()) {
+                    IconButton(onClick = { onSearchChange("") }) {
+                      Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(14.dp))
+                    }
+                  }
+                },
+                modifier = Modifier
+                  .weight(1f)
+                  .height(38.dp),
+                shape = RoundedCornerShape(6.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                  focusedBorderColor = MedicalGreen,
+                  unfocusedBorderColor = BorderGrey,
+                  focusedContainerColor = PureWhite,
+                  unfocusedContainerColor = PureWhite
+                ),
+                singleLine = true
+              )
 
               Surface(
                 modifier = Modifier
-                  .clip(RoundedCornerShape(4.dp))
-                  .clickable { onFilterChange(filter) },
-                shape = RoundedCornerShape(4.dp),
-                color = if (isSelected) MedicalGreen else BackgroundSurface,
-                border = BorderStroke(0.8.dp, if (isSelected) MedicalGreenDark else BorderGrey)
+                  .clip(RoundedCornerShape(6.dp))
+                  .clickable { onToggleSort() },
+                shape = RoundedCornerShape(6.dp),
+                color = if (sortByValueDesc) SoftGreenContainer else BackgroundSurface,
+                border = BorderStroke(1.dp, if (sortByValueDesc) MedicalGreen else BorderGrey)
               ) {
                 Row(
-                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.5.dp),
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
                   verticalAlignment = Alignment.CenterVertically
                 ) {
-                  Text(
-                    filter.label,
-                    fontSize = 8.5.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) PureWhite else DarkGrayText
+                  Icon(
+                    if (sortByValueDesc) Icons.Default.ArrowDownward else Icons.Default.SortByAlpha,
+                    contentDescription = null,
+                    tint = if (sortByValueDesc) MedicalGreenDark else SlateDark,
+                    modifier = Modifier.size(14.dp)
                   )
                   Spacer(modifier = Modifier.width(4.dp))
-                  Surface(
-                    shape = RoundedCornerShape(3.dp),
-                    color = if (isSelected) PureWhite.copy(alpha = 0.25f) else BorderGrey
+                  Text(
+                    if (sortByValueDesc) "Sort: Value (High)" else "Sort: Name (A-Z)",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (sortByValueDesc) MedicalGreenDark else SlateDark
+                  )
+                }
+              }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+              MasterStockFilter.values().forEach { filter ->
+                val isSelected = activeFilter == filter
+                val countStr = when (filter) {
+                  MasterStockFilter.ALL -> medicines.size
+                  MasterStockFilter.LOW_STOCK -> lowStockCount
+                  MasterStockFilter.CRITICAL_EXPIRY -> criticalExpiryCount
+                  MasterStockFilter.EXPIRING_SOON -> expiringSoonCount
+                  MasterStockFilter.ZERO_STOCK -> zeroStockCount
+                }
+
+                Surface(
+                  modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable { onFilterChange(filter) },
+                  shape = RoundedCornerShape(4.dp),
+                  color = if (isSelected) MedicalGreen else BackgroundSurface,
+                  border = BorderStroke(0.8.dp, if (isSelected) MedicalGreenDark else BorderGrey)
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.5.dp),
+                    verticalAlignment = Alignment.CenterVertically
                   ) {
                     Text(
-                      "$countStr",
-                      fontSize = 7.5.sp,
-                      fontWeight = FontWeight.Bold,
-                      color = if (isSelected) PureWhite else SlateDark,
-                      modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                      filter.label,
+                      fontSize = 8.5.sp,
+                      fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                      color = if (isSelected) PureWhite else DarkGrayText
                     )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Surface(
+                      shape = RoundedCornerShape(3.dp),
+                      color = if (isSelected) PureWhite.copy(alpha = 0.25f) else BorderGrey
+                    ) {
+                      Text(
+                        "$countStr",
+                        fontSize = 7.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isSelected) PureWhite else SlateDark,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                      )
+                    }
                   }
                 }
               }
@@ -1052,37 +1094,29 @@ private fun ValuationAndLedgerView(
       }
     }
 
-    Spacer(modifier = Modifier.height(6.dp))
-
-    // List of Medicines & Valuation Cards
     if (medicines.isEmpty()) {
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .weight(1f)
-          .background(PureWhite, RoundedCornerShape(6.dp)),
-        contentAlignment = Alignment.Center
-      ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          Icon(Icons.Default.Inventory2, contentDescription = null, tint = SlateMuted, modifier = Modifier.size(36.dp))
-          Spacer(modifier = Modifier.height(6.dp))
-          Text("ရှာဖွေမှုနှင့် ကိုက်ညီသော ဆေးဝါးမရှိပါ", fontSize = 11.5.sp, color = SlateMuted)
+      item(key = "valuation_empty_state") {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .background(PureWhite, RoundedCornerShape(6.dp))
+            .padding(vertical = 36.dp),
+          contentAlignment = Alignment.Center
+        ) {
+          Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Default.Inventory2, contentDescription = null, tint = SlateMuted, modifier = Modifier.size(36.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            Text("ရှာဖွေမှုနှင့် ကိုက်ညီသော ဆေးဝါးမရှိပါ", fontSize = 11.5.sp, color = SlateMuted)
+          }
         }
       }
     } else {
-      LazyColumn(
-        modifier = Modifier
-          .fillMaxWidth()
-          .weight(1f),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-      ) {
-        items(medicines, key = { it.id }) { med ->
-          MedicineValuationCard(
-            medicine = med,
-            currencyFmt = currencyFmt,
-            onStockIn = onNavigateToStockIn
-          )
-        }
+      items(medicines, key = { it.id }) { med ->
+        MedicineValuationCard(
+          medicine = med,
+          currencyFmt = currencyFmt,
+          onStockIn = onNavigateToStockIn
+        )
       }
     }
   }
@@ -1470,60 +1504,61 @@ private fun MedicineValuationCard(
 private fun CategoryBreakdownView(
   categories: List<CategoryStat>,
   currencyFmt: NumberFormat,
-  totalRetailAll: Double
+  totalRetailAll: Double,
+  headerContent: @Composable () -> Unit,
+  modifier: Modifier = Modifier
 ) {
-  Column(
-    modifier = Modifier
-      .fillMaxSize()
-      .padding(vertical = 4.dp)
+  LazyColumn(
+    modifier = modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+    contentPadding = PaddingValues(bottom = 16.dp)
   ) {
-    Surface(
-      modifier = Modifier.fillMaxWidth(),
-      shape = RoundedCornerShape(6.dp),
-      color = PureWhite,
-      border = BorderStroke(1.dp, BorderGrey)
-    ) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    item(key = "category_overview_header") {
+      headerContent()
+    }
+
+    item(key = "category_title_card") {
+      Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(6.dp),
+        color = PureWhite,
+        border = BorderStroke(1.dp, BorderGrey)
       ) {
-        Column {
-          Text(
-            "အမျိုးအစားအလိုက် ဆေးဝါးစတော့ ခွဲခြမ်းစိတ်ဖြာမှု (Category Analytics)",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = DarkGrayText
-          )
-          Text(
-            "ဆေးဝါးအုပ်စုတစ်ခုချင်းစီ၏ ဝယ်ရင်းတန်ဖိုး၊ ရောင်းဈေးနှင့် စတော့ပါဝင်မှု အချိုးအစား",
-            fontSize = 8.5.sp,
-            color = SlateMuted
-          )
-        }
-        Surface(shape = RoundedCornerShape(4.dp), color = SoftGreenContainer) {
-          Text(
-            "${categories.size} Categories",
-            fontSize = 8.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = MedicalGreenDark,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-          )
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(8.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              "အမျိုးအစားအလိုက် ဆေးဝါးစတော့ ခွဲခြမ်းစိတ်ဖြာမှု (Category Analytics)",
+              fontSize = 11.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = DarkGrayText
+            )
+            Text(
+              "ဆေးဝါးအုပ်စုတစ်ခုချင်းစီ၏ ဝယ်ရင်းတန်ဖိုး၊ ရောင်းဈေးနှင့် စတော့ပါဝင်မှု အချိုးအစား",
+              fontSize = 8.5.sp,
+              color = SlateMuted
+            )
+          }
+          Spacer(modifier = Modifier.width(6.dp))
+          Surface(shape = RoundedCornerShape(4.dp), color = SoftGreenContainer) {
+            Text(
+              "${categories.size} Categories",
+              fontSize = 8.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = MedicalGreenDark,
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+          }
         }
       }
     }
 
-    Spacer(modifier = Modifier.height(6.dp))
-
-    LazyColumn(
-      modifier = Modifier
-        .fillMaxWidth()
-        .weight(1f),
-      verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-      items(categories) { cat ->
+    items(categories) { cat ->
         val sharePercent = if (totalRetailAll > 0) (cat.totalRetail / totalRetailAll) * 100.0 else 0.0
 
         Card(
@@ -1614,7 +1649,6 @@ private fun CategoryBreakdownView(
           }
         }
       }
-    }
   }
 }
 
@@ -1625,94 +1659,95 @@ private fun ReorderChecklistView(
   currencyFmt: NumberFormat,
   onCopyChecklist: () -> Unit,
   onOpenSummary: () -> Unit,
-  onNavigateToStockIn: () -> Unit
+  onNavigateToStockIn: () -> Unit,
+  headerContent: @Composable () -> Unit,
+  modifier: Modifier = Modifier
 ) {
-  Column(
-    modifier = Modifier
-      .fillMaxSize()
-      .padding(vertical = 4.dp)
+  LazyColumn(
+    modifier = modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+    contentPadding = PaddingValues(bottom = 16.dp)
   ) {
-    // Actions Header
-    Surface(
-      modifier = Modifier.fillMaxWidth(),
-      shape = RoundedCornerShape(6.dp),
-      color = PureWhite,
-      border = BorderStroke(1.dp, BorderGrey)
-    ) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Column {
-          Text(
-            "ပြန်လည်မှာယူရန် အကြံပြုစာရင်း (Reorder Checklist)",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = DarkGrayText
-          )
-          Text(
-            "လက်ကျန်နည်းနေသော ဆေးဝါးများ: ${reorderItems.size} မျိုး | ခန့်မှန်းကုန်ကျငွေ: ${currencyFmt.format(totalEstimatedCost.toInt())} Ks",
-            fontSize = 8.5.sp,
-            color = SlateMuted
-          )
-        }
+    item(key = "reorder_overview_header") {
+      headerContent()
+    }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-          Button(
-            onClick = onCopyChecklist,
-            shape = RoundedCornerShape(4.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-            modifier = Modifier.height(30.dp)
-          ) {
-            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(12.dp))
-            Spacer(modifier = Modifier.width(3.dp))
-            Text("Copy List", fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+    // Actions Header
+    item(key = "reorder_actions_header") {
+      Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(6.dp),
+        color = PureWhite,
+        border = BorderStroke(1.dp, BorderGrey)
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(8.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          Column {
+            Text(
+              "ပြန်လည်မှာယူရန် အကြံပြုစာရင်း (Reorder Checklist)",
+              fontSize = 11.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = DarkGrayText
+            )
+            Text(
+              "လက်ကျန်နည်းနေသော ဆေးဝါးများ: ${reorderItems.size} မျိုး | ခန့်မှန်းကုန်ကျငွေ: ${currencyFmt.format(totalEstimatedCost.toInt())} Ks",
+              fontSize = 8.5.sp,
+              color = SlateMuted
+            )
           }
 
-          OutlinedButton(
-            onClick = onOpenSummary,
-            shape = RoundedCornerShape(4.dp),
-            border = BorderStroke(1.dp, MedicalGreen),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-            modifier = Modifier.height(30.dp)
-          ) {
-            Icon(Icons.Default.Summarize, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(12.dp))
-            Spacer(modifier = Modifier.width(3.dp))
-            Text("PO Summary", fontSize = 8.5.sp, color = MedicalGreen, fontWeight = FontWeight.SemiBold)
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Button(
+              onClick = onCopyChecklist,
+              shape = RoundedCornerShape(4.dp),
+              colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+              modifier = Modifier.height(30.dp)
+            ) {
+              Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(12.dp))
+              Spacer(modifier = Modifier.width(3.dp))
+              Text("Copy List", fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+            }
+
+            OutlinedButton(
+              onClick = onOpenSummary,
+              shape = RoundedCornerShape(4.dp),
+              border = BorderStroke(1.dp, MedicalGreen),
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+              modifier = Modifier.height(30.dp)
+            ) {
+              Icon(Icons.Default.Summarize, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(12.dp))
+              Spacer(modifier = Modifier.width(3.dp))
+              Text("PO Summary", fontSize = 8.5.sp, color = MedicalGreen, fontWeight = FontWeight.SemiBold)
+            }
           }
         }
       }
     }
 
-    Spacer(modifier = Modifier.height(6.dp))
-
     if (reorderItems.isEmpty()) {
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .weight(1f)
-          .background(PureWhite, RoundedCornerShape(6.dp)),
-        contentAlignment = Alignment.Center
-      ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          Icon(Icons.Default.CheckCircleOutline, contentDescription = null, tint = StatusSuccess, modifier = Modifier.size(36.dp))
-          Spacer(modifier = Modifier.height(6.dp))
-          Text("လက်ကျန်ပြတ်လပ်/နည်းနေသော ဆေးဝါးများ မရှိပါ", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
-          Text("ဆေးဝါးစတော့များအားလုံး လုံလောက်စွာ ရှိနေပါသည်", fontSize = 9.sp, color = SlateMuted)
+      item(key = "reorder_empty_state") {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .background(PureWhite, RoundedCornerShape(6.dp))
+            .padding(vertical = 36.dp),
+          contentAlignment = Alignment.Center
+        ) {
+          Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Default.CheckCircleOutline, contentDescription = null, tint = StatusSuccess, modifier = Modifier.size(36.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            Text("လက်ကျန်ပြတ်လပ်/နည်းနေသော ဆေးဝါးများ မရှိပါ", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
+            Text("ဆေးဝါးစတော့များအားလုံး လုံလောက်စွာ ရှိနေပါသည်", fontSize = 9.sp, color = SlateMuted)
+          }
         }
       }
     } else {
-      LazyColumn(
-        modifier = Modifier
-          .fillMaxWidth()
-          .weight(1f),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-      ) {
-        items(reorderItems) { item ->
+      items(reorderItems) { item ->
           Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(6.dp),
@@ -1783,7 +1818,6 @@ private fun ReorderChecklistView(
           }
         }
       }
-    }
   }
 }
 

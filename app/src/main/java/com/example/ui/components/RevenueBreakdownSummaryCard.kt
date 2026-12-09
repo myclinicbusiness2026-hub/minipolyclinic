@@ -4,11 +4,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -18,7 +21,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.model.DoctorServiceRevenueSplit
+import com.example.model.InvoicePharmacyAuditLine
 import com.example.ui.theme.*
 import java.text.NumberFormat
 
@@ -36,7 +42,8 @@ fun RevenueBreakdownSummaryCard(
   onSelectPeriodKey: ((String) -> Unit)? = null,
   isCollapsible: Boolean = false,
   isExpanded: Boolean = true,
-  onToggleExpand: (() -> Unit)? = null
+  onToggleExpand: (() -> Unit)? = null,
+  onInspectPharmacyProfit: (() -> Unit)? = null
 ) {
   val profitInt = split.pharmacyProfit.toInt()
   val profitPositive = split.pharmacyProfit >= 0.0
@@ -212,7 +219,7 @@ fun RevenueBreakdownSummaryCard(
         @Composable
         fun pharmacyProfitTile(mod: Modifier) {
           BreakdownMetricTile(
-            title = "ဆေးဖိုးအမြတ်ငွေ",
+            title = if (onInspectPharmacyProfit != null) "ဆေးဖိုးအမြတ်ငွေ (စစ်ရန်)" else "ဆေးဖိုးအမြတ်ငွေ",
             valueText = "$profitPrefix${currencyFmt.format(profitInt)} Ks",
             subLabel = "ဆေး FOC/လျှော့:",
             subValueText = if (split.pharmacyDiscount > 0.5) {
@@ -222,7 +229,9 @@ fun RevenueBreakdownSummaryCard(
             icon = if (profitPositive) Icons.Default.TrendingUp else Icons.Default.TrendingDown,
             accentColor = profitColor,
             containerColor = if (profitPositive) SoftGreenContainer.copy(alpha = 0.35f) else RedLight.copy(alpha = 0.6f),
-            modifier = mod
+            modifier = if (onInspectPharmacyProfit != null) {
+              mod.clip(RoundedCornerShape(6.dp)).clickable { onInspectPharmacyProfit() }
+            } else mod
           )
         }
 
@@ -332,6 +341,165 @@ private fun BreakdownMetricTile(
           color = subValueColor,
           maxLines = 1
         )
+      }
+    }
+  }
+}
+
+/**
+ * Interactive audit modal showing per-invoice pharmacy revenue, COGS, discounts, and net profit
+ * (sorted from negative/lowest profit first) so the owner can pinpoint exact causes of losses.
+ */
+@Composable
+fun PharmacyProfitInspectorDialog(
+  auditLines: List<InvoicePharmacyAuditLine>,
+  currencyFmt: NumberFormat,
+  periodLabel: String,
+  onDismiss: () -> Unit
+) {
+  val lossCount = remember(auditLines) { auditLines.count { it.pharmacyProfit < 0.0 } }
+  val totalProfit = remember(auditLines) { auditLines.sumOf { it.pharmacyProfit } }
+
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false)
+  ) {
+    Surface(
+      modifier = Modifier
+        .fillMaxWidth(0.95f)
+        .fillMaxHeight(0.86f),
+      shape = RoundedCornerShape(12.dp),
+      color = PureWhite,
+      border = BorderStroke(1.dp, BorderGrey)
+    ) {
+      Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Default.Analytics, contentDescription = null, tint = MedicalGreenDark, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Column {
+              Text(
+                "ဆေးဖိုးအရင်းနှင့် အမြတ် စစ်ဆေးရန်",
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = DarkGrayText
+              )
+              Text(
+                "$periodLabel • ပြေစာ ${auditLines.size} ခု (အရှုံး: $lossCount ခု)",
+                fontSize = 10.sp,
+                color = if (lossCount > 0) StatusCritical else SlateMedium,
+                fontWeight = FontWeight.Medium
+              )
+            }
+          }
+          IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+            Icon(Icons.Default.Close, contentDescription = "Close", tint = SlateMedium)
+          }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        val prefix = if (totalProfit > 0) "+" else ""
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(6.dp),
+          color = if (totalProfit >= 0) SoftGreenContainer else RedLight
+        ) {
+          Text(
+            text = "စုစုပေါင်း ဆေးဖိုးအမြတ်: $prefix${currencyFmt.format(totalProfit.toInt())} Ks",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (totalProfit >= 0) MedicalGreenDark else StatusCritical,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+          )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        if (auditLines.isEmpty()) {
+          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("ဤကာလအတွင်း ဆေးဝါးရောင်းရငွေ ဘောင်ချာမရှိသေးပါ", fontSize = 11.sp, color = SlateMedium)
+          }
+        } else {
+          LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            items(auditLines, key = { it.invoiceId }) { line ->
+              val isLoss = line.pharmacyProfit < 0.0
+              val pInt = line.pharmacyProfit.toInt()
+              val pPrefix = if (pInt > 0) "+" else ""
+              Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(8.dp),
+                color = if (isLoss) RedLight.copy(alpha = 0.45f) else BackgroundSurface,
+                border = BorderStroke(0.8.dp, if (isLoss) StatusCritical.copy(alpha = 0.45f) else BorderGrey)
+              ) {
+                Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        "${line.receiptNumber} • ${line.patientName}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DarkGrayText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                      )
+                      Text(line.dateString, fontSize = 9.sp, color = SlateMuted)
+                    }
+                    Text(
+                      "$pPrefix${currencyFmt.format(pInt)} Ks",
+                      fontSize = 11.5.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = if (isLoss) StatusCritical else MedicalGreenDark
+                    )
+                  }
+                  HorizontalDivider(color = BorderGrey.copy(alpha = 0.5f), thickness = 0.5.dp)
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                  ) {
+                    Text(
+                      "ရောင်း: ${currencyFmt.format(line.netPharmacy.toInt())} Ks",
+                      fontSize = 9.5.sp,
+                      color = SkyBlueDark,
+                      fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                      "အရင်း: ${currencyFmt.format(line.pharmacyCost.toInt())} Ks",
+                      fontSize = 9.5.sp,
+                      color = SlateDark,
+                      fontWeight = FontWeight.SemiBold
+                    )
+                    val discText = if (line.pharmacyDiscount > 0.5) "-${currencyFmt.format(line.pharmacyDiscount.toInt())} Ks" else "0 Ks"
+                    Text(
+                      "လျှော့: $discText",
+                      fontSize = 9.5.sp,
+                      color = if (line.pharmacyDiscount > 0.5) StatusCritical else SlateMuted,
+                      fontWeight = FontWeight.SemiBold
+                    )
+                  }
+                  if (line.overallDiscountShare > 0.5) {
+                    Text(
+                      "• Overall/Shortfall မှ ခွဲတမ်းလျှော့ငွေ: -${currencyFmt.format(line.overallDiscountShare.toInt())} Ks ပါဝင်သည်",
+                      fontSize = 8.5.sp,
+                      color = StatusWarning
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

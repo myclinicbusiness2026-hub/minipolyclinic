@@ -69,11 +69,7 @@ fun PatientQueueScreen(
   var selectedVaccinesPatient by remember { mutableStateOf<Patient?>(null) }
 
   val todayDateStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
-  val dueFollowUpCount = remember(patients, vaccineRecords, consultations, treatmentCards, invoices, todayDateStr) {
-    com.example.ui.components.buildActiveFollowUpPatientsList(
-      patients, vaccineRecords, todayDateStr, consultations, treatmentCards, invoices
-    ).count { !it.isReminderSent }
-  }
+  val dueFollowUpCount by viewModel.dueFollowUpCount.collectAsState()
 
   // Date Filter State
   var selectedDateFilter by remember { mutableStateOf("TODAY") } // "ALL", "TODAY", "YESTERDAY", "PAST_7_DAYS", "CUSTOM"

@@ -1012,7 +1012,7 @@ private fun BillingCheckoutPane(
   }
 
   val pharmacySubtotal = remember(activeInvoice.items) {
-    activeInvoice.items.filter { !it.isProcedure }.sumOf { it.totalPrice }
+    activeInvoice.items.sumOf { if (!it.isProcedure) it.effectivePharmacyAmount else 0.0 }
   }
   val procedureSubtotal = remember(activeInvoice.items) {
     activeInvoice.items.filter { it.isProcedure }.sumOf { it.totalPrice }

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 import com.example.ui.components.ClinicOutlinedTextField
+import com.example.ui.components.PharmacyProfitInspectorDialog
 import com.example.ui.components.RevenueBreakdownSummaryCard
 
 import android.widget.Toast
@@ -124,6 +125,7 @@ fun ClinicLedgerScreen(
   var showAddExpenseDialog by remember { mutableStateOf(false) }
   var showExportDialog by remember { mutableStateOf(false) }
   var isRevenueBreakdownExpanded by remember { mutableStateOf(true) }
+  var showPharmacyProfitInspector by remember { mutableStateOf(false) }
 
   // Combine Paid Invoices + Expenses into unified ledger entries
   val allEntries = remember(invoices, expenses) {
@@ -570,252 +572,257 @@ fun ClinicLedgerScreen(
       }
     }
 
-    // 2. Compact Financial Overview Cards (Mobile Consistent 8dp Padding)
-    Row(
+    // Scrollable main content: Overview Cards, Revenue Breakdown, Filters, Monthly Table & Detailed Entries
+    LazyColumn(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 12.dp, vertical = 8.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp)
+        .weight(1f),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
     ) {
-      // Income Card
-      CompactLedgerSummaryCard(
-        title = "ဝင်ငွေ စုစုပေါင်း",
-        subtitle = "${dateFilteredEntries.count { it.isIncome }} စောင် (Paid)",
-        amount = totalIncome,
-        color = MedicalGreen,
-        containerColor = SoftGreenContainer,
-        icon = Icons.Default.TrendingUp,
-        modifier = Modifier.weight(1f)
-      )
+      // 2. Compact Financial Overview Cards (Mobile Consistent 8dp Padding)
+      item(key = "overview_cards") {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          // Income Card
+          CompactLedgerSummaryCard(
+            title = "ဝင်ငွေ စုစုပေါင်း",
+            subtitle = "${dateFilteredEntries.count { it.isIncome }} စောင် (Paid)",
+            amount = totalIncome,
+            color = MedicalGreen,
+            containerColor = SoftGreenContainer,
+            icon = Icons.Default.TrendingUp,
+            modifier = Modifier.weight(1f)
+          )
 
-      // Expense Card
-      CompactLedgerSummaryCard(
-        title = "ထွက်ငွေ စုစုပေါင်း",
-        subtitle = "${dateFilteredEntries.count { !it.isIncome }} ဘောင်ချာ",
-        amount = totalExpense,
-        color = MahoganyAccent,
-        containerColor = Color(0xFFFFEBEE),
-        icon = Icons.Default.TrendingDown,
-        modifier = Modifier.weight(1f)
-      )
+          // Expense Card
+          CompactLedgerSummaryCard(
+            title = "ထွက်ငွေ စုစုပေါင်း",
+            subtitle = "${dateFilteredEntries.count { !it.isIncome }} ဘောင်ချာ",
+            amount = totalExpense,
+            color = MahoganyAccent,
+            containerColor = Color(0xFFFFEBEE),
+            icon = Icons.Default.TrendingDown,
+            modifier = Modifier.weight(1f)
+          )
 
-      // Net Balance Card
-      CompactLedgerSummaryCard(
-        title = "အသားတင် လက်ကျန်",
-        subtitle = if (netBalance >= 0) "ငွေပို (Surplus)" else "လိုငွေ (Deficit)",
-        amount = netBalance,
-        color = if (netBalance >= 0) Color(0xFF1565C0) else StatusCritical,
-        containerColor = if (netBalance >= 0) Color(0xFFE3F2FD) else Color(0xFFFFEBEE),
-        icon = Icons.Default.AccountBalanceWallet,
-        modifier = Modifier.weight(1f)
-      )
-    }
-
-    // Cash vs Digital Breakdown Mini Strip
-    Surface(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 12.dp, vertical = 0.dp),
-      shape = RoundedCornerShape(6.dp),
-      color = PureWhite,
-      border = BorderStroke(0.6.dp, BorderGrey)
-    ) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Icon(Icons.Default.Payments, contentDescription = null, tint = MedicalGreenDark, modifier = Modifier.size(13.dp))
-          Spacer(modifier = Modifier.width(4.dp))
-          Text("ငွေသား (Cash In-Hand): ", fontSize = 10.sp, color = DarkGrayText)
-          Text("${cashIncome.toInt()} Ks", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = Color(0xFF1565C0), modifier = Modifier.size(13.dp))
-          Spacer(modifier = Modifier.width(4.dp))
-          Text("ဒီဂျစ်တယ် (KPay / Wave): ", fontSize = 10.sp, color = DarkGrayText)
-          Text("${digitalIncome.toInt()} Ks", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0))
-        }
-      }
-    }
-
-    Spacer(modifier = Modifier.height(6.dp))
-
-    Spacer(modifier = Modifier.height(4.dp))
-
-    // 4-Way Clinic Revenue Breakdown (Consultation, Service, Pharmacy COGS, Pharmacy Profit + Per-Category FOC)
-    RevenueBreakdownSummaryCard(
-      split = docServiceFinancials,
-      currencyFmt = currencyFmt,
-      isCollapsible = true,
-      isExpanded = isRevenueBreakdownExpanded,
-      onToggleExpand = { isRevenueBreakdownExpanded = !isRevenueBreakdownExpanded },
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 12.dp, vertical = 2.dp)
-    )
-
-    // 3. Filter Chips (All | Income | Expense)
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 12.dp, vertical = 2.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically
-    ) {
-      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        LedgerTypeFilter.values().forEach { type ->
-          val isSelected = typeFilter == type
-          FilterChip(
-            selected = isSelected,
-            onClick = { typeFilter = type },
-            label = {
-              Text(
-                "${type.myanmarLabel} (${when (type) {
-                  LedgerTypeFilter.ALL -> dateFilteredEntries.size
-                  LedgerTypeFilter.INCOME -> dateFilteredEntries.count { it.isIncome }
-                  LedgerTypeFilter.EXPENSE -> dateFilteredEntries.count { !it.isIncome }
-                }})",
-                fontSize = 10.5.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-              )
-            },
-            shape = RoundedCornerShape(6.dp),
-            colors = FilterChipDefaults.filterChipColors(
-              selectedContainerColor = when (type) {
-                LedgerTypeFilter.ALL -> SoftGreenContainer
-                LedgerTypeFilter.INCOME -> SoftGreenContainer
-                LedgerTypeFilter.EXPENSE -> Color(0xFFFFEBEE)
-              },
-              selectedLabelColor = when (type) {
-                LedgerTypeFilter.ALL -> MedicalGreenDark
-                LedgerTypeFilter.INCOME -> MedicalGreenDark
-                LedgerTypeFilter.EXPENSE -> MahoganyAccent
-              }
-            ),
-            border = FilterChipDefaults.filterChipBorder(
-              enabled = true,
-              selected = isSelected,
-              borderColor = BorderGrey,
-              selectedBorderColor = MedicalGreen
-            ),
-            modifier = Modifier.height(30.dp)
+          // Net Balance Card
+          CompactLedgerSummaryCard(
+            title = "အသားတင် လက်ကျန်",
+            subtitle = if (netBalance >= 0) "ငွေပို (Surplus)" else "လိုငွေ (Deficit)",
+            amount = netBalance,
+            color = if (netBalance >= 0) Color(0xFF1565C0) else StatusCritical,
+            containerColor = if (netBalance >= 0) Color(0xFFE3F2FD) else Color(0xFFFFEBEE),
+            icon = Icons.Default.AccountBalanceWallet,
+            modifier = Modifier.weight(1f)
           )
         }
       }
 
-      Text(
-        "စုစုပေါင်း ${finalFilteredEntries.size} စာရင်း",
-        fontSize = 10.sp,
-        color = SlateMedium,
-        fontWeight = FontWeight.Medium
-      )
-    }
-
-    Spacer(modifier = Modifier.height(4.dp))
-
-    // 4. Monthly View Day-by-Day Summary Table OR Transactions Ledger List
-    if (filterMode == LedgerDateFilterMode.MONTHLY && dailyBreakdown.isNotEmpty()) {
-      Text(
-        "နေ့အလိုက် ဝင်/ထွက် စာရင်းအချုပ်ဇယား (Daily Monthly Summary Table)",
-        fontSize = 10.5.sp,
-        fontWeight = FontWeight.Bold,
-        color = MedicalGreenDark,
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
-      )
-
-      Card(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 12.dp, vertical = 2.dp),
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = PureWhite),
-        border = BorderStroke(0.6.dp, BorderGrey)
-      ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-          // Table Header
+      // Cash vs Digital Breakdown Mini Strip
+      item(key = "cash_digital_strip") {
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(6.dp),
+          color = PureWhite,
+          border = BorderStroke(0.6.dp, BorderGrey)
+        ) {
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .background(SoftGreenContainer)
               .padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
           ) {
-            Text("ရက်စွဲ (Date)", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark, modifier = Modifier.weight(1.2f))
-            Text("ဝင်ငွေ (Income)", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
-            Text("ထွက်ငွေ (Expense)", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MahoganyAccent, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
-            Text("လက်ကျန် (Net)", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Icon(Icons.Default.Payments, contentDescription = null, tint = MedicalGreenDark, modifier = Modifier.size(13.dp))
+              Spacer(modifier = Modifier.width(4.dp))
+              Text("ငွေသား (Cash): ", fontSize = 10.sp, color = DarkGrayText)
+              Text("${cashIncome.toInt()} Ks", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = Color(0xFF1565C0), modifier = Modifier.size(13.dp))
+              Spacer(modifier = Modifier.width(4.dp))
+              Text("ဒီဂျစ်တယ် (KPay/Wave): ", fontSize = 10.sp, color = DarkGrayText)
+              Text("${digitalIncome.toInt()} Ks", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0))
+            }
           }
+        }
+      }
 
-          Divider(color = BorderGrey, thickness = 0.5.dp)
+      // 4-Way Clinic Revenue Breakdown (Consultation, Service, Pharmacy COGS, Pharmacy Profit + Per-Category FOC)
+      item(key = "revenue_breakdown") {
+        RevenueBreakdownSummaryCard(
+          split = docServiceFinancials,
+          currencyFmt = currencyFmt,
+          isCollapsible = true,
+          isExpanded = isRevenueBreakdownExpanded,
+          onToggleExpand = { isRevenueBreakdownExpanded = !isRevenueBreakdownExpanded },
+          onInspectPharmacyProfit = { showPharmacyProfitInspector = true },
+          modifier = Modifier.fillMaxWidth()
+        )
+      }
 
-          // Table Rows
-          dailyBreakdown.take(7).forEach { (date, inc, exp) ->
-            val net = inc - exp
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-                .clickable {
-                  selectedDateStr = date
-                  filterMode = LedgerDateFilterMode.DAILY
+      // 3. Filter Chips (All | Income | Expense)
+      item(key = "type_filter_row") {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Row(
+            modifier = Modifier
+              .weight(1f)
+              .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            LedgerTypeFilter.values().forEach { type ->
+              val isSelected = typeFilter == type
+              FilterChip(
+                selected = isSelected,
+                onClick = { typeFilter = type },
+                label = {
+                  Text(
+                    "${type.myanmarLabel} (${when (type) {
+                      LedgerTypeFilter.ALL -> dateFilteredEntries.size
+                      LedgerTypeFilter.INCOME -> dateFilteredEntries.count { it.isIncome }
+                      LedgerTypeFilter.EXPENSE -> dateFilteredEntries.count { !it.isIncome }
+                    }})",
+                    fontSize = 10.5.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                  )
                 },
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Text(date, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = DarkGrayText, modifier = Modifier.weight(1.2f))
-              Text("${inc.toInt()} Ks", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreen, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
-              Text("${exp.toInt()} Ks", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MahoganyAccent, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
-              Text(
-                "${net.toInt()} Ks",
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (net >= 0) MedicalGreenDark else StatusCritical,
-                modifier = Modifier.weight(1f),
-                textAlign = TextAlign.End
+                shape = RoundedCornerShape(6.dp),
+                colors = FilterChipDefaults.filterChipColors(
+                  selectedContainerColor = when (type) {
+                    LedgerTypeFilter.ALL -> SoftGreenContainer
+                    LedgerTypeFilter.INCOME -> SoftGreenContainer
+                    LedgerTypeFilter.EXPENSE -> Color(0xFFFFEBEE)
+                  },
+                  selectedLabelColor = when (type) {
+                    LedgerTypeFilter.ALL -> MedicalGreenDark
+                    LedgerTypeFilter.INCOME -> MedicalGreenDark
+                    LedgerTypeFilter.EXPENSE -> MahoganyAccent
+                  }
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                  enabled = true,
+                  selected = isSelected,
+                  borderColor = BorderGrey,
+                  selectedBorderColor = MedicalGreen
+                ),
+                modifier = Modifier.height(30.dp)
               )
             }
-            Divider(color = BorderGrey.copy(alpha = 0.4f), thickness = 0.5.dp)
+          }
+
+          Spacer(modifier = Modifier.width(6.dp))
+
+          Text(
+            "စုစုပေါင်း ${finalFilteredEntries.size} စာရင်း",
+            fontSize = 10.sp,
+            color = SlateMedium,
+            fontWeight = FontWeight.Medium
+          )
+        }
+      }
+
+      // 4. Monthly View Day-by-Day Summary Table
+      if (filterMode == LedgerDateFilterMode.MONTHLY && dailyBreakdown.isNotEmpty()) {
+        item(key = "monthly_table") {
+          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+              "နေ့အလိုက် ဝင်/ထွက် စာရင်းအချုပ်ဇယား (Daily Monthly Summary Table)",
+              fontSize = 10.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = MedicalGreenDark,
+              modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+            )
+
+            Card(
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(8.dp),
+              colors = CardDefaults.cardColors(containerColor = PureWhite),
+              border = BorderStroke(0.6.dp, BorderGrey)
+            ) {
+              Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SoftGreenContainer)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                  Text("ရက်စွဲ (Date)", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark, modifier = Modifier.weight(1.2f))
+                  Text("ဝင်ငွေ (Income)", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+                  Text("ထွက်ငွေ (Expense)", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MahoganyAccent, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+                  Text("လက်ကျန် (Net)", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = DarkGrayText, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+                }
+
+                Divider(color = BorderGrey, thickness = 0.5.dp)
+
+                dailyBreakdown.take(7).forEach { (date, inc, exp) ->
+                  val net = inc - exp
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(horizontal = 10.dp, vertical = 6.dp)
+                      .clickable {
+                        selectedDateStr = date
+                        filterMode = LedgerDateFilterMode.DAILY
+                      },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Text(date, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = DarkGrayText, modifier = Modifier.weight(1.2f))
+                    Text("${inc.toInt()} Ks", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreen, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+                    Text("${exp.toInt()} Ks", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MahoganyAccent, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+                    Text(
+                      "${net.toInt()} Ks",
+                      fontSize = 9.5.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = if (net >= 0) MedicalGreenDark else StatusCritical,
+                      modifier = Modifier.weight(1f),
+                      textAlign = TextAlign.End
+                    )
+                  }
+                  Divider(color = BorderGrey.copy(alpha = 0.4f), thickness = 0.5.dp)
+                }
+              }
+            }
           }
         }
       }
-      Spacer(modifier = Modifier.height(6.dp))
-    }
 
-    // 5. Individual Transaction Cards List
-    Text(
-      "အသေးစိတ် ပြေစာနှင့် ဘောင်ချာများ (Detailed Transaction Items)",
-      fontSize = 10.5.sp,
-      fontWeight = FontWeight.Bold,
-      color = SlateMedium,
-      modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
-    )
-
-    if (finalFilteredEntries.isEmpty()) {
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .weight(1f),
-        contentAlignment = Alignment.Center
-      ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          Icon(Icons.Default.ReceiptLong, contentDescription = null, tint = SlateMuted, modifier = Modifier.size(36.dp))
-          Spacer(modifier = Modifier.height(6.dp))
-          Text("ဤရက်စွဲအပိုင်းအခြားအတွက် ဝင်ငွေ/ထွက်ငွေ စာရင်းမရှိသေးပါ", fontSize = 11.sp, color = SlateMedium)
-        }
+      // 5. Individual Transaction Cards List
+      item(key = "tx_list_header") {
+        Text(
+          "အသေးစိတ် ပြေစာနှင့် ဘောင်ချာများ (Detailed Transaction Items)",
+          fontSize = 10.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = SlateMedium,
+          modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+        )
       }
-    } else {
-      LazyColumn(
-        modifier = Modifier
-          .fillMaxWidth()
-          .weight(1f)
-          .padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-        contentPadding = PaddingValues(bottom = 16.dp)
-      ) {
+
+      if (finalFilteredEntries.isEmpty()) {
+        item(key = "empty_tx_state") {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(vertical = 32.dp),
+            contentAlignment = Alignment.Center
+          ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Icon(Icons.Default.ReceiptLong, contentDescription = null, tint = SlateMuted, modifier = Modifier.size(36.dp))
+              Spacer(modifier = Modifier.height(6.dp))
+              Text("ဤရက်စွဲအပိုင်းအခြားအတွက် ဝင်ငွေ/ထွက်ငွေ စာရင်းမရှိသေးပါ", fontSize = 11.sp, color = SlateMedium)
+            }
+          }
+        }
+      } else {
         items(finalFilteredEntries, key = { "${it.voucherNo}_${it.referenceId}" }) { entry ->
           LedgerEntryItemCard(
             entry = entry,
@@ -829,6 +836,29 @@ fun ClinicLedgerScreen(
         }
       }
     }
+  }
+
+  // Dialog: Pharmacy Profit Audit Inspector
+  if (showPharmacyProfitInspector) {
+    val auditLines = remember(paidInvoicesInPeriod, medicines, treatmentCards, procedures) {
+      ClinicFinancialCalculator.inspectInvoicesForProfit(
+        paidInvoices = paidInvoicesInPeriod,
+        medicines = medicines,
+        treatmentCards = treatmentCards,
+        procedures = procedures
+      )
+    }
+    val periodLabel = when (filterMode) {
+      LedgerDateFilterMode.DAILY -> selectedDateStr
+      LedgerDateFilterMode.MONTHLY -> selectedMonthStr
+      LedgerDateFilterMode.CUSTOM_RANGE -> "$customStartDateStr ~ $customEndDateStr"
+    }
+    PharmacyProfitInspectorDialog(
+      auditLines = auditLines,
+      currencyFmt = currencyFmt,
+      periodLabel = periodLabel,
+      onDismiss = { showPharmacyProfitInspector = false }
+    )
   }
 
   // Dialog: Add New Clinic Outflow / Expense Voucher

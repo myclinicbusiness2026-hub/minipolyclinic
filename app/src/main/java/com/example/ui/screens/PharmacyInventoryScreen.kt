@@ -287,34 +287,34 @@ fun PharmacyInventoryScreen(
 
     when (currentTab) {
       PharmacyViewTab.INVENTORY -> {
-        Column(modifier = Modifier.fillMaxSize()) {
-          ClinicOutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            placeholder = { Text("Search medicine...", fontSize = 11.5.sp, color = SlateMuted) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(17.dp)) },
-            trailingIcon = {
-              if (searchQuery.isNotBlank()) {
-                IconButton(onClick = { searchQuery = "" }) {
-                  Icon(Icons.Default.Clear, contentDescription = "Clear", tint = SlateMuted, modifier = Modifier.size(15.dp))
+        LazyColumn(
+          modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+          contentPadding = PaddingValues(bottom = 16.dp)
+        ) {
+          item(key = "inventory_search_bar") {
+            ClinicOutlinedTextField(
+              value = searchQuery,
+              onValueChange = { searchQuery = it },
+              placeholder = { Text("Search medicine...", fontSize = 11.5.sp, color = SlateMuted) },
+              leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(17.dp)) },
+              trailingIcon = {
+                if (searchQuery.isNotBlank()) {
+                  IconButton(onClick = { searchQuery = "" }) {
+                    Icon(Icons.Default.Clear, contentDescription = "Clear", tint = SlateMuted, modifier = Modifier.size(15.dp))
+                  }
                 }
-              }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(6.dp),
-            singleLine = true,
-            colors = clinicSearchBarColors(),
-            textStyle = LocalTextStyle.current.copy(fontSize = 11.5.sp, color = DarkGrayText)
-          )
+              },
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(6.dp),
+              singleLine = true,
+              colors = clinicSearchBarColors(),
+              textStyle = LocalTextStyle.current.copy(fontSize = 11.5.sp, color = DarkGrayText)
+            )
+          }
 
-          Spacer(modifier = Modifier.height(6.dp))
-
-          LazyColumn(
-            modifier = Modifier
-              .fillMaxWidth()
-              .weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-          ) {
           // Dispensing Queue Section from Doctor Consultations
           if (pharmacyQueuePatients.isNotEmpty()) {
               item {
@@ -613,7 +613,6 @@ fun PharmacyInventoryScreen(
               )
             }
           }
-        }
       }
 
         PharmacyViewTab.STOCK_IN -> {
@@ -1198,40 +1197,39 @@ fun SupplierManagementView(
   onEditSupplier: (Supplier) -> Unit,
   onDeleteSupplier: (Supplier) -> Unit
 ) {
-  Column(
+  LazyColumn(
     modifier = Modifier.fillMaxSize(),
-    verticalArrangement = Arrangement.spacedBy(8.dp)
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+    contentPadding = PaddingValues(bottom = 16.dp)
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically
-    ) {
-      Column(modifier = Modifier.weight(1f)) {
-        Text("Pharmaceutical Suppliers", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = DarkGrayText)
-        Text("Registered medicine distributors & vendors", fontSize = 11.sp, color = SlateMuted)
-      }
-
-      Spacer(modifier = Modifier.width(8.dp))
-
-      Button(
-        onClick = onAddSupplierClick,
-        colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
-        shape = RoundedCornerShape(6.dp),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-        modifier = Modifier.height(36.dp)
+    item(key = "suppliers_header") {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
       ) {
-        Icon(Icons.Default.AddBusiness, contentDescription = null, modifier = Modifier.size(15.dp))
-        Spacer(modifier = Modifier.width(4.dp))
-        Text("Add Supplier", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+        Column(modifier = Modifier.weight(1f)) {
+          Text("Pharmaceutical Suppliers", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = DarkGrayText)
+          Text("Registered medicine distributors & vendors", fontSize = 11.sp, color = SlateMuted)
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Button(
+          onClick = onAddSupplierClick,
+          colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
+          shape = RoundedCornerShape(6.dp),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+          modifier = Modifier.height(36.dp)
+        ) {
+          Icon(Icons.Default.AddBusiness, contentDescription = null, modifier = Modifier.size(15.dp))
+          Spacer(modifier = Modifier.width(4.dp))
+          Text("Add Supplier", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+        }
       }
     }
 
-    LazyColumn(
-      modifier = Modifier.fillMaxSize(),
-      verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-      items(suppliers, key = { it.id }) { sup ->
+    items(suppliers, key = { it.id }) { sup ->
         Card(
           modifier = Modifier.fillMaxWidth(),
           shape = RoundedCornerShape(8.dp),
@@ -1324,7 +1322,6 @@ fun SupplierManagementView(
           }
         }
       }
-    }
   }
 }
 
