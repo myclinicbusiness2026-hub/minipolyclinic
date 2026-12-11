@@ -46,7 +46,8 @@ fun PatientBannerCard(
   onOpenTrends: () -> Unit = {},
   onOpenVaccines: () -> Unit = {},
   onOpenAttachments: () -> Unit = {},
-  attachmentsCount: Int = 0
+  attachmentsCount: Int = 0,
+  onOpenAiConsult: (() -> Unit)? = null
 ) {
   Card(
     modifier = modifier.fillMaxWidth(),
@@ -334,6 +335,32 @@ fun PatientBannerCard(
               fontWeight = FontWeight.SemiBold,
               color = SlateDark
             )
+          }
+        }
+
+        if (onOpenAiConsult != null) {
+          Surface(
+            modifier = Modifier
+              .weight(0.95f)
+              .clip(RoundedCornerShape(6.dp))
+              .clickable { onOpenAiConsult() },
+            color = SoftGreenContainer,
+            border = BorderStroke(0.8.dp, MedicalGreen)
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.Center
+            ) {
+              Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MedicalGreenDark, modifier = Modifier.size(13.dp))
+              Spacer(modifier = Modifier.width(3.dp))
+              Text(
+                "AI",
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = MedicalGreenDark
+              )
+            }
           }
         }
       }

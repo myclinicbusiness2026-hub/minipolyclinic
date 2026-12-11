@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.service.ai.ClinicAiConsultationContext
+import com.example.ui.screens.ai.ClinicAiAssistantModal
 import com.example.ui.screens.consultation.*
 import com.example.ui.components.StructuredClinicalEditDialog
 import com.example.ui.screens.treatment.*
@@ -285,6 +287,7 @@ fun DoctorConsultationScreen(
   var showAttachmentsModal by remember { mutableStateOf(false) }
   var showTrendsModal by remember { mutableStateOf(false) }
   var showVaccinesModal by remember { mutableStateOf(false) }
+  var showAiAssistantModal by remember { mutableStateOf(false) }
   var showConfirmSaveDialog by remember { mutableStateOf(false) }
   val anatomyStrokes = remember(sessionKey) { mutableStateListOf<DrawStroke>() }
   val drawingPagesState = remember(sessionKey) { mutableStateListOf<DrawingPage>() }
@@ -1321,6 +1324,7 @@ fun DoctorConsultationScreen(
                 onOpenVaccines = { showVaccinesModal = true },
                 onOpenAttachments = { showAttachmentsModal = true },
                 attachmentsState = attachmentsState,
+                onOpenAiConsult = { showAiAssistantModal = true },
                 pastConsultations = pastConsultations,
                 prescribedDrugs = prescribedDrugs,
                 selectedDiagnoses = selectedDiagnoses,
@@ -1456,6 +1460,7 @@ fun DoctorConsultationScreen(
               onOpenVaccines = { showVaccinesModal = true },
               onOpenAttachments = { showAttachmentsModal = true },
               attachmentsState = attachmentsState,
+              onOpenAiConsult = { showAiAssistantModal = true },
               pastConsultations = pastConsultations,
               prescribedDrugs = prescribedDrugs,
               selectedDiagnoses = selectedDiagnoses,
@@ -1964,6 +1969,54 @@ fun DoctorConsultationScreen(
       vitalHistory = vitalHistory,
       onDismiss = { showTrendsModal = false },
       onAddVitalPoint = { point -> viewModel.addVitalHistoryPoint(activePatient.id, point) }
+    )
+  }
+
+  if (showAiAssistantModal && activePatient != null) {
+    val liveAiCtx = remember(
+      activePatient.id,
+      bpText,
+      pulseText,
+      tempText,
+      spo2Text,
+      weightText,
+      rbsText,
+      subjective,
+      objective,
+      selectedDiagnoses.toList(),
+      prescribedDrugs.toList(),
+      selectedInvestigations.toList()
+    ) {
+      ClinicAiConsultationContext(
+        ageText = "${activePatient.age} yrs",
+        gender = activePatient.gender.name,
+        weightKg = weightText.toDoubleOrNull() ?: activePatient.vitals.weightKg,
+        bloodPressure = bpText,
+        pulseRate = pulseText,
+        tempFahrenheit = tempText,
+        spo2Percent = spo2Text,
+        rbsMgDl = rbsText,
+        allergies = activePatient.effectiveAllergies,
+        chiefComplaintAndHistory = subjective.ifBlank { activePatient.chiefComplaint },
+        examNotes = objective,
+        diagnoses = selectedDiagnoses.toList(),
+        currentPrescriptions = prescribedDrugs.map { d ->
+          "${d.fullDisplayName} ${d.dosage} ${d.frequency} (${d.duration})".trim()
+        },
+        pendingInvestigations = selectedInvestigations.toList()
+      )
+    }
+    ClinicAiAssistantModal(
+      viewModel = viewModel,
+      livePatientContext = liveAiCtx,
+      onInsertIntoNotes = { aiText ->
+        val cleanAdd = "[AI Clinical Note]\n${aiText.trim()}"
+        val updatedObj = if (objective.isBlank()) cleanAdd else "${objective.trim()}\n\n$cleanAdd"
+        objective = updatedObj
+        canvasNotesState = updatedObj
+        draftFlushHolder.latestObjective = updatedObj
+      },
+      onDismiss = { showAiAssistantModal = false }
     )
   }
 

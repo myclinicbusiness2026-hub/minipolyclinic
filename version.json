@@ -1,12 +1,12 @@
 {
-  "versionCode": 105,
-  "versionName": "1.5.81",
+  "versionCode": 106,
+  "versionName": "1.5.82",
   "minSupportedVersion": 1,
-  "releaseNotes": "• Option B Procedure Consumable Split: Separated Procedure consumables at Pharmacy retail price into 'ဆေးရောင်းရငွေ' (with batch cost in 'ဆေးဖိုးအရင်း') and left only pure service fees in 'အလွတ်ဝန်ဆောင်ခ', including existing Custom Procedures and historical Consultation-linked Procedures.\n• Historical COGS Audit & Sanitizer: Verified historical invoices' saved pharmacyCostTotal against actually billed non-CST/non-STOP items & batch cost ceilings so past dates (such as 2026-12-08) automatically heal leaked CST/Recall/Procedure COGS.\n• Itemized Pharmacy Profit Inspector Drilldown: Upgraded 'ဆေးဖိုးအမြတ်ငွေ (စစ်ရန်)' modal cards to expand per invoice (negative-profit cards open automatically), showing every billed item, COGS calculation per item, excluded CST/Recall lines, and exact loss cause.",
-  "releaseNotesMm": "• Procedure Option B ခွဲခြားတွက်ချက်မှု: Procedure တွင်သုံးသည့် ဆေးပစ္စည်း (Consumables) များကို ဆေးဆိုင်ရောင်းစျေးဖြင့် 'ဆေးရောင်းရငွေ' (အရင်းကို 'ဆေးဖိုးအရင်း') ထဲသို့ ခွဲထည့်ပြီး ကျန်သည့်အခကြေးငွေကို 'အလွတ်ဝန်ဆောင်ခ' အဖြစ် သီးသန့်တွက်ချက်ပေးခြင်း။\n• အရင်ရက်များမှ COGS အမှားများ အလိုအလျောက် ပြန်စစ်ပြင်ဆင်ခြင်း: 2026-12-08 ကဲ့သို့ အရင်ရက် Invoice ဟောင်းများတွင် CST/STOP/Recall ကြောင့် Saved COGS ပိုနေသည်များကို Item အမှန်စာရင်းနှင့် တိုက်ဆိုင်ပြင်ဆင်တွက်ချက်ပေးခြင်း။\n• ပြေစာအတွင်း အသေးစိတ် ဝင်စစ်နိုင်ခြင်း: 'ဆေးဖိုးအမြတ်ငွေ (စစ်ရန်)' ထဲရှိ Invoice Card တစ်ခုချင်းစီကို နှိပ်၍ ဘောင်ချာထဲပါသည့် ဆေး/Procedure တစ်ခုချင်းစီ၏ ရောင်းစျေး၊ ၁ ခုအရင်းစျေးနှင့် အရှုံးပေါ်ရသည့် အကြောင်းရင်းအတိအကျကို ကြည့်ရှုနိုင်ခြင်း။",
+  "releaseNotes": "• Clinic AI Assistant (Hybrid Gemini API + Gemini Pro / NotebookLM Drive + Offline Emergency): Added 'Clinic AI Assistant' in Navigation Drawer and '✨ AI' quick button inside Doctor Consultation.\n• Privacy-Safe De-Identified Context & Stock-Aware Rx: Auto-fills Age, Gender, Weight, Vitals, Allergies, Chief Complaint/Notes, Working Diagnoses, Lab Orders, and Clinic In-Stock Medicines (strictly omitting patient Name/HN/Phone/Address).\n• Direct Gemini Chat + PDF/Image Attachment + Google Search Grounding: Supports optional Free/Paid Gemini API Key (with 2.5 Flash/Pro selection, attached local/Drive PDF or Lab/ECG photos up to 15MB, and clickable guideline citations) plus 1-Tap 'Open Gemini Pro / Drive NotebookLM' (0 Ks).\n• Offline Emergency Protocols & Clinic Library: Built-in weight-based emergency dose calculator (Anaphylaxis, Asthma, Hypoglycemia, Seizure, DSS, HTN Emergency, DKA, ACS) and offline Guideline Snippet / .TXT Library.",
+  "releaseNotesMm": "• Clinic AI Assistant (ဆေးခန်း AI လက်ထောက်): Navigation Drawer နှင့် Doctor Consultation Screen ('✨ AI' ခလုတ်) နှစ်နေရာလုံးမှ ဝင်ရောက်အသုံးပြုနိုင်အောင် ထည့်သွင်းခြင်း။\n• 0 Ks Gemini Pro / NotebookLM Drive Hybrid + Free API Chat: API Key မသုံးသေးလည်း 'Open Gemini Pro' / 'Open Drive/NotebookLM' ခလုတ်ဖြင့် Name/HN မပါဘဲ လူနာအချက်အလက် + စတိုဆေးစာရင်းကို 1-Tap Copy ကူးပြီး တိုက်ရိုက်မေးနိုင်ခြင်း၊ Settings ထဲတွင် Free/Paid Gemini API Key ထည့်ပါက App ထဲ၌ပင် Google Search Grounding + PDF/Lab ဓာတ်ပုံ Attach တွဲမေးနိုင်ခြင်း။\n• Offline Emergency Protocols & Library: အင်တာနက်မလိုဘဲ ကိုယ်အလေးချိန် (kg) အလိုက် Anaphylaxis, Asthma, DSS, DKA, Seizure စသည့် အရေးပေါ်ဆေးပမာဏများ ချက်ချင်းတွက်ချက်ပေးခြင်းနှင့် ကိုယ်ပိုင် Guideline Notes များ Offline သိမ်းဆည်းရှာဖွေနိုင်ခြင်း။",
   "downloadUrl": "https://raw.githubusercontent.com/myclinicbusiness2026-hub/minipolyclinic/main/ShweKhitClinic-debug.apk",
-  "publishedAt": "2026-12-09",
-  "apkSizeBytes": 23497977,
+  "publishedAt": "2026-12-11",
+  "apkSizeBytes": 23645492,
   "commitSha": "HEAD",
-  "updatedAt": "2026-12-09T17:04:00.000Z"
+  "updatedAt": "2026-12-11T16:26:00.000Z"
 }

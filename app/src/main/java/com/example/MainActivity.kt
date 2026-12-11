@@ -43,7 +43,9 @@ import com.example.ui.components.ClinicSettingsDialog
 import com.example.ui.components.PosThermalSlipDialog
 import com.example.ui.components.ShweKhitLogo
 import com.example.ui.components.SyncStatusDialog
+import com.example.service.ai.ClinicAiConsultationContext
 import com.example.ui.screens.*
+import com.example.ui.screens.ai.ClinicAiAssistantScreen
 import com.example.ui.screens.treatment.TreatmentScreen
 import com.example.ui.screens.treatment.TreatmentStatus
 import com.example.ui.screens.lab.LabInvestigationScreen
@@ -112,6 +114,7 @@ val navDrawerItems = listOf(
   NavDrawerItem("Pharmacy Dispense", "ဆေးထုတ်ပေးခြင်း (FEFO)", Icons.Default.Medication, 3, "CLINICAL OPD WORKFLOW", { it.canAccessPharmacy }),
   NavDrawerItem("Cashier & Invoices", "ငွေကောက်ခံ & ပြေစာထုတ်ပေးခြင်း", Icons.Default.PointOfSale, 4, "CLINICAL OPD WORKFLOW", { it.canAccessBilling }),
   NavDrawerItem("Lab Investigation", "ဓာတ်ခွဲစစ်ဆေးမှုများ (B2B Lab)", Icons.Default.Science, 10, "CLINICAL OPD WORKFLOW", { it.canAccessLab }),
+  NavDrawerItem("Clinic AI Assistant", "ဆေးခန်း AI လက်ထောက်", Icons.Default.AutoAwesome, 12, "CLINICAL OPD WORKFLOW", { it.canAccessDoctorEmr }),
 
   // 2. Records, Procedures & Inventory Management
   NavDrawerItem("Medical Records", "လူနာ ဆေးမှတ်တမ်းများ (Archive)", Icons.Default.FolderShared, 8, "RECORDS & OPERATIONS", { it.canAccessMedicalRecords }),
@@ -707,6 +710,7 @@ fun MiniPolyclinicMainApp(
                     8 -> "ရွှေခေတ် - လူနာ ဆေးမှတ်တမ်းများ (EMR Archive)"
                     9 -> "ရွှေခေတ် - ဆေးထိုး/အကြောပုလင်း ကုသမှု (Treatment)"
                     10 -> "ရွှေခေတ် - ဓာတ်ခွဲစစ်ဆေးမှုများ (Lab Investigation)"
+                    12 -> "ရွှေခေတ် - Clinic AI Assistant"
                     else -> "\"ရွှေခေတ်\" အထွေထွေရောဂါကုဆေးခန်း"
                   },
                   fontWeight = FontWeight.Bold,
@@ -899,6 +903,32 @@ fun MiniPolyclinicMainApp(
             AuditLogsScreen(
               viewModel = clinicViewModel
             )
+          }
+          12 -> {
+            if (userPermissions.canAccessDoctorEmr) {
+              val selId by clinicViewModel.selectedPatientId.collectAsState()
+              val selPat = patients.find { it.id == selId }
+              val patCtx = selPat?.let { p ->
+                ClinicAiConsultationContext(
+                  ageText = "${p.age} yrs",
+                  gender = p.gender.name,
+                  weightKg = p.vitals.weightKg,
+                  bloodPressure = p.vitals.bloodPressure,
+                  pulseRate = p.vitals.pulseRate.toString(),
+                  tempFahrenheit = p.vitals.formattedTemperatureF,
+                  spo2Percent = p.vitals.oxygenSaturation.toString(),
+                  rbsMgDl = p.vitals.rbs?.toInt()?.toString().orEmpty(),
+                  allergies = p.effectiveAllergies,
+                  chiefComplaintAndHistory = p.chiefComplaint
+                )
+              }
+              ClinicAiAssistantScreen(
+                viewModel = clinicViewModel,
+                livePatientContext = patCtx
+              )
+            } else {
+              RestrictedAccessView()
+            }
           }
         }
       }

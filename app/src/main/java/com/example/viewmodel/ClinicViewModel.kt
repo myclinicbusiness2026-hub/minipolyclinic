@@ -9,6 +9,13 @@ import com.example.data.ClinicInitialDataSeeder
 import com.example.data.LabInitialDataSeeder
 import com.example.model.*
 import com.example.ui.screens.treatment.*
+import com.example.service.ai.AiResponseLanguage
+import com.example.service.ai.ClinicAiAttachment
+import com.example.service.ai.ClinicAiConfig
+import com.example.service.ai.ClinicAiConsultationContext
+import com.example.service.ai.ClinicAiMessage
+import com.example.service.ai.ClinicAiService
+import com.example.service.ai.ClinicKnowledgeSnippet
 import com.example.service.sync.LocalWifiSyncService
 import com.example.service.sync.SupabaseSyncManager
 import com.example.service.update.AppUpdateManager
@@ -161,7 +168,20 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
 
   val draftConsultations = MutableStateFlow<Map<String, ConsultationRecord>>(emptyMap())
 
+  private val _aiConfig = MutableStateFlow(ClinicAiConfig())
+  val aiConfig: StateFlow<ClinicAiConfig> = _aiConfig.asStateFlow()
+
+  private val _aiMessages = MutableStateFlow<List<ClinicAiMessage>>(emptyList())
+  val aiMessages: StateFlow<List<ClinicAiMessage>> = _aiMessages.asStateFlow()
+
+  private val _isAiLoading = MutableStateFlow(false)
+  val isAiLoading: StateFlow<Boolean> = _isAiLoading.asStateFlow()
+
+  private val _aiKnowledgeSnippets = MutableStateFlow<List<ClinicKnowledgeSnippet>>(emptyList())
+  val aiKnowledgeSnippets: StateFlow<List<ClinicKnowledgeSnippet>> = _aiKnowledgeSnippets.asStateFlow()
+
   init {
+    loadAiState()
     viewModelScope.launch(Dispatchers.IO) {
       kotlinx.coroutines.delay(2500)
       checkForUpdates(isManualCheck = false)
@@ -6386,5 +6406,151 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       syncManager.syncWithAllPeers()
     }
     return newInvoice
+  }
+
+  // --- Clinic AI Assistant (Local Private Device Preferences + Library Snippets) ---
+  private fun loadAiState() {
+    val prefs = getApplication<Application>().getSharedPreferences("clinic_ai_prefs", Context.MODE_PRIVATE)
+    val langName = prefs.getString("response_language", AiResponseLanguage.BILINGUAL.name)
+    val lang = AiResponseLanguage.entries.firstOrNull { it.name == langName } ?: AiResponseLanguage.BILINGUAL
+    _aiConfig.value = ClinicAiConfig(
+      apiKey = prefs.getString("gemini_api_key", "").orEmpty(),
+      modelName = prefs.getString("gemini_model", "gemini-2.5-flash").orEmpty().ifBlank { "gemini-2.5-flash" },
+      enableGoogleSearch = prefs.getBoolean("enable_google_search", true),
+      customNotebookUrl = prefs.getString("custom_notebook_url", "").orEmpty(),
+      responseLanguage = lang
+    )
+    val rawSnippets = prefs.getString("knowledge_snippets_json", "[]").orEmpty()
+    try {
+      val arr = JSONArray(rawSnippets)
+      val list = mutableListOf<ClinicKnowledgeSnippet>()
+      for (i in 0 until arr.length()) {
+        val obj = arr.getJSONObject(i)
+        list.add(
+          ClinicKnowledgeSnippet(
+            id = obj.optString("id", UUID.randomUUID().toString()),
+            title = obj.optString("title", ""),
+            sourceNote = obj.optString("sourceNote", "Clinic Guideline"),
+            content = obj.optString("content", ""),
+            createdAt = obj.optString("createdAt", "")
+          )
+        )
+      }
+      _aiKnowledgeSnippets.value = list
+    } catch (_: Exception) {
+      _aiKnowledgeSnippets.value = emptyList()
+    }
+  }
+
+  fun updateAiConfig(newConfig: ClinicAiConfig) {
+    _aiConfig.value = newConfig
+    val prefs = getApplication<Application>().getSharedPreferences("clinic_ai_prefs", Context.MODE_PRIVATE)
+    prefs.edit()
+      .putString("gemini_api_key", newConfig.apiKey.trim())
+      .putString("gemini_model", newConfig.modelName.ifBlank { "gemini-2.5-flash" })
+      .putBoolean("enable_google_search", newConfig.enableGoogleSearch)
+      .putString("custom_notebook_url", newConfig.customNotebookUrl.trim())
+      .putString("response_language", newConfig.responseLanguage.name)
+      .apply()
+  }
+
+  private fun saveAiKnowledgeSnippets(list: List<ClinicKnowledgeSnippet>) {
+    _aiKnowledgeSnippets.value = list
+    val arr = JSONArray()
+    list.forEach { sn ->
+      arr.put(
+        JSONObject().apply {
+          put("id", sn.id)
+          put("title", sn.title)
+          put("sourceNote", sn.sourceNote)
+          put("content", sn.content)
+          put("createdAt", sn.createdAt)
+        }
+      )
+    }
+    getApplication<Application>()
+      .getSharedPreferences("clinic_ai_prefs", Context.MODE_PRIVATE)
+      .edit()
+      .putString("knowledge_snippets_json", arr.toString())
+      .apply()
+  }
+
+  fun addAiKnowledgeSnippet(title: String, sourceNote: String, content: String) {
+    if (title.isBlank() || content.isBlank()) return
+    val newSnippet = ClinicKnowledgeSnippet(
+      title = title.trim(),
+      sourceNote = sourceNote.trim().ifBlank { "Clinic Guideline" },
+      content = content.trim()
+    )
+    saveAiKnowledgeSnippets(listOf(newSnippet) + _aiKnowledgeSnippets.value)
+  }
+
+  fun deleteAiKnowledgeSnippet(id: String) {
+    saveAiKnowledgeSnippets(_aiKnowledgeSnippets.value.filterNot { it.id == id })
+  }
+
+  fun clearAiMessages() {
+    _aiMessages.value = emptyList()
+  }
+
+  fun findMatchingKnowledgeSnippets(query: String): List<ClinicKnowledgeSnippet> {
+    val all = _aiKnowledgeSnippets.value
+    if (all.isEmpty()) return emptyList()
+    val terms = query.lowercase(Locale.US)
+      .split(Regex("""[\s,;:/]+"""))
+      .map { it.trim() }
+      .filter { it.length >= 3 }
+    if (terms.isEmpty()) return all.take(2)
+    return all
+      .map { sn ->
+        val hay = "${sn.title} ${sn.sourceNote} ${sn.content}".lowercase(Locale.US)
+        val score = terms.count { hay.contains(it) }
+        sn to score
+      }
+      .filter { it.second > 0 }
+      .sortedByDescending { it.second }
+      .map { it.first }
+      .take(3)
+      .ifEmpty { all.take(2) }
+  }
+
+  fun sendAiQuestion(
+    question: String,
+    patientContext: ClinicAiConsultationContext?,
+    includeClinicStock: Boolean,
+    includeLocalLibrary: Boolean,
+    attachment: ClinicAiAttachment? = null
+  ) {
+    val cleanQ = question.trim()
+    if (cleanQ.isBlank() && attachment == null) return
+    val effectiveQ = cleanQ.ifBlank { "Attached medical document/image ကို ဖတ်ရှုပြီး လက်တွေ့အသုံးဝင်သည့် အချက်များ အကျဉ်းချုပ်ပြောပြပါ။" }
+    val userMsg = ClinicAiMessage(
+      isUser = true,
+      text = effectiveQ,
+      attachmentName = attachment?.displayName
+    )
+    _aiMessages.value = _aiMessages.value + userMsg
+    _isAiLoading.value = true
+
+    val snippets = if (includeLocalLibrary) findMatchingKnowledgeSnippets(effectiveQ) else emptyList()
+    val fullPrompt = ClinicAiService.buildDeidentifiedPrompt(
+      ctx = patientContext,
+      question = effectiveQ,
+      matchingSnippets = snippets,
+      includeClinicStock = includeClinicStock,
+      medicines = _medicines.value,
+      language = _aiConfig.value.responseLanguage
+    )
+
+    viewModelScope.launch {
+      val reply = ClinicAiService.queryGeminiApi(
+        context = getApplication(),
+        config = _aiConfig.value,
+        fullPrompt = fullPrompt,
+        attachment = attachment
+      )
+      _aiMessages.value = _aiMessages.value + reply
+      _isAiLoading.value = false
+    }
   }
 }

@@ -55,6 +55,7 @@ fun ConsultationClinicalRecordPane(
   onOpenVaccines: () -> Unit,
   onOpenAttachments: () -> Unit,
   attachmentsState: SnapshotStateList<MedicalAttachment>,
+  onOpenAiConsult: (() -> Unit)? = null,
   // Past records
   pastConsultations: List<ConsultationRecord>,
   prescribedDrugs: SnapshotStateList<PrescribedDrug>,
@@ -99,7 +100,8 @@ fun ConsultationClinicalRecordPane(
       onOpenTrends = onOpenTrends,
       onOpenVaccines = onOpenVaccines,
       onOpenAttachments = onOpenAttachments,
-      attachmentsCount = attachmentsState.size
+      attachmentsCount = attachmentsState.size,
+      onOpenAiConsult = onOpenAiConsult
     )
 
     // 1.5. Past Consultation History (EMR) for Follow-up & 2nd Visit Patients (suppressed when editing recalled record)
