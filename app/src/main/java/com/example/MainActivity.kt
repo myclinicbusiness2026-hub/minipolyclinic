@@ -823,27 +823,8 @@ fun MiniPolyclinicMainApp(
           }
           12 -> {
             if (userPermissions.canAccessDoctorEmr || userPermissions.canManageUsers) {
-              val selId by clinicViewModel.selectedPatientId.collectAsState()
-              val tabPatients by clinicViewModel.patients.collectAsState()
-              val patCtx = remember(selId, tabPatients) {
-                tabPatients.find { it.id == selId }?.let { p ->
-                  ClinicAiConsultationContext(
-                    ageText = "${p.age} yrs",
-                    gender = p.gender.name,
-                    weightKg = p.vitals.weightKg,
-                    bloodPressure = p.vitals.bloodPressure,
-                    pulseRate = p.vitals.pulseRate.toString(),
-                    tempFahrenheit = p.vitals.formattedTemperatureF,
-                    spo2Percent = p.vitals.oxygenSaturation.toString(),
-                    rbsMgDl = p.vitals.rbs?.toInt()?.toString().orEmpty(),
-                    allergies = p.effectiveAllergies,
-                    chiefComplaintAndHistory = p.chiefComplaint
-                  )
-                }
-              }
               ClinicAiAssistantScreen(
-                viewModel = clinicViewModel,
-                livePatientContext = patCtx
+                viewModel = clinicViewModel
               )
             } else {
               RestrictedAccessView()

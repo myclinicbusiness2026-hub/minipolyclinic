@@ -7,7 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
-import com.example.model.Medicine
+import com.example.model.*
+import com.example.ui.screens.treatment.TreatmentCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -82,27 +83,40 @@ data class GeminiModelOption(
  * NEVER includes patient Name, HN, Phone, or Address.
  */
 data class ClinicAiConsultationContext(
+  val patientLabel: String = "", // Strictly non-identifying label like "Selected Queue Case" (NO Name/HN)
   val ageText: String = "",
   val gender: String = "",
   val weightKg: Double? = null,
+  val bloodType: String = "",
   val bloodPressure: String = "",
   val pulseRate: String = "",
   val tempFahrenheit: String = "",
   val spo2Percent: String = "",
   val rbsMgDl: String = "",
   val allergies: List<String> = emptyList(),
+  val chronicDiseases: List<String> = emptyList(),
   val chiefComplaintAndHistory: String = "",
   val examNotes: String = "",
+  val assessmentSummary: String = "",
+  val planSummary: String = "",
   val diagnoses: List<String> = emptyList(),
   val currentPrescriptions: List<String> = emptyList(),
-  val pendingInvestigations: List<String> = emptyList()
+  val pendingInvestigations: List<String> = emptyList(),
+  val labResultsSummary: List<String> = emptyList(),
+  val proceduresAndTreatments: List<String> = emptyList(),
+  val pastVisitHistory: List<String> = emptyList()
 ) {
-  fun toDeidentifiedSummary(): String {
+  fun toDeidentifiedSummary(
+    includeHistoryAndExam: Boolean = true,
+    includeInvestigationsAndLabs: Boolean = true,
+    includeCurrentTreatment: Boolean = true
+  ): String {
     val lines = mutableListOf<String>()
     val demo = listOfNotNull(
       ageText.takeIf { it.isNotBlank() }?.let { "Age: $it" },
       gender.takeIf { it.isNotBlank() }?.let { "Sex: $it" },
-      weightKg?.takeIf { it > 0.0 }?.let { "Weight: $it kg" }
+      weightKg?.takeIf { it > 0.0 }?.let { "Weight: $it kg" },
+      bloodType.takeIf { it.isNotBlank() && !it.equals("Unknown", true) }?.let { "Blood Group: $it" }
     )
     if (demo.isNotEmpty()) lines.add("Patient (De-identified): ${demo.joinToString(", ")}")
 
@@ -120,20 +134,47 @@ data class ClinicAiConsultationContext(
     } else {
       lines.add("Drug Allergies: None recorded")
     }
-    if (chiefComplaintAndHistory.isNotBlank()) {
-      lines.add("History / Chief Complaint:\n${chiefComplaintAndHistory.trim()}")
+    if (chronicDiseases.isNotEmpty()) {
+      lines.add("Chronic Conditions / PMH: ${chronicDiseases.joinToString(", ")}")
     }
-    if (examNotes.isNotBlank()) {
-      lines.add("Exam / Objective:\n${examNotes.trim()}")
+
+    if (includeHistoryAndExam) {
+      if (chiefComplaintAndHistory.isNotBlank()) {
+        lines.add("\n[HISTORY / CHIEF COMPLAINT]\n${chiefComplaintAndHistory.trim()}")
+      }
+      if (examNotes.isNotBlank()) {
+        lines.add("\n[PHYSICAL EXAMINATION / OBJECTIVE]\n${examNotes.trim()}")
+      }
+      if (pastVisitHistory.isNotEmpty()) {
+        lines.add("\n[RECENT PAST CLINIC VISITS]\n${pastVisitHistory.joinToString("\n") { "  • $it" }}")
+      }
+      if (diagnoses.isNotEmpty()) {
+        lines.add("\nWorking Diagnoses: ${diagnoses.joinToString(", ")}")
+      }
+      if (assessmentSummary.isNotBlank()) {
+        lines.add("Clinical Assessment: ${assessmentSummary.trim()}")
+      }
+      if (planSummary.isNotBlank()) {
+        lines.add("Initial Plan: ${planSummary.trim()}")
+      }
     }
-    if (diagnoses.isNotEmpty()) {
-      lines.add("Working Diagnoses: ${diagnoses.joinToString(", ")}")
+
+    if (includeInvestigationsAndLabs) {
+      if (labResultsSummary.isNotEmpty()) {
+        lines.add("\n[LABORATORY & INVESTIGATION RESULTS]\n${labResultsSummary.joinToString("\n") { "  • $it" }}")
+      }
+      if (pendingInvestigations.isNotEmpty()) {
+        lines.add("\nOrdered / Suggested Investigations: ${pendingInvestigations.joinToString(", ")}")
+      }
     }
-    if (currentPrescriptions.isNotEmpty()) {
-      lines.add("Current Meds / Rx:\n${currentPrescriptions.joinToString("\n") { "  - $it" }}")
-    }
-    if (pendingInvestigations.isNotEmpty()) {
-      lines.add("Investigations: ${pendingInvestigations.joinToString(", ")}")
+
+    if (includeCurrentTreatment) {
+      if (currentPrescriptions.isNotEmpty()) {
+        lines.add("\n[CURRENT PRESCRIPTIONS (Rx)]\n${currentPrescriptions.joinToString("\n") { "  - $it" }}")
+      }
+      if (proceduresAndTreatments.isNotEmpty()) {
+        lines.add("\n[INJECTIONS / IV / PROCEDURES ORDERED]\n${proceduresAndTreatments.joinToString("\n") { "  - $it" }}")
+      }
     }
     return lines.joinToString("\n")
   }
@@ -334,21 +375,157 @@ object ClinicEmergencyProtocols {
 }
 
 object ClinicAiService {
+  fun buildConsultationContext(
+    patient: Patient,
+    record: ConsultationRecord? = null,
+    labOrders: List<LabOrder> = emptyList(),
+    pastConsultations: List<ConsultationRecord> = emptyList(),
+    treatmentCards: List<TreatmentCard> = emptyList(),
+    vitalsOverride: VitalSigns? = null
+  ): ClinicAiConsultationContext {
+    val vitals = vitalsOverride ?: record?.vitals?.takeIf {
+      it.bloodPressure.isNotBlank() || it.pulseRate > 0 || it.weightKg > 0.0
+    } ?: patient.vitals
+
+    val matchingLabs = labOrders
+      .filter { ord ->
+        val idMatches = patient.id.isNotBlank() && patient.id != "WALK-IN" && ord.patientId == patient.id
+        val hnMatches = patient.hn.isNotBlank() && !patient.hn.equals("WALK-IN", ignoreCase = true) && ord.patientHn.equals(patient.hn, ignoreCase = true)
+        idMatches || hnMatches
+      }
+      .sortedByDescending { "${it.orderDate} ${it.orderTime}" }
+      .take(4)
+
+    val labSummaries = mutableListOf<String>()
+    matchingLabs.forEach { ord ->
+      ord.items.forEach { item ->
+        val filledParams = item.parameters.filter { it.result.isNotBlank() }
+        if (filledParams.isNotEmpty()) {
+          val paramsStr = filledParams.take(24).joinToString("; ") { p ->
+            val unitStr = if (p.unit.isNotBlank()) " ${p.unit}" else ""
+            val flagStr = if (p.flag.isNotBlank() && !p.flag.equals("Normal", true)) " [${p.flag}]" else ""
+            val refStr = if (p.referenceRange.isNotBlank()) " (Ref: ${p.referenceRange})" else ""
+            "${p.name}: ${p.result}$unitStr$flagStr$refStr"
+          }
+          val rem = if (item.remarks.isNotBlank()) " | Note: ${item.remarks}" else ""
+          labSummaries.add("${item.testName} (${ord.orderDate}): $paramsStr$rem")
+        } else if (item.remarks.isNotBlank()) {
+          labSummaries.add("${item.testName} (${ord.orderDate}): ${item.remarks}")
+        } else {
+          val statusTag = if (item.isCompleted) "Completed (see slip)" else ord.status.name
+          labSummaries.add("${item.testName} (${ord.orderDate}) [$statusTag]")
+        }
+      }
+    }
+
+    val pastSummaries = pastConsultations
+      .filterNot { it.id == record?.id }
+      .sortedByDescending { it.timestamp }
+      .take(2)
+      .mapNotNull { prev ->
+        val date = prev.timestamp.take(10)
+        val diag = prev.diagnosisList.ifEmpty {
+          listOfNotNull(prev.assessment.takeIf { it.isNotBlank() })
+        }.joinToString(", ")
+        val rx = prev.prescriptions.take(5).joinToString(", ") { "${it.name} ${it.dosage}".trim() }
+        val comp = prev.subjective.replace("\n", " ").take(120)
+        val parts = listOfNotNull(
+          date.takeIf { it.isNotBlank() },
+          diag.takeIf { it.isNotBlank() }?.let { "Dx: $it" },
+          comp.takeIf { it.isNotBlank() }?.let { "Hx: $it" },
+          rx.takeIf { it.isNotBlank() }?.let { "Rx: $it" }
+        )
+        parts.takeIf { it.isNotEmpty() }?.joinToString(" | ")
+      }
+
+    val matchingCards = treatmentCards.filter { tc ->
+      val idMatch = patient.id.isNotBlank() && tc.patientId == patient.id
+      val hnMatch = patient.hn.isNotBlank() && !patient.hn.equals("WALK-IN", ignoreCase = true) && tc.patientHn.equals(patient.hn, ignoreCase = true)
+      !tc.isDiscontinued && (idMatch || hnMatch)
+    }
+    val procTreatments = mutableListOf<String>()
+    record?.selectedProcedures?.forEach { proc ->
+      procTreatments.add("Procedure: ${proc.name}")
+    }
+    val seenCards = HashSet<String>()
+    (record?.draftTreatmentCards.orEmpty() + matchingCards).forEach { tc ->
+      val key = "${tc.medicationName}|${tc.route.name}|${tc.frequency}"
+      if (seenCards.add(key)) {
+        val doseStr = if (tc.dosage.isNotBlank()) " ${tc.dosage}" else ""
+        procTreatments.add("Treatment: ${tc.medicationName}$doseStr (${tc.route.name}, ${tc.frequency}, ${tc.totalSessions} sessions)")
+      }
+    }
+
+    val recHistory = buildString {
+      val mainSubj = record?.subjective?.trim().orEmpty()
+      val regComplaint = patient.chiefComplaint.trim()
+      val followReason = if (patient.isFollowUp) patient.followUpReason.trim() else ""
+      if (followReason.isNotBlank()) append("Follow-up Reason: $followReason\n")
+      if (mainSubj.isNotBlank()) {
+        append(mainSubj)
+      } else if (regComplaint.isNotBlank()) {
+        append(regComplaint)
+      }
+      if (patient.notes.isNotBlank() && !mainSubj.contains(patient.notes)) {
+        if (isNotEmpty()) append("\n")
+        append("Registration Note: ${patient.notes.trim()}")
+      }
+    }.trim()
+
+    val recExam = record?.let { r ->
+      r.objective.ifBlank { r.canvasNotes }.trim()
+    }.orEmpty()
+
+    return ClinicAiConsultationContext(
+      patientLabel = "OPD Case • ${patient.age}y ${patient.gender.name}",
+      ageText = "${patient.age} yrs",
+      gender = patient.gender.name,
+      weightKg = vitals.weightKg.takeIf { it > 0.0 },
+      bloodType = patient.bloodType,
+      bloodPressure = vitals.bloodPressure,
+      pulseRate = if (vitals.pulseRate > 0) vitals.pulseRate.toString() else "",
+      tempFahrenheit = vitals.formattedTemperatureF,
+      spo2Percent = if (vitals.oxygenSaturation > 0) vitals.oxygenSaturation.toString() else "",
+      rbsMgDl = vitals.rbs?.takeIf { it > 0.0 }?.toInt()?.toString().orEmpty(),
+      allergies = patient.effectiveAllergies,
+      chronicDiseases = patient.chronicDiseases,
+      chiefComplaintAndHistory = recHistory,
+      examNotes = recExam,
+      assessmentSummary = record?.assessment.orEmpty(),
+      planSummary = record?.plan.orEmpty(),
+      diagnoses = record?.diagnosisList.orEmpty(),
+      currentPrescriptions = record?.prescriptions.orEmpty().map { d ->
+        "${d.fullDisplayName} ${d.dosage} ${d.frequency} (${d.duration})".trim()
+      },
+      pendingInvestigations = record?.suggestedInvestigations.orEmpty(),
+      labResultsSummary = labSummaries,
+      proceduresAndTreatments = procTreatments,
+      pastVisitHistory = pastSummaries
+    )
+  }
+
   fun buildDeidentifiedPrompt(
     ctx: ClinicAiConsultationContext?,
     question: String,
     matchingSnippets: List<ClinicKnowledgeSnippet>,
     includeClinicStock: Boolean,
     medicines: List<Medicine>,
-    language: AiResponseLanguage
+    language: AiResponseLanguage,
+    includeHistoryAndExam: Boolean = true,
+    includeInvestigationsAndLabs: Boolean = true,
+    includeCurrentTreatment: Boolean = true
   ): String {
     val sb = StringBuilder()
     sb.append("You are an evidence-based Clinic Assistant AI helping a general practice physician in Myanmar.\n")
     sb.append("Language Requirement: ${language.instruction}\n")
-    sb.append("Clinical Rules: Be concise and practical. Highlight red flags, pediatric/weight or renal dose adjustments, and drug allergy/interaction alerts. Cite source/guideline year when known. Never fabricate patient identity.\n\n")
+    sb.append("Clinical Rules: Be concise and practical. Highlight red flags, pediatric/weight or renal dose adjustments, abnormal lab interpretation, and drug allergy/interaction alerts. Cite source/guideline year when known. Never fabricate patient identity.\n\n")
 
     if (ctx != null) {
-      val summary = ctx.toDeidentifiedSummary()
+      val summary = ctx.toDeidentifiedSummary(
+        includeHistoryAndExam = includeHistoryAndExam,
+        includeInvestigationsAndLabs = includeInvestigationsAndLabs,
+        includeCurrentTreatment = includeCurrentTreatment
+      )
       if (summary.isNotBlank()) {
         sb.append("=== PATIENT CLINICAL CONTEXT (DE-IDENTIFIED) ===\n")
         sb.append(summary).append("\n\n")
@@ -859,6 +1036,28 @@ object ClinicAiService {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
       context.startActivity(intent)
+      true
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  fun sharePromptExternally(
+    context: Context,
+    promptText: String
+  ): Boolean {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("Shwe Khit Clinical AI Prompt", promptText))
+    return try {
+      val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "Clinical Case Consultation (De-identified)")
+        putExtra(Intent.EXTRA_TEXT, promptText)
+      }
+      val chooser = Intent.createChooser(sendIntent, "Send Case Prompt to Gemini App / AI").apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      context.startActivity(chooser)
       true
     } catch (_: Exception) {
       false

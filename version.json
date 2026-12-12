@@ -1,12 +1,12 @@
 {
-  "versionCode": 109,
-  "versionName": "1.5.85",
+  "versionCode": 110,
+  "versionName": "1.5.86",
   "minSupportedVersion": 1,
-  "releaseNotes": "• Gemini API Multi-Model 404 Failover & Live generateContent Verification: Fixed issue where ListModels listed 27 models while hardcoded older models returned 404 on generateContent. Now sorts newest active models dynamically (3.x / -latest / 2.5), probes generateContent live during 'Test Key & Load Active Models', automatically cycles through up to 8 untried active models (plus /v1 fallback) on 404, displays all discovered models in AI Settings, and auto-saves on chip selection.",
-  "releaseNotesMm": "• Gemini API Multi-Model 404 Failover နှင့် Live Verification: ListModels တွင် Model ၂၇ ခုတွေ့သော်လည်း Consult လုပ်ချိန် 404 ပြနေသည့် ပြဿနာကို ပြင်ဆင်ပြီး Active Model အသစ်များ (3.x / -latest / 2.5) ကို ဦးစားပေးစီခြင်း၊ Settings 'Test Key' နှိပ်ချိန်တွင် generateContent ဖြေဆိုနိုင်မှုကို တိုက်ရိုက်စမ်းသပ်ပေးခြင်း၊ Consult တွင် 404 တက်ပါက ကျန် Model များ (နှင့် /v1) ကို အလိုအလျောက် ဆက်တိုက်စမ်း၍ Auto-save ပေးခြင်းတို့ ထည့်သွင်းထားပါသည်။",
+  "releaseNotes": "• Seamless Gemini Pro Case Handoff (History, Examination, Investigations & Lab Results): Automatically packages de-identified patient demographics, vitals, allergies, chronic conditions, history/chief complaint, physical examination, past visit summaries, actual laboratory result values & reference flags, ordered investigations, prescriptions, treatment/injection cards, and clinic pharmacy stock.\n• One-Tap 'Ask in Gemini Pro', 'Share to App' (Android Sharesheet directly to Gemini App), 'Drive / NotebookLM', expandable Case Brief Preview, and Drawer Case Picker so you can consult any patient case effortlessly on your Gemini Pro account with 0 API quota limits.",
+  "releaseNotesMm": "• Gemini Pro ဘက်သို့ လူနာအချက်အလက် အပြည့်အစုံဖြင့် တိုက်ရိုက်မေးနိုင်ရန် ပြင်ဆင်ခြင်း: လူနာ၏ Name/HN မပါဘဲ (Privacy-Safe) အသက်၊ ကျား/မ၊ ကိုယ်အလေးချိန်၊ Vitals၊ Allergies၊ History/Chief Complaint၊ Physical Examination၊ ယခင်ဆေးမှတ်တမ်းအကျဉ်း၊ ဓာတ်ခွဲစစ်ဆေးမှုအဖြေများ (Lab Results + Ref/Flags)၊ Ordered Investigations နှင့် Rx/Treatment/Clinic Stock များကို အလိုအလျောက် စုစည်းပေးထားပါသည်။\n• Case Preview ကြည့်ရှုနိုင်ခြင်း၊ Standalone AI Tab တွင် လူနာရွေးပြောင်းနိုင်ခြင်း၊ '🚀 Ask in Gemini Pro', '📤 Share to App' နှင့် '📚 Drive / NotebookLM' ခလုတ်များဖြင့် တစ်ချက်နှိပ်ပြီး ဆရာ့ Gemini Pro App ထဲ အခမဲ့/အကန့်အသတ်မရှိ မေးမြန်းနိုင်ပါသည်။",
   "downloadUrl": "https://raw.githubusercontent.com/myclinicbusiness2026-hub/minipolyclinic/main/ShweKhitClinic-debug.apk",
   "publishedAt": "2026-12-12",
-  "apkSizeBytes": 15507199,
+  "apkSizeBytes": 15523577,
   "commitSha": "HEAD",
-  "updatedAt": "2026-12-12T15:35:00.000Z"
+  "updatedAt": "2026-12-12T16:20:00.000Z"
 }

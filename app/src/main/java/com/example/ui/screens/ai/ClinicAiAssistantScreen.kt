@@ -100,6 +100,56 @@ fun ClinicAiAssistantScreen(
   val keyTestStatus by viewModel.aiKeyTestStatus.collectAsState()
   val isTestingKey by viewModel.isTestingAiKey.collectAsState()
 
+  // When opened standalone from Navigation Drawer (livePatientContext == null),
+  // build complete de-identified History + Exam + Labs + Treatment context for the chosen patient.
+  val patients by viewModel.patients.collectAsState()
+  val selectedPatientId by viewModel.selectedPatientId.collectAsState()
+  val consultations by viewModel.consultations.collectAsState()
+  val drafts by viewModel.draftConsultations.collectAsState()
+  val labOrders by viewModel.labOrders.collectAsState()
+  val treatmentCards by viewModel.treatmentCards.collectAsState()
+
+  var pickedPatientId by remember(selectedPatientId) { mutableStateOf(selectedPatientId) }
+
+  val standalonePatient = remember(livePatientContext, patients, pickedPatientId) {
+    if (livePatientContext != null) null
+    else {
+      patients.find { it.id == pickedPatientId }
+        ?: patients.firstOrNull { it.status == com.example.model.QueueStatus.IN_CONSULTATION }
+        ?: patients.firstOrNull { it.status == com.example.model.QueueStatus.WAITING }
+        ?: patients.firstOrNull()
+    }
+  }
+
+  val resolvedPatientContext = remember(
+    livePatientContext,
+    standalonePatient,
+    consultations,
+    drafts,
+    labOrders,
+    treatmentCards
+  ) {
+    if (livePatientContext != null) {
+      livePatientContext
+    } else if (standalonePatient != null) {
+      val p = standalonePatient
+      val draftRec = drafts[p.id]
+      val pastList = consultations
+        .filter { it.patientId == p.id || (p.hn.isNotBlank() && !p.hn.equals("WALK-IN", true) && it.patientHn.equals(p.hn, true)) }
+        .sortedByDescending { it.timestamp }
+      val latestRec = draftRec ?: pastList.firstOrNull()
+      ClinicAiService.buildConsultationContext(
+        patient = p,
+        record = latestRec,
+        labOrders = labOrders,
+        pastConsultations = pastList,
+        treatmentCards = treatmentCards
+      )
+    } else {
+      null
+    }
+  }
+
   var selectedTab by remember { mutableStateOf(AiAssistantTab.CONSULT) }
   var questionInput by remember { mutableStateOf("") }
 
@@ -205,7 +255,10 @@ fun ClinicAiAssistantScreen(
         isLoading = isLoading,
         snippets = snippets,
         medicines = medicines,
-        livePatientContext = livePatientContext,
+        livePatientContext = resolvedPatientContext,
+        selectablePatients = if (livePatientContext == null) patients.take(30) else emptyList(),
+        selectedStandalonePatient = standalonePatient,
+        onSelectStandalonePatient = { p -> pickedPatientId = p.id },
         questionInput = questionInput,
         onQuestionInputChange = { questionInput = it },
         onInsertIntoNotes = onInsertIntoNotes,
@@ -214,7 +267,7 @@ fun ClinicAiAssistantScreen(
       )
 
       AiAssistantTab.EMERGENCY -> EmergencyProtocolTabContent(
-        initialWeightKg = livePatientContext?.weightKg ?: 60.0,
+        initialWeightKg = resolvedPatientContext?.weightKg ?: 60.0,
         modifier = Modifier.weight(1f)
       )
 
@@ -257,15 +310,22 @@ private fun AiConsultTabContent(
   snippets: List<ClinicKnowledgeSnippet>,
   medicines: List<Medicine>,
   livePatientContext: ClinicAiConsultationContext?,
+  selectablePatients: List<com.example.model.Patient> = emptyList(),
+  selectedStandalonePatient: com.example.model.Patient? = null,
+  onSelectStandalonePatient: (com.example.model.Patient) -> Unit = {},
   questionInput: String,
   onQuestionInputChange: (String) -> Unit,
   onInsertIntoNotes: ((String) -> Unit)?,
   onOpenSettings: () -> Unit,
   modifier: Modifier = Modifier
 ) {
-  var includePatientContext by remember(livePatientContext) { mutableStateOf(livePatientContext != null) }
+  var includePatientContext by remember(livePatientContext != null) { mutableStateOf(livePatientContext != null) }
+  var includeHistoryAndExam by remember { mutableStateOf(true) }
+  var includeLabsAndInv by remember { mutableStateOf(true) }
   var includeClinicStock by remember { mutableStateOf(true) }
   var includeLocalLibrary by remember { mutableStateOf(true) }
+  var showCasePreview by remember { mutableStateOf(false) }
+  var showPatientDropdown by remember { mutableStateOf(false) }
   var selectedAttachment by remember { mutableStateOf<ClinicAiAttachment?>(null) }
 
   val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -287,6 +347,38 @@ private fun AiConsultTabContent(
 
   val activeContext = if (includePatientContext) livePatientContext else null
 
+  val buildCurrentPrompt: () -> String = {
+    val defaultClinicalQuestion =
+      "Please review this patient's history, vitals, examination findings, and laboratory/investigation results. " +
+        "Provide: (1) Top differential diagnoses & urgent red flags, " +
+        "(2) Interpretation of lab/investigation results & further workup if needed, " +
+        "(3) Evidence-based outpatient treatment plan & exact weight/age-adjusted dosing prioritizing available clinic pharmacy stock."
+    val q = questionInput.trim().ifBlank { defaultClinicalQuestion }
+    ClinicAiService.buildDeidentifiedPrompt(
+      ctx = activeContext,
+      question = q,
+      matchingSnippets = if (includeLocalLibrary) viewModel.findMatchingKnowledgeSnippets(q) else emptyList(),
+      includeClinicStock = includeClinicStock,
+      medicines = medicines,
+      language = aiConfig.responseLanguage,
+      includeHistoryAndExam = includeHistoryAndExam,
+      includeInvestigationsAndLabs = includeLabsAndInv,
+      includeCurrentTreatment = true
+    )
+  }
+
+  val caseSummaryPreview = remember(
+    activeContext,
+    includeHistoryAndExam,
+    includeLabsAndInv
+  ) {
+    activeContext?.toDeidentifiedSummary(
+      includeHistoryAndExam = includeHistoryAndExam,
+      includeInvestigationsAndLabs = includeLabsAndInv,
+      includeCurrentTreatment = true
+    ).orEmpty()
+  }
+
   Column(modifier = modifier.fillMaxWidth()) {
     // Scrollable chat area with setup/controls header inside LazyColumn so mobile screens never clip
     LazyColumn(
@@ -305,6 +397,66 @@ private fun AiConsultTabContent(
           modifier = Modifier.fillMaxWidth()
         ) {
           Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Standalone Patient Picker (when opened from Navigation Drawer)
+            if (selectablePatients.isNotEmpty()) {
+              Box {
+                Surface(
+                  shape = RoundedCornerShape(6.dp),
+                  color = Color(0xFFF0FDF4),
+                  border = BorderStroke(0.8.dp, MedicalGreen.copy(alpha = 0.4f)),
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { showPatientDropdown = true }
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                  ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        "👤 Selected Case: ${selectedStandalonePatient?.let { "${it.name} (${it.hn}) • ${it.age}y ${it.gender.name}" } ?: "No Patient Selected"}",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MedicalGreenDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                      )
+                      Text(
+                        "Gemini သို့ပို့ရာတွင် Name/HN မပါဘဲ Age/Sex/Vitals/History/Exam/Labs သာ ပါဝင်ပါမည်",
+                        fontSize = 8.5.sp,
+                        color = SlateMedium
+                      )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                      Text("ပြောင်းမည်", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MedicalGreen)
+                      Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(18.dp))
+                    }
+                  }
+                }
+                DropdownMenu(
+                  expanded = showPatientDropdown,
+                  onDismissRequest = { showPatientDropdown = false }
+                ) {
+                  selectablePatients.forEach { pat ->
+                    DropdownMenuItem(
+                      text = {
+                        Column {
+                          Text("${pat.name} (${pat.hn})", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                          Text("${pat.age}y ${pat.gender.name} • ${pat.status.myanmarName}", fontSize = 9.sp, color = SlateMuted)
+                        }
+                      },
+                      onClick = {
+                        showPatientDropdown = false
+                        onSelectStandalonePatient(pat)
+                      }
+                    )
+                  }
+                }
+              }
+            }
+
             // Context + Privacy Badge
             if (livePatientContext != null) {
               Row(
@@ -313,7 +465,7 @@ private fun AiConsultTabContent(
                 verticalAlignment = Alignment.CenterVertically
               ) {
                 Text(
-                  "🩺 Patient Context (Name/HN မပါ - Privacy Safe)",
+                  "🩺 Patient Clinical Brief (Privacy-Safe: Name/HN မပါ)",
                   fontSize = 9.5.sp,
                   fontWeight = FontWeight.Bold,
                   color = MedicalGreenDark,
@@ -324,6 +476,54 @@ private fun AiConsultTabContent(
                   onCheckedChange = { includePatientContext = it },
                   modifier = Modifier.height(22.dp)
                 )
+              }
+
+              if (includePatientContext) {
+                val hasHx = livePatientContext.chiefComplaintAndHistory.isNotBlank() || livePatientContext.pastVisitHistory.isNotEmpty()
+                val hasEx = livePatientContext.examNotes.isNotBlank()
+                val labCount = livePatientContext.labResultsSummary.size + livePatientContext.pendingInvestigations.size
+                val rxCount = livePatientContext.currentPrescriptions.size
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                  horizontalArrangement = Arrangement.spacedBy(5.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  FilterChip(
+                    selected = includeHistoryAndExam,
+                    onClick = { includeHistoryAndExam = !includeHistoryAndExam },
+                    label = {
+                      Text(
+                        "📝 History & Exam${if (hasHx || hasEx) " ✓" else ""}",
+                        fontSize = 9.sp
+                      )
+                    },
+                    modifier = Modifier.height(27.dp)
+                  )
+                  FilterChip(
+                    selected = includeLabsAndInv,
+                    onClick = { includeLabsAndInv = !includeLabsAndInv },
+                    label = {
+                      Text(
+                        "🔬 Labs / Inv${if (labCount > 0) " ($labCount)" else ""}",
+                        fontSize = 9.sp
+                      )
+                    },
+                    modifier = Modifier.height(27.dp)
+                  )
+                  if (rxCount > 0) {
+                    Surface(shape = RoundedCornerShape(6.dp), color = SoftGreenContainer) {
+                      Text(
+                        "Rx ($rxCount)",
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MedicalGreenDark,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                      )
+                    }
+                  }
+                }
               }
             }
 
@@ -347,12 +547,19 @@ private fun AiConsultTabContent(
                 label = { Text("📚 Library (${snippets.size})", fontSize = 9.5.sp) },
                 modifier = Modifier.height(28.dp)
               )
-              FilterChip(
-                selected = aiConfig.enableGoogleSearch,
-                onClick = { viewModel.updateAiConfig(aiConfig.copy(enableGoogleSearch = !aiConfig.enableGoogleSearch)) },
-                label = { Text("🌐 Online Update", fontSize = 9.5.sp) },
-                modifier = Modifier.height(28.dp)
-              )
+              if (caseSummaryPreview.isNotBlank()) {
+                AssistChip(
+                  onClick = { showCasePreview = !showCasePreview },
+                  label = {
+                    Text(
+                      if (showCasePreview) "🔼 Hide Case Preview" else "👁️ Preview Case Brief",
+                      fontSize = 9.sp,
+                      fontWeight = FontWeight.SemiBold
+                    )
+                  },
+                  modifier = Modifier.height(28.dp)
+                )
+              }
               if (aiMessages.isNotEmpty()) {
                 AssistChip(
                   onClick = { viewModel.clearAiMessages() },
@@ -362,7 +569,24 @@ private fun AiConsultTabContent(
               }
             }
 
-            // 0 Ks Gemini Pro / NotebookLM Hybrid Action Bar (always works without API quota!)
+            if (showCasePreview && caseSummaryPreview.isNotBlank()) {
+              Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = Color(0xFFF8FAFC),
+                border = BorderStroke(0.6.dp, BorderGrey),
+                modifier = Modifier.fillMaxWidth()
+              ) {
+                Text(
+                  text = caseSummaryPreview,
+                  fontSize = 9.sp,
+                  color = DarkGrayText,
+                  lineHeight = 13.sp,
+                  modifier = Modifier.padding(8.dp)
+                )
+              }
+            }
+
+            // Primary Gemini Pro & Drive/NotebookLM Action Bar (0 Ks, Always Ready!)
             Row(
               modifier = Modifier
                 .fillMaxWidth()
@@ -370,52 +594,48 @@ private fun AiConsultTabContent(
               horizontalArrangement = Arrangement.spacedBy(5.dp),
               verticalAlignment = Alignment.CenterVertically
             ) {
-              val buildCurrentPrompt = {
-                val q = questionInput.trim().ifBlank {
-                  "Summarize key differentials, red flags, latest guideline updates, and recommended dosing using available clinic stock."
-                }
-                ClinicAiService.buildDeidentifiedPrompt(
-                  ctx = activeContext,
-                  question = q,
-                  matchingSnippets = if (includeLocalLibrary) viewModel.findMatchingKnowledgeSnippets(q) else emptyList(),
-                  includeClinicStock = includeClinicStock,
-                  medicines = medicines,
-                  language = aiConfig.responseLanguage
-                )
-              }
-
-              OutlinedButton(
+              Button(
                 onClick = {
-                  val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                  clipboard.setPrimaryClip(ClipData.newPlainText("Clinic AI Prompt", buildCurrentPrompt()))
-                  Toast.makeText(context, "De-identified Case Prompt Copy ကူးပြီးပါပြီ", Toast.LENGTH_SHORT).show()
+                  val targetGeminiUrl = aiConfig.customNotebookUrl.trim().takeIf {
+                    it.contains("gemini.google.com", ignoreCase = true)
+                  } ?: "https://gemini.google.com/app"
+                  val opened = ClinicAiService.copyPromptAndOpenExternal(
+                    context = context,
+                    promptText = buildCurrentPrompt(),
+                    targetUrl = targetGeminiUrl
+                  )
+                  Toast.makeText(
+                    context,
+                    if (opened) "Case (History/Exam/Labs) Copy ကူးပြီး Gemini ဖွင့်နေပါသည် — Paste ချ၍မေးပါ"
+                    else "Clipboard သို့ Copy ကူးပြီးပါပြီ (Gemini App ထဲ Paste ချမေးပါ)",
+                    Toast.LENGTH_LONG
+                  ).show()
                 },
+                colors = ButtonDefaults.buttonColors(containerColor = SkyBluePrimary),
                 shape = RoundedCornerShape(6.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                modifier = Modifier.height(28.dp)
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                modifier = Modifier.height(30.dp)
               ) {
-                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(12.dp))
-                Spacer(modifier = Modifier.width(3.dp))
-                Text("Copy Prompt", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(13.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("🚀 Ask in Gemini Pro", fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
               }
 
               Button(
                 onClick = {
-                  ClinicAiService.copyPromptAndOpenExternal(
+                  ClinicAiService.sharePromptExternally(
                     context = context,
-                    promptText = buildCurrentPrompt(),
-                    targetUrl = "https://gemini.google.com/app"
+                    promptText = buildCurrentPrompt()
                   )
-                  Toast.makeText(context, "Prompt Copy ကူးပြီး Gemini Pro ဖွင့်နေပါသည် — Paste ချပြီးမေးပါ", Toast.LENGTH_LONG).show()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = SkyBluePrimary),
+                colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
                 shape = RoundedCornerShape(6.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                modifier = Modifier.height(28.dp)
+                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp),
+                modifier = Modifier.height(30.dp)
               ) {
-                Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(12.dp))
-                Spacer(modifier = Modifier.width(3.dp))
-                Text("Open Gemini Pro (0 Ks)", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(13.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("📤 Share to App", fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
               }
 
               Button(
@@ -426,22 +646,38 @@ private fun AiConsultTabContent(
                     promptText = buildCurrentPrompt(),
                     targetUrl = nbUrl
                   )
-                  Toast.makeText(context, "Prompt Copy ကူးပြီး NotebookLM ဖွင့်နေပါသည်", Toast.LENGTH_LONG).show()
+                  Toast.makeText(context, "Case Prompt Copy ကူးပြီး Drive / NotebookLM ဖွင့်နေပါသည်", Toast.LENGTH_LONG).show()
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = MedicalGreenDark),
                 shape = RoundedCornerShape(6.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                modifier = Modifier.height(28.dp)
+                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp),
+                modifier = Modifier.height(30.dp)
               ) {
-                Icon(Icons.Default.MenuBook, contentDescription = null, modifier = Modifier.size(12.dp))
+                Icon(Icons.Default.MenuBook, contentDescription = null, modifier = Modifier.size(13.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("📚 Drive / NotebookLM", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+              }
+
+              OutlinedButton(
+                onClick = {
+                  val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                  clipboard.setPrimaryClip(ClipData.newPlainText("Clinic AI Prompt", buildCurrentPrompt()))
+                  Toast.makeText(context, "Case Prompt (History/Exam/Labs) Copy ကူးပြီးပါပြီ", Toast.LENGTH_SHORT).show()
+                },
+                shape = RoundedCornerShape(6.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                modifier = Modifier.height(30.dp)
+              ) {
+                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(12.dp))
                 Spacer(modifier = Modifier.width(3.dp))
-                Text("Open Drive/NotebookLM", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text("Copy", fontSize = 9.sp, fontWeight = FontWeight.Bold)
               }
             }
 
             // Quick Clinical Starter Chips
             val quickPrompts = listOf(
               "Differential & Workup" to "What are the top differential diagnoses, urgent red flags to exclude, and practical OPD investigations for this case?",
+              "Interpret Labs & Red Flags" to "Interpret all recorded laboratory/investigation results, highlight abnormal values, and advise next clinical steps.",
               "Rx & Dose (Clinic Stock)" to "Suggest an evidence-based treatment plan & exact weight/age-adjusted dosages, prioritizing available clinic pharmacy stock.",
               "Allergy & Interaction Check" to "Review all current medications and allergies for drug interactions, contraindications, and renal/hepatic precautions.",
               "2025/2026 Guideline Update" to "Search latest 2025–2026 clinical guidelines for this presentation and highlight any new management changes."
@@ -472,22 +708,21 @@ private fun AiConsultTabContent(
               }
             }
 
-            if (!aiConfig.hasApiKey) {
-              Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = Color(0xFFFEF3C7),
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .clip(RoundedCornerShape(6.dp))
-                  .clickable { onOpenSettings() }
-              ) {
-                Text(
-                  "💡 Direct Chat အတွက် Settings Tab တွင် Free Gemini API Key ထည့်နိုင်သလို၊ အထက်ပါ 'Open Gemini Pro / NotebookLM' ခလုတ်များဖြင့် API Key မလိုဘဲ တန်းသုံးနိုင်ပါသည်။ (နှိပ်၍ Settings ဖွင့်ရန်)",
-                  fontSize = 9.sp,
-                  color = Color(0xFF92400E),
-                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                )
-              }
+            Surface(
+              shape = RoundedCornerShape(6.dp),
+              color = Color(0xFFEFF6FF),
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { if (!aiConfig.hasApiKey) onOpenSettings() }
+            ) {
+              Text(
+                "✨ Gemini Pro Ready: လူနာ၏ Vitals, History, Examination, Lab Results နှင့် Clinic Stock တို့ကို Name/HN မပါဘဲ Prompt အပြည့်အစုံ စုစည်းထားပါသည်။ မေးခွန်းရွေးပြီး (သို့) တိုက်ရိုက် '🚀 Ask in Gemini Pro' / '📤 Share to App' နှိပ်၍ မေးနိုင်ပါသည်။",
+                fontSize = 9.sp,
+                color = SkyBlueDark,
+                lineHeight = 13.sp,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+              )
             }
           }
         }
@@ -706,25 +941,53 @@ private fun AiConsultTabContent(
 
           Button(
             onClick = {
-              val attToSend = selectedAttachment
-              val qToSend = questionInput
-              onQuestionInputChange("")
-              selectedAttachment = null
-              viewModel.sendAiQuestion(
-                question = qToSend,
-                patientContext = activeContext,
-                includeClinicStock = includeClinicStock,
-                includeLocalLibrary = includeLocalLibrary,
-                attachment = attToSend
+              val targetGeminiUrl = aiConfig.customNotebookUrl.trim().takeIf {
+                it.contains("gemini.google.com", ignoreCase = true)
+              } ?: "https://gemini.google.com/app"
+              ClinicAiService.copyPromptAndOpenExternal(
+                context = context,
+                promptText = buildCurrentPrompt(),
+                targetUrl = targetGeminiUrl
               )
+              Toast.makeText(
+                context,
+                "Case Prompt Copy ကူးပြီး Gemini Pro ဖွင့်နေပါသည် — Paste ချ၍မေးပါ",
+                Toast.LENGTH_LONG
+              ).show()
             },
-            enabled = !isLoading && (questionInput.isNotBlank() || selectedAttachment != null),
-            colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
+            colors = ButtonDefaults.buttonColors(containerColor = SkyBluePrimary),
             shape = RoundedCornerShape(8.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp),
+            contentPadding = PaddingValues(horizontal = 9.dp),
             modifier = Modifier.height(40.dp)
           ) {
-            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", modifier = Modifier.size(16.dp))
+            Icon(Icons.Default.OpenInNew, contentDescription = "Ask in Gemini Pro", modifier = Modifier.size(14.dp))
+            Spacer(modifier = Modifier.width(3.dp))
+            Text("Gemini", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+          }
+
+          if (aiConfig.hasApiKey) {
+            Button(
+              onClick = {
+                val attToSend = selectedAttachment
+                val qToSend = questionInput
+                onQuestionInputChange("")
+                selectedAttachment = null
+                viewModel.sendAiQuestion(
+                  question = qToSend,
+                  patientContext = activeContext,
+                  includeClinicStock = includeClinicStock,
+                  includeLocalLibrary = includeLocalLibrary,
+                  attachment = attToSend
+                )
+              },
+              enabled = !isLoading && (questionInput.isNotBlank() || selectedAttachment != null),
+              colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
+              shape = RoundedCornerShape(8.dp),
+              contentPadding = PaddingValues(horizontal = 10.dp),
+              modifier = Modifier.height(40.dp)
+            ) {
+              Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send via API", modifier = Modifier.size(16.dp))
+            }
           }
         }
       }

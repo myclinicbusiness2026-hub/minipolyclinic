@@ -1997,27 +1997,51 @@ fun DoctorConsultationScreen(
       rbsText,
       subjective,
       objective,
+      canvasNotesState,
+      assessment,
+      plan,
       selectedDiagnoses.toList(),
       prescribedDrugs.toList(),
-      selectedInvestigations.toList()
+      selectedProcedures.toList(),
+      selectedInvestigations.toList(),
+      orderedTreatmentCards.toList(),
+      labOrders,
+      pastConsultations
     ) {
-      ClinicAiConsultationContext(
-        ageText = "${activePatient.age} yrs",
-        gender = activePatient.gender.name,
+      val parsedTempF = tempText.toDoubleOrNull()
+      val parsedTempC = if (parsedTempF != null && parsedTempF > 50.0) (parsedTempF - 32.0) * 5.0 / 9.0 else activePatient.vitals.temperatureCelsius
+      val liveVitals = VitalSigns(
+        bloodPressure = bpText.ifBlank { activePatient.vitals.bloodPressure },
+        pulseRate = pulseText.toIntOrNull() ?: activePatient.vitals.pulseRate,
+        temperatureCelsius = parsedTempC,
+        oxygenSaturation = spo2Text.toIntOrNull() ?: activePatient.vitals.oxygenSaturation,
         weightKg = weightText.toDoubleOrNull() ?: activePatient.vitals.weightKg,
-        bloodPressure = bpText,
-        pulseRate = pulseText,
-        tempFahrenheit = tempText,
-        spo2Percent = spo2Text,
-        rbsMgDl = rbsText,
-        allergies = activePatient.effectiveAllergies,
-        chiefComplaintAndHistory = subjective.ifBlank { activePatient.chiefComplaint },
-        examNotes = objective,
-        diagnoses = selectedDiagnoses.toList(),
-        currentPrescriptions = prescribedDrugs.map { d ->
-          "${d.fullDisplayName} ${d.dosage} ${d.frequency} (${d.duration})".trim()
-        },
-        pendingInvestigations = selectedInvestigations.toList()
+        rbs = rbsText.toDoubleOrNull() ?: activePatient.vitals.rbs
+      )
+      val liveRecord = ConsultationRecord(
+        id = recalledConsId ?: "LIVE-${activePatient.id}",
+        patientId = activePatient.id,
+        patientName = "",
+        patientHn = activePatient.hn,
+        subjective = subjective,
+        objective = objective.ifBlank { canvasNotesState },
+        canvasNotes = canvasNotesState,
+        assessment = assessment,
+        plan = plan,
+        diagnosisList = selectedDiagnoses.toList(),
+        prescriptions = prescribedDrugs.toList(),
+        selectedProcedures = selectedProcedures.toList(),
+        suggestedInvestigations = selectedInvestigations.toList(),
+        draftTreatmentCards = orderedTreatmentCards.toList(),
+        vitals = liveVitals
+      )
+      com.example.service.ai.ClinicAiService.buildConsultationContext(
+        patient = activePatient,
+        record = liveRecord,
+        labOrders = labOrders,
+        pastConsultations = pastConsultations,
+        treatmentCards = orderedTreatmentCards.toList(),
+        vitalsOverride = liveVitals
       )
     }
     ClinicAiAssistantModal(
