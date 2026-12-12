@@ -114,7 +114,7 @@ val navDrawerItems = listOf(
   NavDrawerItem("Pharmacy Dispense", "ဆေးထုတ်ပေးခြင်း (FEFO)", Icons.Default.Medication, 3, "CLINICAL OPD WORKFLOW", { it.canAccessPharmacy }),
   NavDrawerItem("Cashier & Invoices", "ငွေကောက်ခံ & ပြေစာထုတ်ပေးခြင်း", Icons.Default.PointOfSale, 4, "CLINICAL OPD WORKFLOW", { it.canAccessBilling }),
   NavDrawerItem("Lab Investigation", "ဓာတ်ခွဲစစ်ဆေးမှုများ (B2B Lab)", Icons.Default.Science, 10, "CLINICAL OPD WORKFLOW", { it.canAccessLab }),
-  NavDrawerItem("Clinic AI Assistant", "ဆေးခန်း AI လက်ထောက်", Icons.Default.AutoAwesome, 12, "CLINICAL OPD WORKFLOW", { it.canAccessDoctorEmr }),
+  NavDrawerItem("Clinic AI Assistant", "ဆေးခန်း AI လက်ထောက်", Icons.Default.AutoAwesome, 12, "CLINICAL OPD WORKFLOW", { it.canAccessDoctorEmr || it.canManageUsers }),
 
   // 2. Records, Procedures & Inventory Management
   NavDrawerItem("Medical Records", "လူနာ ဆေးမှတ်တမ်းများ (Archive)", Icons.Default.FolderShared, 8, "RECORDS & OPERATIONS", { it.canAccessMedicalRecords }),
@@ -201,6 +201,7 @@ fun MiniPolyclinicMainApp(
       9 -> p.canAccessTreatment
       10 -> p.canAccessLab
       11 -> p.canAccessMedicalRecords || p.canManageUsers || p.canAccessFinancialLedger
+      12 -> p.canAccessDoctorEmr || p.canManageUsers
       else -> false
     }
   }
@@ -905,7 +906,7 @@ fun MiniPolyclinicMainApp(
             )
           }
           12 -> {
-            if (userPermissions.canAccessDoctorEmr) {
+            if (userPermissions.canAccessDoctorEmr || userPermissions.canManageUsers) {
               val selId by clinicViewModel.selectedPatientId.collectAsState()
               val selPat = patients.find { it.id == selId }
               val patCtx = selPat?.let { p ->

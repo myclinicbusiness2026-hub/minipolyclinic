@@ -1,12 +1,12 @@
 {
-  "versionCode": 106,
-  "versionName": "1.5.82",
+  "versionCode": 107,
+  "versionName": "1.5.83",
   "minSupportedVersion": 1,
-  "releaseNotes": "• Clinic AI Assistant (Hybrid Gemini API + Gemini Pro / NotebookLM Drive + Offline Emergency): Added 'Clinic AI Assistant' in Navigation Drawer and '✨ AI' quick button inside Doctor Consultation.\n• Privacy-Safe De-Identified Context & Stock-Aware Rx: Auto-fills Age, Gender, Weight, Vitals, Allergies, Chief Complaint/Notes, Working Diagnoses, Lab Orders, and Clinic In-Stock Medicines (strictly omitting patient Name/HN/Phone/Address).\n• Direct Gemini Chat + PDF/Image Attachment + Google Search Grounding: Supports optional Free/Paid Gemini API Key (with 2.5 Flash/Pro selection, attached local/Drive PDF or Lab/ECG photos up to 15MB, and clickable guideline citations) plus 1-Tap 'Open Gemini Pro / Drive NotebookLM' (0 Ks).\n• Offline Emergency Protocols & Clinic Library: Built-in weight-based emergency dose calculator (Anaphylaxis, Asthma, Hypoglycemia, Seizure, DSS, HTN Emergency, DKA, ACS) and offline Guideline Snippet / .TXT Library.",
-  "releaseNotesMm": "• Clinic AI Assistant (ဆေးခန်း AI လက်ထောက်): Navigation Drawer နှင့် Doctor Consultation Screen ('✨ AI' ခလုတ်) နှစ်နေရာလုံးမှ ဝင်ရောက်အသုံးပြုနိုင်အောင် ထည့်သွင်းခြင်း။\n• 0 Ks Gemini Pro / NotebookLM Drive Hybrid + Free API Chat: API Key မသုံးသေးလည်း 'Open Gemini Pro' / 'Open Drive/NotebookLM' ခလုတ်ဖြင့် Name/HN မပါဘဲ လူနာအချက်အလက် + စတိုဆေးစာရင်းကို 1-Tap Copy ကူးပြီး တိုက်ရိုက်မေးနိုင်ခြင်း၊ Settings ထဲတွင် Free/Paid Gemini API Key ထည့်ပါက App ထဲ၌ပင် Google Search Grounding + PDF/Lab ဓာတ်ပုံ Attach တွဲမေးနိုင်ခြင်း။\n• Offline Emergency Protocols & Library: အင်တာနက်မလိုဘဲ ကိုယ်အလေးချိန် (kg) အလိုက် Anaphylaxis, Asthma, DSS, DKA, Seizure စသည့် အရေးပေါ်ဆေးပမာဏများ ချက်ချင်းတွက်ချက်ပေးခြင်းနှင့် ကိုယ်ပိုင် Guideline Notes များ Offline သိမ်းဆည်းရှာဖွေနိုင်ခြင်း။",
+  "releaseNotes": "• Clinic AI Assistant Access Fix: Added Tab 12 (Clinic AI Assistant) into MainActivity canAccessTab permission routing so both Doctor and Admin accounts can open Clinic AI Assistant directly from the Navigation Drawer (as well as the '✨ AI' quick button inside Consultation).\n• Includes all Clinic AI Assistant features from v1.5.82: Gemini API + Gemini Pro / Drive NotebookLM Hybrid, De-identified patient & stock context, PDF/Image attach, Google Search Grounding, Offline Weight-Based Emergency Dose Calculator, and Clinic Library.",
+  "releaseNotesMm": "• Clinic AI Assistant ဝင်ခွင့်ပြုခြင်း: Navigation Drawer မှ Clinic AI Assistant (Tab 12) ကို နှိပ်ဖွင့်ရာတွင် Access Denied ပြနေသည့် Permission routing (canAccessTab) ကို ပြင်ဆင်ပြီး Doctor နှင့် Admin အကောင့်နှစ်မျိုးလုံးမှ တိုက်ရိုက်ဝင်သုံးနိုင်အောင် ပြုပြင်ခြင်း။\n• Consultation ရှိ '✨ AI' ခလုတ်၊ Offline Weight-Based Emergency Dose Calculator၊ Library နှင့် Gemini Pro / Drive NotebookLM Hybrid တို့ အပြည့်အစုံ ပါဝင်ပါသည်။",
   "downloadUrl": "https://raw.githubusercontent.com/myclinicbusiness2026-hub/minipolyclinic/main/ShweKhitClinic-debug.apk",
-  "publishedAt": "2026-12-11",
+  "publishedAt": "2026-12-12",
   "apkSizeBytes": 23645492,
   "commitSha": "HEAD",
-  "updatedAt": "2026-12-11T16:26:00.000Z"
+  "updatedAt": "2026-12-12T02:16:00.000Z"
 }
