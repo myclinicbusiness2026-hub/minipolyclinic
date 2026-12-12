@@ -16,6 +16,7 @@ import com.example.service.ai.ClinicAiConsultationContext
 import com.example.service.ai.ClinicAiMessage
 import com.example.service.ai.ClinicAiService
 import com.example.service.ai.ClinicKnowledgeSnippet
+import com.example.service.ai.GeminiModelOption
 import com.example.service.sync.LocalWifiSyncService
 import com.example.service.sync.SupabaseSyncManager
 import com.example.service.update.AppUpdateManager
@@ -179,6 +180,15 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
 
   private val _aiKnowledgeSnippets = MutableStateFlow<List<ClinicKnowledgeSnippet>>(emptyList())
   val aiKnowledgeSnippets: StateFlow<List<ClinicKnowledgeSnippet>> = _aiKnowledgeSnippets.asStateFlow()
+
+  private val _availableAiModels = MutableStateFlow<List<GeminiModelOption>>(emptyList())
+  val availableAiModels: StateFlow<List<GeminiModelOption>> = _availableAiModels.asStateFlow()
+
+  private val _aiKeyTestStatus = MutableStateFlow<String?>(null)
+  val aiKeyTestStatus: StateFlow<String?> = _aiKeyTestStatus.asStateFlow()
+
+  private val _isTestingAiKey = MutableStateFlow(false)
+  val isTestingAiKey: StateFlow<Boolean> = _isTestingAiKey.asStateFlow()
 
   init {
     loadAiState()
@@ -6415,7 +6425,13 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     val lang = AiResponseLanguage.entries.firstOrNull { it.name == langName } ?: AiResponseLanguage.BILINGUAL
     _aiConfig.value = ClinicAiConfig(
       apiKey = prefs.getString("gemini_api_key", "").orEmpty(),
-      modelName = prefs.getString("gemini_model", "gemini-2.5-flash").orEmpty().ifBlank { "gemini-2.5-flash" },
+      modelName = prefs.getString("gemini_model", "gemini-2.5-flash")
+        .orEmpty()
+        .trim()
+        .removePrefix("models/")
+        .substringBefore(":")
+        .trim()
+        .ifBlank { "gemini-2.5-flash" },
       enableGoogleSearch = prefs.getBoolean("enable_google_search", true),
       customNotebookUrl = prefs.getString("custom_notebook_url", "").orEmpty(),
       responseLanguage = lang
@@ -6443,15 +6459,45 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun updateAiConfig(newConfig: ClinicAiConfig) {
-    _aiConfig.value = newConfig
+    val normalizedModel = newConfig.modelName.trim()
+      .removePrefix("models/")
+      .substringBefore(":")
+      .trim()
+      .ifBlank { "gemini-2.5-flash" }
+    val normalized = newConfig.copy(
+      apiKey = newConfig.apiKey.trim(),
+      modelName = normalizedModel,
+      customNotebookUrl = newConfig.customNotebookUrl.trim()
+    )
+    _aiConfig.value = normalized
     val prefs = getApplication<Application>().getSharedPreferences("clinic_ai_prefs", Context.MODE_PRIVATE)
     prefs.edit()
-      .putString("gemini_api_key", newConfig.apiKey.trim())
-      .putString("gemini_model", newConfig.modelName.ifBlank { "gemini-2.5-flash" })
-      .putBoolean("enable_google_search", newConfig.enableGoogleSearch)
-      .putString("custom_notebook_url", newConfig.customNotebookUrl.trim())
-      .putString("response_language", newConfig.responseLanguage.name)
+      .putString("gemini_api_key", normalized.apiKey)
+      .putString("gemini_model", normalized.modelName)
+      .putBoolean("enable_google_search", normalized.enableGoogleSearch)
+      .putString("custom_notebook_url", normalized.customNotebookUrl)
+      .putString("response_language", normalized.responseLanguage.name)
       .apply()
+  }
+
+  fun testAndLoadAiModels(apiKey: String) {
+    if (_isTestingAiKey.value) return
+    _isTestingAiKey.value = true
+    _aiKeyTestStatus.value = null
+    viewModelScope.launch {
+      val (models, errorMsg) = ClinicAiService.fetchAvailableModels(apiKey)
+      if (errorMsg == null && models.isNotEmpty()) {
+        _availableAiModels.value = models
+        _aiKeyTestStatus.value = "✅ API Key မှန်ကန်ပါသည် — Active Models ${models.size} ခု တွေ့ရှိပါသည် (Recommend: ${models.first().id})"
+        val currentId = _aiConfig.value.modelName
+        if (models.none { it.id.equals(currentId, ignoreCase = true) }) {
+          updateAiConfig(_aiConfig.value.copy(modelName = models.first().id))
+        }
+      } else {
+        _aiKeyTestStatus.value = "⚠️ ${errorMsg ?: "Models စစ်ဆေးမရပါ"}"
+      }
+      _isTestingAiKey.value = false
+    }
   }
 
   private fun saveAiKnowledgeSnippets(list: List<ClinicKnowledgeSnippet>) {
@@ -6549,6 +6595,9 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         fullPrompt = fullPrompt,
         attachment = attachment
       )
+      if (!reply.isError && !reply.resolvedModelName.isNullOrBlank() && reply.resolvedModelName != _aiConfig.value.modelName) {
+        updateAiConfig(_aiConfig.value.copy(modelName = reply.resolvedModelName))
+      }
       _aiMessages.value = _aiMessages.value + reply
       _isAiLoading.value = false
     }

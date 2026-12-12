@@ -82,7 +82,9 @@ fun CashierBillingScreen(
   }
   val thisMonthPrefix = remember { java.text.SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(java.util.Date()) }
 
-  val filteredInvoices = remember(invoices, searchQuery, selectedTabFilter, selectedDateFilter, customDateFilter, patients) {
+  val patientById = remember(patients) { patients.associateBy { it.id } }
+
+  val filteredInvoices = remember(invoices, searchQuery, selectedTabFilter, selectedDateFilter, customDateFilter, patientById) {
     invoices.filter { inv ->
       val matchesTab = when (selectedTabFilter) {
         0 -> !inv.isPaid
@@ -98,7 +100,7 @@ fun CashierBillingScreen(
         "CUSTOM" -> customDateFilter == null || inv.dateString == customDateFilter
         else -> true
       }
-      val patient = patients.find { it.id == inv.patientId }
+      val patient = patientById[inv.patientId]
       val matchesQuery = searchQuery.isBlank() ||
           inv.invoiceNo.contains(searchQuery, ignoreCase = true) ||
           inv.patientName.contains(searchQuery, ignoreCase = true) ||
@@ -789,13 +791,14 @@ private fun BillingQueuePane(
       }
     } else {
       val activeInvId = activeInvoice?.id
+      val queuePatientById = remember(patients) { patients.associateBy { it.id } }
       LazyColumn(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier.fillMaxSize()
       ) {
         items(filteredInvoices, key = { it.id }) { inv ->
           val isSelected = activeInvId != null && inv.id == activeInvId
-          val patient = patients.find { it.id == inv.patientId }
+          val patient = queuePatientById[inv.patientId]
 
           Surface(
             modifier = Modifier

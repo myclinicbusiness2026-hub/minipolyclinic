@@ -1,12 +1,12 @@
 {
-  "versionCode": 107,
-  "versionName": "1.5.83",
+  "versionCode": 108,
+  "versionName": "1.5.84",
   "minSupportedVersion": 1,
-  "releaseNotes": "• Clinic AI Assistant Access Fix: Added Tab 12 (Clinic AI Assistant) into MainActivity canAccessTab permission routing so both Doctor and Admin accounts can open Clinic AI Assistant directly from the Navigation Drawer (as well as the '✨ AI' quick button inside Consultation).\n• Includes all Clinic AI Assistant features from v1.5.82: Gemini API + Gemini Pro / Drive NotebookLM Hybrid, De-identified patient & stock context, PDF/Image attach, Google Search Grounding, Offline Weight-Based Emergency Dose Calculator, and Clinic Library.",
-  "releaseNotesMm": "• Clinic AI Assistant ဝင်ခွင့်ပြုခြင်း: Navigation Drawer မှ Clinic AI Assistant (Tab 12) ကို နှိပ်ဖွင့်ရာတွင် Access Denied ပြနေသည့် Permission routing (canAccessTab) ကို ပြင်ဆင်ပြီး Doctor နှင့် Admin အကောင့်နှစ်မျိုးလုံးမှ တိုက်ရိုက်ဝင်သုံးနိုင်အောင် ပြုပြင်ခြင်း။\n• Consultation ရှိ '✨ AI' ခလုတ်၊ Offline Weight-Based Emergency Dose Calculator၊ Library နှင့် Gemini Pro / Drive NotebookLM Hybrid တို့ အပြည့်အစုံ ပါဝင်ပါသည်။",
+  "releaseNotes": "• Gemini API 404 Auto-Discovery & Live Key Test: Automatically detects active generateContent models on your API key and retries if any model returns HTTP 404 or 400 (Google Search fallback), saves the working model automatically, and adds 'Test Key & Load Active Models' in AI Settings.\n• Major Navigation & UI Speedup: Offloaded heavy JSON persistence onto a dedicated sequential background IO executor, isolated root Compose state collections so queue/stock edits no longer recompose the whole shell, smoothed drawer-close before screen transitions, eliminated O(N²) loops in Dashboard/Medical Records/Billing, switched Doctor Consultation drafts to snapshotFlow + dirty check, and built an optimized non-debuggable Release APK (with identical debug keystore signature for seamless in-app update).",
+  "releaseNotesMm": "• Gemini API 404 Auto-Discovery နှင့် Live Key Test: API Key ထည့်ရာတွင် Error 404 မတက်စေရန် Key ပေါ်တွင် Active ဖြစ်နေသော Model များကို အလိုအလျောက် စစ်ဆေးပြောင်းလဲပေးခြင်း၊ AI Settings ထဲတွင် 'Test Key & Load Active Models' ခလုတ် ထည့်သွင်းပေးခြင်း။\n• App အဝင်/အထွက်နှင့် Screen ကူးပြောင်းမှု မြန်ဆန်ချောမွေ့စေရန် ပြင်ဆင်ခြင်း: JSON Storage ရေးသွင်းမှုများကို Background Thread သို့ ရွှေ့ပြောင်းခြင်း၊ Drawer ပိတ်ပြီးမှ Tab ပြောင်းစေခြင်း၊ Dashboard/Medical Records/Cashier Billing တို့ရှိ O(N²) ရှာဖွေမှုများကို မြန်ဆန်စေရန် ပြင်ဆင်ခြင်းနှင့် မလိုအပ်သော Debug Overhead များဖယ်ရှားထားသည့် Optimized Release Build အဖြစ် ထုတ်ပေးခြင်း။",
   "downloadUrl": "https://raw.githubusercontent.com/myclinicbusiness2026-hub/minipolyclinic/main/ShweKhitClinic-debug.apk",
   "publishedAt": "2026-12-12",
-  "apkSizeBytes": 23645492,
+  "apkSizeBytes": 15507216,
   "commitSha": "HEAD",
-  "updatedAt": "2026-12-12T02:16:00.000Z"
+  "updatedAt": "2026-12-12T13:45:00.000Z"
 }

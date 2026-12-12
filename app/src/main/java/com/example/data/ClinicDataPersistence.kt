@@ -1,11 +1,15 @@
 package com.example.data
 
 import android.content.Context
+import android.os.Looper
 import com.example.model.*
 import com.example.ui.screens.treatment.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 object ClinicDataPersistence {
   private const val PREF_NAME = "shwe_khit_clinic_prefs"
@@ -42,8 +46,44 @@ object ClinicDataPersistence {
   @Volatile
   private var cachedDataRevision: Long = -1L
 
+  private val persistExecutor = Executors.newSingleThreadExecutor { r ->
+    Thread(r, "ClinicPersistIO").apply { priority = Thread.NORM_PRIORITY }
+  }
+  private val jsonCache = ConcurrentHashMap<String, String>()
+  private val pendingWriteCount = AtomicLong(0L)
+
   private fun getPrefs(context: Context) =
     context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+
+  private fun enqueueWrite(context: Context, task: (Context) -> Unit) {
+    val appCtx = context.applicationContext ?: context
+    pendingWriteCount.incrementAndGet()
+    persistExecutor.execute {
+      try {
+        task(appCtx)
+      } finally {
+        pendingWriteCount.decrementAndGet()
+      }
+    }
+  }
+
+  /**
+   * Ensures background readers (such as Wi-Fi Sync) see any queued async UI writes,
+   * while keeping Main/UI thread navigation completely non-blocking.
+   */
+  fun flushPendingWritesIfBackground() {
+    if (pendingWriteCount.get() <= 0L) return
+    if (Looper.myLooper() == Looper.getMainLooper()) return
+    try {
+      persistExecutor.submit { }.get()
+    } catch (_: Exception) {
+    }
+  }
+
+  private fun readCachedOrPref(context: Context, key: String): String? {
+    flushPendingWritesIfBackground()
+    return jsonCache[key] ?: getPrefs(context).getString(key, null)
+  }
 
   @Synchronized
   fun getDataRevision(context: Context): Long {
@@ -64,8 +104,14 @@ object ClinicDataPersistence {
    */
   @Synchronized
   private fun saveSyncedJson(context: Context, key: String, value: String) {
+    if (jsonCache[key] == value) return
     val prefs = getPrefs(context)
-    if (prefs.getString(key, null) == value) return
+    val existing = prefs.getString(key, null)
+    if (existing == value) {
+      jsonCache[key] = value
+      return
+    }
+    jsonCache[key] = value
     val nextRev = getDataRevision(context) + 1L
     cachedDataRevision = nextRev
     prefs.edit()
@@ -369,48 +415,51 @@ object ClinicDataPersistence {
 
   // 1. Patients
   fun savePatients(context: Context, list: List<Patient>) {
-    val arr = JSONArray()
-    list.forEach { p ->
-      val obj = JSONObject().apply {
-        put("id", p.id)
-        put("tokenNumber", p.tokenNumber)
-        put("hn", p.hn)
-        put("queueNumber", p.queueNumber)
-        put("name", p.name)
-        put("age", p.age)
-        put("gender", p.gender.name)
-        put("phone", p.phone)
-        put("address", p.address)
-        put("status", p.status.name)
-        put("registrationTime", p.registrationTime)
-        put("notes", p.notes)
-        put("chiefComplaint", p.chiefComplaint)
-        put("followUpDueDate", p.followUpDueDate ?: "")
-        put("isReminderSent", p.isReminderSent)
-        put("isFollowUp", p.isFollowUp)
-        put("followUpReason", p.followUpReason)
-        put("bloodType", p.bloodType)
-        put("knownAllergies", JSONArray(p.knownAllergies))
-        put("chronicDiseases", JSONArray(p.chronicDiseases))
+    val snapshot = list.toList()
+    enqueueWrite(context) { appCtx ->
+      val arr = JSONArray()
+      snapshot.forEach { p ->
+        val obj = JSONObject().apply {
+          put("id", p.id)
+          put("tokenNumber", p.tokenNumber)
+          put("hn", p.hn)
+          put("queueNumber", p.queueNumber)
+          put("name", p.name)
+          put("age", p.age)
+          put("gender", p.gender.name)
+          put("phone", p.phone)
+          put("address", p.address)
+          put("status", p.status.name)
+          put("registrationTime", p.registrationTime)
+          put("notes", p.notes)
+          put("chiefComplaint", p.chiefComplaint)
+          put("followUpDueDate", p.followUpDueDate ?: "")
+          put("isReminderSent", p.isReminderSent)
+          put("isFollowUp", p.isFollowUp)
+          put("followUpReason", p.followUpReason)
+          put("bloodType", p.bloodType)
+          put("knownAllergies", JSONArray(p.knownAllergies))
+          put("chronicDiseases", JSONArray(p.chronicDiseases))
 
-        val v = JSONObject().apply {
-          put("bp", p.vitals.bloodPressure)
-          put("pr", p.vitals.pulseRate)
-          put("temp", p.vitals.temperatureCelsius)
-          put("spo2", p.vitals.oxygenSaturation)
-          put("weight", p.vitals.weightKg)
-          put("rbs", p.vitals.rbs)
-          put("height", p.vitals.heightCm)
+          val v = JSONObject().apply {
+            put("bp", p.vitals.bloodPressure)
+            put("pr", p.vitals.pulseRate)
+            put("temp", p.vitals.temperatureCelsius)
+            put("spo2", p.vitals.oxygenSaturation)
+            put("weight", p.vitals.weightKg)
+            put("rbs", p.vitals.rbs)
+            put("height", p.vitals.heightCm)
+          }
+          put("vitals", v)
         }
-        put("vitals", v)
+        arr.put(obj)
       }
-      arr.put(obj)
+      saveSyncedJson(appCtx, KEY_PATIENTS, arr.toString())
     }
-    saveSyncedJson(context, KEY_PATIENTS, arr.toString())
   }
 
   fun loadPatients(context: Context): List<Patient>? {
-    val str = getPrefs(context).getString(KEY_PATIENTS, null) ?: return null
+    val str = readCachedOrPref(context, KEY_PATIENTS) ?: return null
     return try {
       val arr = JSONArray(str)
       val list = mutableListOf<Patient>()
@@ -487,49 +536,52 @@ object ClinicDataPersistence {
 
   // 2. Medicines
   fun saveMedicines(context: Context, list: List<Medicine>) {
-    val arr = JSONArray()
-    list.forEach { m ->
-      val obj = JSONObject().apply {
-        put("id", m.id)
-        put("name", m.name)
-        put("genericName", m.genericName)
-        put("dosageForm", m.dosageForm)
-        put("category", m.category)
-        put("unitType", m.unitType)
-        put("medicineType", m.effectiveMedicineType)
-        put("minStockThreshold", m.minStockThreshold)
-        put("profitMarginPercent", m.profitMarginPercent)
-        put("isAllergyWarning", m.isAllergyWarning)
-        put("primarySupplier", m.primarySupplier)
-        put("updatedAt", m.updatedAt)
-        if (m.customSellingPrice != null && m.customSellingPrice > 0.0) {
-          put("customSellingPrice", m.customSellingPrice)
-        }
-
-        val bArr = JSONArray()
-        m.batches.forEach { b ->
-          val bObj = JSONObject().apply {
-            put("batchNumber", b.batchNumber)
-            put("expiryDate", b.expiryDate)
-            put("quantity", b.quantity)
-            put("costPricePerUnit", b.costPricePerUnit)
-            put("supplierName", b.supplierName ?: "")
-            put("lastUpdated", b.lastUpdated)
-            if (b.sellingPricePerUnit != null && b.sellingPricePerUnit > 0.0) {
-              put("sellingPricePerUnit", b.sellingPricePerUnit)
-            }
+    val snapshot = list.toList()
+    enqueueWrite(context) { appCtx ->
+      val arr = JSONArray()
+      snapshot.forEach { m ->
+        val obj = JSONObject().apply {
+          put("id", m.id)
+          put("name", m.name)
+          put("genericName", m.genericName)
+          put("dosageForm", m.dosageForm)
+          put("category", m.category)
+          put("unitType", m.unitType)
+          put("medicineType", m.effectiveMedicineType)
+          put("minStockThreshold", m.minStockThreshold)
+          put("profitMarginPercent", m.profitMarginPercent)
+          put("isAllergyWarning", m.isAllergyWarning)
+          put("primarySupplier", m.primarySupplier)
+          put("updatedAt", m.updatedAt)
+          if (m.customSellingPrice != null && m.customSellingPrice > 0.0) {
+            put("customSellingPrice", m.customSellingPrice)
           }
-          bArr.put(bObj)
+
+          val bArr = JSONArray()
+          m.batches.forEach { b ->
+            val bObj = JSONObject().apply {
+              put("batchNumber", b.batchNumber)
+              put("expiryDate", b.expiryDate)
+              put("quantity", b.quantity)
+              put("costPricePerUnit", b.costPricePerUnit)
+              put("supplierName", b.supplierName ?: "")
+              put("lastUpdated", b.lastUpdated)
+              if (b.sellingPricePerUnit != null && b.sellingPricePerUnit > 0.0) {
+                put("sellingPricePerUnit", b.sellingPricePerUnit)
+              }
+            }
+            bArr.put(bObj)
+          }
+          put("batches", bArr)
         }
-        put("batches", bArr)
+        arr.put(obj)
       }
-      arr.put(obj)
+      saveSyncedJson(appCtx, KEY_MEDICINES, arr.toString())
     }
-    saveSyncedJson(context, KEY_MEDICINES, arr.toString())
   }
 
   fun loadMedicines(context: Context): List<Medicine>? {
-    val str = getPrefs(context).getString(KEY_MEDICINES, null) ?: return null
+    val str = readCachedOrPref(context, KEY_MEDICINES) ?: return null
     return try {
       val arr = JSONArray(str)
       val list = mutableListOf<Medicine>()
@@ -1125,15 +1177,18 @@ object ClinicDataPersistence {
 
   // 3. Consultations
   fun saveConsultations(context: Context, list: List<ConsultationRecord>) {
-    val arr = JSONArray()
-    list.forEach { c ->
-      arr.put(serializeConsultationRecord(c))
+    val snapshot = list.toList()
+    enqueueWrite(context) { appCtx ->
+      val arr = JSONArray()
+      snapshot.forEach { c ->
+        arr.put(serializeConsultationRecord(c))
+      }
+      saveSyncedJson(appCtx, KEY_CONSULTATIONS, arr.toString())
     }
-    saveSyncedJson(context, KEY_CONSULTATIONS, arr.toString())
   }
 
   fun loadConsultations(context: Context): List<ConsultationRecord>? {
-    val str = getPrefs(context).getString(KEY_CONSULTATIONS, null) ?: return null
+    val str = readCachedOrPref(context, KEY_CONSULTATIONS) ?: return null
     return try {
       val arr = JSONArray(str)
       val list = mutableListOf<ConsultationRecord>()
@@ -1149,24 +1204,35 @@ object ClinicDataPersistence {
 
   // 3.5 Persistent Consultation Drafts & Selected Patient ID (Guarantees no lost drafts on app exit)
   fun saveSelectedPatientId(context: Context, patientId: String?) {
-    getPrefs(context).edit().putString(KEY_SELECTED_PATIENT_ID, patientId ?: "").apply()
+    val value = patientId ?: ""
+    enqueueWrite(context) { appCtx ->
+      if (jsonCache[KEY_SELECTED_PATIENT_ID] == value) return@enqueueWrite
+      jsonCache[KEY_SELECTED_PATIENT_ID] = value
+      getPrefs(appCtx).edit().putString(KEY_SELECTED_PATIENT_ID, value).apply()
+    }
   }
 
   fun loadSelectedPatientId(context: Context): String? {
-    val str = getPrefs(context).getString(KEY_SELECTED_PATIENT_ID, null)
+    val str = readCachedOrPref(context, KEY_SELECTED_PATIENT_ID)
     return if (str.isNullOrBlank()) null else str
   }
 
   fun saveDraftConsultations(context: Context, drafts: Map<String, ConsultationRecord>) {
-    val arr = JSONArray()
-    drafts.values.forEach { c ->
-      arr.put(serializeConsultationRecord(c))
+    val snapshot = drafts.values.toList()
+    enqueueWrite(context) { appCtx ->
+      val arr = JSONArray()
+      snapshot.forEach { c ->
+        arr.put(serializeConsultationRecord(c))
+      }
+      val encoded = arr.toString()
+      if (jsonCache[KEY_DRAFT_CONSULTATIONS] == encoded) return@enqueueWrite
+      jsonCache[KEY_DRAFT_CONSULTATIONS] = encoded
+      getPrefs(appCtx).edit().putString(KEY_DRAFT_CONSULTATIONS, encoded).apply()
     }
-    getPrefs(context).edit().putString(KEY_DRAFT_CONSULTATIONS, arr.toString()).apply()
   }
 
   fun loadDraftConsultations(context: Context): Map<String, ConsultationRecord> {
-    val str = getPrefs(context).getString(KEY_DRAFT_CONSULTATIONS, null) ?: return emptyMap()
+    val str = readCachedOrPref(context, KEY_DRAFT_CONSULTATIONS) ?: return emptyMap()
     return try {
       val arr = JSONArray(str)
       val map = mutableMapOf<String, ConsultationRecord>()
@@ -1185,62 +1251,65 @@ object ClinicDataPersistence {
 
   // 4. Invoices
   fun saveInvoices(context: Context, list: List<Invoice>) {
-    val arr = JSONArray()
-    list.forEach { inv ->
-      val obj = JSONObject().apply {
-        put("id", inv.id)
-        put("invoiceNumber", inv.invoiceNumber)
-        put("consultationId", inv.consultationId)
-        put("patientId", inv.patientId)
-        put("patientName", inv.patientName)
-        put("consultationFee", inv.consultationFee)
-        put("serviceFee", inv.serviceFee)
-        put("discount", inv.discount)
-        put("tax", inv.tax)
-        put("totalAmount", inv.totalAmount)
-        put("paymentMethod", inv.paymentMethod.name)
-        put("paymentStatus", inv.paymentStatus)
-        put("paidAmount", inv.paidAmount)
-        put("changeAmount", inv.changeAmount)
-        put("cashierName", inv.cashierName)
-        put("timestamp", inv.timestamp)
-        put("isInventoryDeducted", inv.isInventoryDeducted)
-        put("isPrescriptionsDeducted", inv.isPrescriptionsDeducted)
-        val dedObj = JSONObject()
-        inv.deductedDrugQuantities.forEach { (k, v) -> dedObj.put(k, v) }
-        put("deductedDrugQuantities", dedObj)
-        put("pharmacyCostTotal", inv.pharmacyCostTotal)
-        put("discountPercent", inv.discountPercent)
-        put("doctorFeeDiscount", inv.doctorFeeDiscount)
-        put("pharmacyDiscount", inv.pharmacyDiscount)
-        put("procedureDiscount", inv.procedureDiscount)
-        put("updatedAt", inv.updatedAt)
+    val snapshot = list.toList()
+    enqueueWrite(context) { appCtx ->
+      val arr = JSONArray()
+      snapshot.forEach { inv ->
+        val obj = JSONObject().apply {
+          put("id", inv.id)
+          put("invoiceNumber", inv.invoiceNumber)
+          put("consultationId", inv.consultationId)
+          put("patientId", inv.patientId)
+          put("patientName", inv.patientName)
+          put("consultationFee", inv.consultationFee)
+          put("serviceFee", inv.serviceFee)
+          put("discount", inv.discount)
+          put("tax", inv.tax)
+          put("totalAmount", inv.totalAmount)
+          put("paymentMethod", inv.paymentMethod.name)
+          put("paymentStatus", inv.paymentStatus)
+          put("paidAmount", inv.paidAmount)
+          put("changeAmount", inv.changeAmount)
+          put("cashierName", inv.cashierName)
+          put("timestamp", inv.timestamp)
+          put("isInventoryDeducted", inv.isInventoryDeducted)
+          put("isPrescriptionsDeducted", inv.isPrescriptionsDeducted)
+          val dedObj = JSONObject()
+          inv.deductedDrugQuantities.forEach { (k, v) -> dedObj.put(k, v) }
+          put("deductedDrugQuantities", dedObj)
+          put("pharmacyCostTotal", inv.pharmacyCostTotal)
+          put("discountPercent", inv.discountPercent)
+          put("doctorFeeDiscount", inv.doctorFeeDiscount)
+          put("pharmacyDiscount", inv.pharmacyDiscount)
+          put("procedureDiscount", inv.procedureDiscount)
+          put("updatedAt", inv.updatedAt)
 
-        val itemsArr = JSONArray()
-        inv.items.forEach { item ->
-          val iObj = JSONObject().apply {
-            put("name", item.name)
-            put("quantity", item.quantity)
-            put("unitPrice", item.unitPrice)
-            put("totalPrice", item.totalPrice)
-            put("isProcedure", item.isProcedure)
-            put("category", item.category)
-            put("isAddOn", item.isAddOn)
-            put("medicineId", item.medicineId)
-            put("servicePortion", item.servicePortion)
-            put("pharmacyPortion", item.pharmacyPortion)
+          val itemsArr = JSONArray()
+          inv.items.forEach { item ->
+            val iObj = JSONObject().apply {
+              put("name", item.name)
+              put("quantity", item.quantity)
+              put("unitPrice", item.unitPrice)
+              put("totalPrice", item.totalPrice)
+              put("isProcedure", item.isProcedure)
+              put("category", item.category)
+              put("isAddOn", item.isAddOn)
+              put("medicineId", item.medicineId)
+              put("servicePortion", item.servicePortion)
+              put("pharmacyPortion", item.pharmacyPortion)
+            }
+            itemsArr.put(iObj)
           }
-          itemsArr.put(iObj)
+          put("items", itemsArr)
         }
-        put("items", itemsArr)
+        arr.put(obj)
       }
-      arr.put(obj)
+      saveSyncedJson(appCtx, KEY_INVOICES, arr.toString())
     }
-    saveSyncedJson(context, KEY_INVOICES, arr.toString())
   }
 
   fun loadInvoices(context: Context): List<Invoice>? {
-    val str = getPrefs(context).getString(KEY_INVOICES, null) ?: return null
+    val str = readCachedOrPref(context, KEY_INVOICES) ?: return null
     return try {
       val arr = JSONArray(str)
       val list = mutableListOf<Invoice>()
@@ -1409,13 +1478,16 @@ object ClinicDataPersistence {
 
   // 6. Day-Care Treatment Cards
   fun saveTreatmentCards(context: Context, list: List<TreatmentCard>) {
-    val arr = JSONArray()
-    list.forEach { card -> arr.put(serializeTreatmentCard(card)) }
-    saveSyncedJson(context, KEY_TREATMENT_CARDS, arr.toString())
+    val snapshot = list.toList()
+    enqueueWrite(context) { appCtx ->
+      val arr = JSONArray()
+      snapshot.forEach { card -> arr.put(serializeTreatmentCard(card)) }
+      saveSyncedJson(appCtx, KEY_TREATMENT_CARDS, arr.toString())
+    }
   }
 
   fun loadTreatmentCards(context: Context): List<TreatmentCard>? {
-    val str = getPrefs(context).getString(KEY_TREATMENT_CARDS, null) ?: return null
+    val str = readCachedOrPref(context, KEY_TREATMENT_CARDS) ?: return null
     return try {
       val arr = JSONArray(str)
       val list = mutableListOf<TreatmentCard>()
@@ -1431,27 +1503,30 @@ object ClinicDataPersistence {
 
   // 7. Expenses
   fun saveExpenses(context: Context, list: List<ExpenseRecord>) {
-    val arr = JSONArray()
-    list.forEach { e ->
-      val obj = JSONObject().apply {
-        put("id", e.id)
-        put("voucherNo", e.voucherNo)
-        put("date", e.date)
-        put("category", e.category)
-        put("title", e.title)
-        put("amount", e.amount)
-        put("payee", e.payee)
-        put("paymentMethod", e.paymentMethod.name)
-        put("recordedBy", e.recordedBy)
-        put("notes", e.notes)
+    val snapshot = list.toList()
+    enqueueWrite(context) { appCtx ->
+      val arr = JSONArray()
+      snapshot.forEach { e ->
+        val obj = JSONObject().apply {
+          put("id", e.id)
+          put("voucherNo", e.voucherNo)
+          put("date", e.date)
+          put("category", e.category)
+          put("title", e.title)
+          put("amount", e.amount)
+          put("payee", e.payee)
+          put("paymentMethod", e.paymentMethod.name)
+          put("recordedBy", e.recordedBy)
+          put("notes", e.notes)
+        }
+        arr.put(obj)
       }
-      arr.put(obj)
+      saveSyncedJson(appCtx, KEY_EXPENSES, arr.toString())
     }
-    saveSyncedJson(context, KEY_EXPENSES, arr.toString())
   }
 
   fun loadExpenses(context: Context): List<ExpenseRecord>? {
-    val str = getPrefs(context).getString(KEY_EXPENSES, null) ?: return null
+    val str = readCachedOrPref(context, KEY_EXPENSES) ?: return null
     return try {
       val arr = JSONArray(str)
       val list = mutableListOf<ExpenseRecord>()
@@ -2046,72 +2121,75 @@ object ClinicDataPersistence {
 
   // 18. Lab Orders
   fun saveLabOrders(context: Context, orders: List<LabOrder>) {
-    val arr = JSONArray()
-    orders.forEach { ord ->
-      val oo = JSONObject()
-      oo.put("id", ord.id)
-      oo.put("orderNumber", ord.orderNumber)
-      oo.put("patientId", ord.patientId)
-      oo.put("patientName", ord.patientName)
-      oo.put("patientHn", ord.patientHn)
-      oo.put("patientPhone", ord.patientPhone)
-      oo.put("patientAddress", ord.patientAddress)
-      oo.put("patientAge", ord.patientAge)
-      oo.put("patientGender", ord.patientGender.name)
-      oo.put("doctorName", ord.doctorName)
-      oo.put("orderDate", ord.orderDate)
-      oo.put("orderTime", ord.orderTime)
-      oo.put("status", ord.status.name)
-      oo.put("totalAmount", ord.totalAmount)
-      oo.put("paidAmount", ord.paidAmount)
-      oo.put("paymentStatus", ord.paymentStatus)
-      oo.put("invoiceNumber", ord.invoiceNumber)
-      oo.put("technicianName", ord.technicianName)
-      oo.put("completedAt", ord.completedAt)
-      oo.put("notes", ord.notes)
-      oo.put("pathologistName", ord.pathologistName)
-      oo.put("pathologistDegree", ord.pathologistDegree)
-      oo.put("pathologistSama", ord.pathologistSama)
-      oo.put("pathologistTitle", ord.pathologistTitle)
-      oo.put("showDoctorSeal", ord.showDoctorSeal)
-      oo.put("showTechnicianSign", ord.showTechnicianSign)
-      oo.put("updatedAt", ord.updatedAt)
+    val snapshot = orders.toList()
+    enqueueWrite(context) { appCtx ->
+      val arr = JSONArray()
+      snapshot.forEach { ord ->
+        val oo = JSONObject()
+        oo.put("id", ord.id)
+        oo.put("orderNumber", ord.orderNumber)
+        oo.put("patientId", ord.patientId)
+        oo.put("patientName", ord.patientName)
+        oo.put("patientHn", ord.patientHn)
+        oo.put("patientPhone", ord.patientPhone)
+        oo.put("patientAddress", ord.patientAddress)
+        oo.put("patientAge", ord.patientAge)
+        oo.put("patientGender", ord.patientGender.name)
+        oo.put("doctorName", ord.doctorName)
+        oo.put("orderDate", ord.orderDate)
+        oo.put("orderTime", ord.orderTime)
+        oo.put("status", ord.status.name)
+        oo.put("totalAmount", ord.totalAmount)
+        oo.put("paidAmount", ord.paidAmount)
+        oo.put("paymentStatus", ord.paymentStatus)
+        oo.put("invoiceNumber", ord.invoiceNumber)
+        oo.put("technicianName", ord.technicianName)
+        oo.put("completedAt", ord.completedAt)
+        oo.put("notes", ord.notes)
+        oo.put("pathologistName", ord.pathologistName)
+        oo.put("pathologistDegree", ord.pathologistDegree)
+        oo.put("pathologistSama", ord.pathologistSama)
+        oo.put("pathologistTitle", ord.pathologistTitle)
+        oo.put("showDoctorSeal", ord.showDoctorSeal)
+        oo.put("showTechnicianSign", ord.showTechnicianSign)
+        oo.put("updatedAt", ord.updatedAt)
 
-      val iArr = JSONArray()
-      ord.items.forEach { item ->
-        val io = JSONObject()
-        io.put("testId", item.testId)
-        io.put("testName", item.testName)
-        io.put("category", item.category)
-        io.put("price", item.price)
-        io.put("specimenType", item.specimenType)
-        io.put("remarks", item.remarks)
-        io.put("attachedImageUri", item.attachedImageUri ?: "")
-        io.put("isCompleted", item.isCompleted)
-        io.put("preferSlipPrint", item.preferSlipPrint)
+        val iArr = JSONArray()
+        ord.items.forEach { item ->
+          val io = JSONObject()
+          io.put("testId", item.testId)
+          io.put("testName", item.testName)
+          io.put("category", item.category)
+          io.put("price", item.price)
+          io.put("specimenType", item.specimenType)
+          io.put("remarks", item.remarks)
+          io.put("attachedImageUri", item.attachedImageUri ?: "")
+          io.put("isCompleted", item.isCompleted)
+          io.put("preferSlipPrint", item.preferSlipPrint)
 
-        val pArr = JSONArray()
-        item.parameters.forEach { p ->
-          val po = JSONObject()
-          po.put("name", p.name)
-          po.put("result", p.result)
-          po.put("unit", p.unit)
-          po.put("referenceRange", p.referenceRange)
-          po.put("flag", p.flag)
-          po.put("section", p.section)
-          pArr.put(po)
+          val pArr = JSONArray()
+          item.parameters.forEach { p ->
+            val po = JSONObject()
+            po.put("name", p.name)
+            po.put("result", p.result)
+            po.put("unit", p.unit)
+            po.put("referenceRange", p.referenceRange)
+            po.put("flag", p.flag)
+            po.put("section", p.section)
+            pArr.put(po)
+          }
+          io.put("parameters", pArr)
+          iArr.put(io)
         }
-        io.put("parameters", pArr)
-        iArr.put(io)
+        oo.put("items", iArr)
+        arr.put(oo)
       }
-      oo.put("items", iArr)
-      arr.put(oo)
+      saveSyncedJson(appCtx, KEY_LAB_ORDERS, arr.toString())
     }
-    saveSyncedJson(context, KEY_LAB_ORDERS, arr.toString())
   }
 
   fun loadLabOrders(context: Context): List<LabOrder>? {
-    val str = getPrefs(context).getString(KEY_LAB_ORDERS, null) ?: return null
+    val str = readCachedOrPref(context, KEY_LAB_ORDERS) ?: return null
     return try {
       val arr = JSONArray(str)
       val list = mutableListOf<LabOrder>()
@@ -2206,46 +2284,49 @@ object ClinicDataPersistence {
 
   // 19. Lab Invoices
   fun saveLabInvoices(context: Context, invoices: List<LabInvoice>) {
-    val arr = JSONArray()
-    invoices.forEach { inv ->
-      val io = JSONObject()
-      io.put("id", inv.id)
-      io.put("invoiceNumber", inv.invoiceNumber)
-      io.put("orderId", inv.orderId)
-      io.put("patientId", inv.patientId)
-      io.put("patientName", inv.patientName)
-      io.put("patientHn", inv.patientHn)
-      io.put("patientPhone", inv.patientPhone)
-      io.put("patientAddress", inv.patientAddress)
-      io.put("referringDoctorName", inv.referringDoctorName)
-      io.put("totalAmount", inv.totalAmount)
-      io.put("discount", inv.discount)
-      io.put("netTotal", if (inv.netTotal > 0.0) inv.netTotal else (inv.totalAmount - inv.discount).coerceAtLeast(0.0))
-      io.put("paidAmount", inv.paidAmount)
-      io.put("changeAmount", inv.changeAmount)
-      io.put("paymentMethod", inv.paymentMethod.name)
-      io.put("cashierName", inv.cashierName)
-      io.put("timestamp", inv.timestamp)
+    val snapshot = invoices.toList()
+    enqueueWrite(context) { appCtx ->
+      val arr = JSONArray()
+      snapshot.forEach { inv ->
+        val io = JSONObject()
+        io.put("id", inv.id)
+        io.put("invoiceNumber", inv.invoiceNumber)
+        io.put("orderId", inv.orderId)
+        io.put("patientId", inv.patientId)
+        io.put("patientName", inv.patientName)
+        io.put("patientHn", inv.patientHn)
+        io.put("patientPhone", inv.patientPhone)
+        io.put("patientAddress", inv.patientAddress)
+        io.put("referringDoctorName", inv.referringDoctorName)
+        io.put("totalAmount", inv.totalAmount)
+        io.put("discount", inv.discount)
+        io.put("netTotal", if (inv.netTotal > 0.0) inv.netTotal else (inv.totalAmount - inv.discount).coerceAtLeast(0.0))
+        io.put("paidAmount", inv.paidAmount)
+        io.put("changeAmount", inv.changeAmount)
+        io.put("paymentMethod", inv.paymentMethod.name)
+        io.put("cashierName", inv.cashierName)
+        io.put("timestamp", inv.timestamp)
 
-      val iArr = JSONArray()
-      inv.items.forEach { item ->
-        val itemObj = JSONObject()
-        itemObj.put("testId", item.testId)
-        itemObj.put("testName", item.testName)
-        itemObj.put("category", item.category)
-        itemObj.put("price", item.price)
-        itemObj.put("specimenType", item.specimenType)
-        itemObj.put("remarks", item.remarks)
-        iArr.put(itemObj)
+        val iArr = JSONArray()
+        inv.items.forEach { item ->
+          val itemObj = JSONObject()
+          itemObj.put("testId", item.testId)
+          itemObj.put("testName", item.testName)
+          itemObj.put("category", item.category)
+          itemObj.put("price", item.price)
+          itemObj.put("specimenType", item.specimenType)
+          itemObj.put("remarks", item.remarks)
+          iArr.put(itemObj)
+        }
+        io.put("items", iArr)
+        arr.put(io)
       }
-      io.put("items", iArr)
-      arr.put(io)
+      saveSyncedJson(appCtx, KEY_LAB_INVOICES, arr.toString())
     }
-    saveSyncedJson(context, KEY_LAB_INVOICES, arr.toString())
   }
 
   fun loadLabInvoices(context: Context): List<LabInvoice>? {
-    val str = getPrefs(context).getString(KEY_LAB_INVOICES, null) ?: return null
+    val str = readCachedOrPref(context, KEY_LAB_INVOICES) ?: return null
     return try {
       val arr = JSONArray(str)
       val list = mutableListOf<LabInvoice>()
@@ -2524,35 +2605,37 @@ object ClinicDataPersistence {
 
   // 12. Audit & Activity Logs Persistence
   fun saveAuditLogs(context: Context, logs: List<AuditLogEntry>) {
-    val arr = JSONArray()
-    // Cap at most recent 2000 entries to prevent memory bloat
-    logs.take(2000).forEach { log ->
-      val obj = JSONObject().apply {
-        put("id", log.id)
-        put("timestamp", log.timestamp)
-        put("operatorName", log.operatorName)
-        put("operatorRole", log.operatorRole)
-        put("module", log.module)
-        put("actionType", log.actionType)
-        put("targetName", log.targetName)
-        put("quantityChange", log.quantityChange)
-        put("unitType", log.unitType)
-        put("costAmount", log.costAmount)
-        put("details", log.details)
-        put("reason", log.reason)
-        if (log.metadata.isNotEmpty()) {
-          val metaObj = JSONObject()
-          log.metadata.forEach { (k, v) -> metaObj.put(k, v) }
-          put("metadata", metaObj)
+    val snapshot = logs.take(2000).toList()
+    enqueueWrite(context) { appCtx ->
+      val arr = JSONArray()
+      snapshot.forEach { log ->
+        val obj = JSONObject().apply {
+          put("id", log.id)
+          put("timestamp", log.timestamp)
+          put("operatorName", log.operatorName)
+          put("operatorRole", log.operatorRole)
+          put("module", log.module)
+          put("actionType", log.actionType)
+          put("targetName", log.targetName)
+          put("quantityChange", log.quantityChange)
+          put("unitType", log.unitType)
+          put("costAmount", log.costAmount)
+          put("details", log.details)
+          put("reason", log.reason)
+          if (log.metadata.isNotEmpty()) {
+            val metaObj = JSONObject()
+            log.metadata.forEach { (k, v) -> metaObj.put(k, v) }
+            put("metadata", metaObj)
+          }
         }
+        arr.put(obj)
       }
-      arr.put(obj)
+      saveSyncedJson(appCtx, KEY_AUDIT_LOGS, arr.toString())
     }
-    saveSyncedJson(context, KEY_AUDIT_LOGS, arr.toString())
   }
 
   fun loadAuditLogs(context: Context): List<AuditLogEntry>? {
-    val str = getPrefs(context).getString(KEY_AUDIT_LOGS, null) ?: return null
+    val str = readCachedOrPref(context, KEY_AUDIT_LOGS) ?: return null
     return try {
       val arr = JSONArray(str)
       val list = mutableListOf<AuditLogEntry>()

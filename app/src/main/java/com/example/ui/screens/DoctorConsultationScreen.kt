@@ -66,6 +66,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.foundation.horizontalScroll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import com.example.ui.theme.*
 import com.example.viewmodel.ClinicViewModel
 import java.text.NumberFormat
@@ -198,6 +200,7 @@ fun DoctorConsultationScreen(
   val draftFlushHolder = remember(sessionKey) {
     object {
       var isDisposed = false
+      var isDirty = false
       var latestSubjective = activeDraft?.subjective ?: ""
       var latestObjective = activeDraft?.objective?.ifBlank { activeDraft.canvasNotes } ?: ""
       var flushFn: ((String?, String?) -> Unit)? = null
@@ -420,37 +423,48 @@ fun DoctorConsultationScreen(
   draftFlushHolder.latestSubjective = subjective
   draftFlushHolder.latestObjective = if (objective.isNotBlank()) objective else canvasNotesState
 
-  // Flush draft immediately when leaving Consultation screen (tab switch / navigation)
+  // Flush draft when leaving Consultation screen ONLY if clinical state actually changed
   DisposableEffect(sessionKey) {
     onDispose {
       draftFlushHolder.isDisposed = true
-      draftFlushHolder.flushFn?.invoke(null, null)
+      if (draftFlushHolder.isDirty) {
+        draftFlushHolder.flushFn?.invoke(null, null)
+      }
     }
   }
 
-  // Auto-save clinical notes draft whenever any notes, procedure consumables, orders, or lists change
-  LaunchedEffect(
-    sessionKey,
-    subjective,
-    objective,
-    assessment,
-    plan,
-    canvasNotesState,
-    followUpAppointmentText,
-    patientInstructionsState,
-    medicalLeaveState,
-    referralState,
-    prescribedDrugs.toList(),
-    orderedTreatmentCards.toList(),
-    selectedProcedures.toList(),
-    selectedDiagnoses.toList(),
-    selectedInvestigations.toList(),
-    attachmentsState.toList(),
-    drawingPagesState.toList(),
-    anatomyStrokes.toList()
-  ) {
-    delay(250L)
-    flushDraftNow(null, null)
+  // Auto-save clinical notes draft using snapshotFlow (avoids allocating .toList() on every recomposition)
+  LaunchedEffect(sessionKey) {
+    snapshotFlow {
+      listOf(
+        subjective,
+        objective,
+        assessment,
+        plan,
+        canvasNotesState,
+        followUpAppointmentText,
+        patientInstructionsState,
+        medicalLeaveState,
+        referralState,
+        prescribedDrugs.toList(),
+        orderedTreatmentCards.toList(),
+        selectedProcedures.toList(),
+        selectedDiagnoses.toList(),
+        selectedInvestigations.toList(),
+        attachmentsState.toList(),
+        drawingPagesState.toList(),
+        anatomyStrokes.toList()
+      )
+    }
+      .drop(1)
+      .collectLatest {
+        draftFlushHolder.isDirty = true
+        delay(350L)
+        if (!draftFlushHolder.isDisposed) {
+          flushDraftNow(null, null)
+          draftFlushHolder.isDirty = false
+        }
+      }
   }
 
   // Past consultations for 2nd visit / follow-up review (exclude the record currently being edited in Recall mode)
@@ -467,7 +481,7 @@ fun DoctorConsultationScreen(
     }
   }
 
-  val currencyFmt = NumberFormat.getNumberInstance(Locale.US)
+  val currencyFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
 
   val doCompleteConsultation = {
     if (activePatient != null) {

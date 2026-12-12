@@ -68,7 +68,13 @@ data class ClinicAiMessage(
   val citations: List<String> = emptyList(),
   val usedOnlineSearch: Boolean = false,
   val attachmentName: String? = null,
-  val isError: Boolean = false
+  val isError: Boolean = false,
+  val resolvedModelName: String? = null
+)
+
+data class GeminiModelOption(
+  val id: String,
+  val displayName: String
 )
 
 /**
@@ -446,68 +452,83 @@ object ClinicAiService {
     }
 
     try {
-      val model = config.modelName.ifBlank { "gemini-2.5-flash" }
-      val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
-      val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-        requestMethod = "POST"
-        connectTimeout = 20000
-        readTimeout = 60000
-        doOutput = true
-        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-        setRequestProperty("x-goog-api-key", cleanKey)
-      }
+      val requestedModel = normalizeModelId(config.modelName).ifBlank { "gemini-2.5-flash" }
+      var activeModel = requestedModel
+      var usedSearch = config.enableGoogleSearch
 
-      val parts = JSONArray()
-      if (base64Data != null && attachment != null) {
-        parts.put(
-          JSONObject().apply {
-            put(
-              "inlineData",
-              JSONObject().apply {
-                put("mimeType", attachment.mimeType)
-                put("data", base64Data)
-              }
-            )
-          }
+      var (statusCode, rawBody) = executeGenerateContentRequest(
+        cleanKey = cleanKey,
+        modelId = activeModel,
+        fullPrompt = fullPrompt,
+        attachment = attachment,
+        base64Data = base64Data,
+        useGoogleSearch = usedSearch
+      )
+
+      // Some preview/legacy models reject google_search tool with 400; retry cleanly without Search tool.
+      if (statusCode == 400 && usedSearch) {
+        usedSearch = false
+        val retryNoSearch = executeGenerateContentRequest(
+          cleanKey = cleanKey,
+          modelId = activeModel,
+          fullPrompt = fullPrompt,
+          attachment = attachment,
+          base64Data = base64Data,
+          useGoogleSearch = false
         )
+        statusCode = retryNoSearch.first
+        rawBody = retryNoSearch.second
       }
-      parts.put(JSONObject().put("text", fullPrompt))
 
-      val payload = JSONObject().apply {
-        put(
-          "contents",
-          JSONArray().put(
-            JSONObject().apply {
-              put("role", "user")
-              put("parts", parts)
-            }
+      // If model name returns HTTP 404 (not enabled/deprecated/typo), query ListModels on this API key & auto-retry.
+      var modelFetchDiag: String? = null
+      if (statusCode == 404) {
+        val (availableModels, fetchErr) = fetchAvailableModels(cleanKey)
+        modelFetchDiag = fetchErr
+        val candidate = pickBestModel(availableModels, requestedModel)
+        if (candidate != null) {
+          activeModel = candidate.id
+          usedSearch = config.enableGoogleSearch
+          val retryModel = executeGenerateContentRequest(
+            cleanKey = cleanKey,
+            modelId = activeModel,
+            fullPrompt = fullPrompt,
+            attachment = attachment,
+            base64Data = base64Data,
+            useGoogleSearch = usedSearch
           )
-        )
-        if (config.enableGoogleSearch) {
-          put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
-        }
-        put(
-          "generationConfig",
-          JSONObject().apply {
-            put("temperature", 0.2)
+          statusCode = retryModel.first
+          rawBody = retryModel.second
+
+          if (statusCode == 400 && usedSearch) {
+            usedSearch = false
+            val retryFallbackNoSearch = executeGenerateContentRequest(
+              cleanKey = cleanKey,
+              modelId = activeModel,
+              fullPrompt = fullPrompt,
+              attachment = attachment,
+              base64Data = base64Data,
+              useGoogleSearch = false
+            )
+            statusCode = retryFallbackNoSearch.first
+            rawBody = retryFallbackNoSearch.second
           }
-        )
+        }
       }
-
-      conn.outputStream.use { os ->
-        os.write(payload.toString().toByteArray(Charsets.UTF_8))
-      }
-
-      val statusCode = conn.responseCode
-      val rawBody = (if (statusCode in 200..299) conn.inputStream else conn.errorStream)
-        ?.bufferedReader(Charsets.UTF_8)
-        ?.use { it.readText() }
-        .orEmpty()
 
       if (statusCode !in 200..299) {
         val friendlyError = when (statusCode) {
-          400 -> "Request/Attachment format မမှန်ပါ (သို့) ဤ Model တွင် File format/Search မထောက်ပံ့ပါ။\n($rawBody)"
+          400 -> "Request/Attachment format မမှန်ပါ (သို့) ဤ Model တွင် File format မထောက်ပံ့ပါ။\n(${rawBody.take(280)})"
           401, 403 -> "API Key မမှန်ပါ သို့မဟုတ် ခွင့်ပြုချက်မရှိပါ။ Settings Tab တွင် Key ကို ပြန်စစ်ပေးပါ။"
+          404 -> buildString {
+            append("Model '$activeModel' ကို သင့် API Key တွင် ရှာမတွေ့ပါ (404)။\n")
+            append("Settings Tab ထဲရှိ '🔍 Test Key & Load Active Models' ခလုတ်ကို နှိပ်ပြီး Key နှင့် ရရှိနိုင်သော Model များကို စစ်ဆေးရွေးချယ်ပေးပါ။")
+            if (!modelFetchDiag.isNullOrBlank()) {
+              append("\n[Models check: $modelFetchDiag]")
+            } else {
+              append("\n(${rawBody.take(240)})")
+            }
+          }
           429 -> "⏱️ ယခုတစ်မိနစ်/တစ်နေ့ Free API Limit ပြည့်သွားပါပြီ။ ၁ မိနစ်စောင့်ပြီး ပြန်မေးပါ — သို့မဟုတ် 'Open Gemini Pro' ခလုတ်ဖြင့် Gemini App ထဲ တန်းပို့မေးနိုင်ပါသည်။"
           else -> "Gemini API Error ($statusCode): ${rawBody.take(300)}"
         }
@@ -557,7 +578,8 @@ object ClinicAiService {
         isUser = false,
         text = textSb.toString().ifBlank { "အဖြေမတွေ့ပါ။" },
         citations = citations.distinct().take(6),
-        usedOnlineSearch = config.enableGoogleSearch && citations.isNotEmpty()
+        usedOnlineSearch = usedSearch && citations.isNotEmpty(),
+        resolvedModelName = activeModel
       )
     } catch (e: Exception) {
       ClinicAiMessage(
@@ -565,6 +587,187 @@ object ClinicAiService {
         text = "🌐 အင်တာနက်ချိတ်ဆက်မှု မရပါ (Offline) — '🚨 Emergency' နှင့် '📚 Library' Tab များကို Offline ဖြင့် အသုံးပြုနိုင်ပါသည်။\n(${e.localizedMessage})",
         isError = true
       )
+    }
+  }
+
+  private fun normalizeModelId(raw: String): String {
+    return raw.trim()
+      .removePrefix("models/")
+      .substringBefore(":")
+      .trim()
+  }
+
+  private fun executeGenerateContentRequest(
+    cleanKey: String,
+    modelId: String,
+    fullPrompt: String,
+    attachment: ClinicAiAttachment?,
+    base64Data: String?,
+    useGoogleSearch: Boolean
+  ): Pair<Int, String> {
+    val cleanModel = normalizeModelId(modelId).ifBlank { "gemini-2.5-flash" }
+    val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent"
+    val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+      requestMethod = "POST"
+      connectTimeout = 20000
+      readTimeout = 60000
+      doOutput = true
+      setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+      setRequestProperty("x-goog-api-key", cleanKey)
+    }
+
+    val parts = JSONArray()
+    if (base64Data != null && attachment != null) {
+      parts.put(
+        JSONObject().apply {
+          put(
+            "inlineData",
+            JSONObject().apply {
+              put("mimeType", attachment.mimeType)
+              put("data", base64Data)
+            }
+          )
+        }
+      )
+    }
+    parts.put(JSONObject().put("text", fullPrompt))
+
+    val payload = JSONObject().apply {
+      put(
+        "contents",
+        JSONArray().put(
+          JSONObject().apply {
+            put("role", "user")
+            put("parts", parts)
+          }
+        )
+      )
+      if (useGoogleSearch) {
+        put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
+      }
+      put(
+        "generationConfig",
+        JSONObject().apply {
+          put("temperature", 0.2)
+        }
+      )
+    }
+
+    conn.outputStream.use { os ->
+      os.write(payload.toString().toByteArray(Charsets.UTF_8))
+    }
+
+    val statusCode = conn.responseCode
+    val rawBody = (if (statusCode in 200..299) conn.inputStream else conn.errorStream)
+      ?.bufferedReader(Charsets.UTF_8)
+      ?.use { it.readText() }
+      .orEmpty()
+    conn.disconnect()
+    return statusCode to rawBody
+  }
+
+  private fun pickBestModel(available: List<GeminiModelOption>, requestedModel: String): GeminiModelOption? {
+    if (available.isEmpty()) return null
+    val wantPro = requestedModel.contains("pro", ignoreCase = true)
+    val preferredIds = if (wantPro) {
+      listOf("gemini-2.5-pro", "gemini-pro-latest", "gemini-1.5-pro", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest")
+    } else {
+      listOf("gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-2.5-pro")
+    }
+    for (pref in preferredIds) {
+      val match = available.firstOrNull { it.id.equals(pref, ignoreCase = true) }
+      if (match != null) return match
+    }
+    val typeMatch = available.firstOrNull {
+      if (wantPro) it.id.contains("pro", ignoreCase = true) else it.id.contains("flash", ignoreCase = true)
+    }
+    return typeMatch ?: available.first()
+  }
+
+  suspend fun fetchAvailableModels(apiKey: String): Pair<List<GeminiModelOption>, String?> = withContext(Dispatchers.IO) {
+    val cleanKey = apiKey.trim()
+    if (cleanKey.isBlank()) {
+      return@withContext emptyList<GeminiModelOption>() to "API Key မထည့်ရသေးပါ"
+    }
+    try {
+      val endpoint = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100"
+      val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 15000
+        readTimeout = 20000
+        setRequestProperty("x-goog-api-key", cleanKey)
+      }
+      val statusCode = conn.responseCode
+      val rawBody = (if (statusCode in 200..299) conn.inputStream else conn.errorStream)
+        ?.bufferedReader(Charsets.UTF_8)
+        ?.use { it.readText() }
+        .orEmpty()
+      conn.disconnect()
+
+      if (statusCode !in 200..299) {
+        val msg = when (statusCode) {
+          400, 401, 403 -> "API Key မမှန်ပါ သို့မဟုတ် Generative Language API ခွင့်ပြုချက်မရှိပါ (HTTP $statusCode)"
+          else -> "HTTP $statusCode: ${rawBody.take(180)}"
+        }
+        return@withContext emptyList<GeminiModelOption>() to msg
+      }
+
+      val arr = JSONObject(rawBody).optJSONArray("models")
+      if (arr == null || arr.length() == 0) {
+        return@withContext emptyList<GeminiModelOption>() to "Active models စာရင်းမတွေ့ပါ"
+      }
+
+      val blockedTerms = listOf("tts", "image", "embedding", "aqa", "robotics", "computer-use", "veo", "imagen", "lyria", "native-audio")
+      val list = mutableListOf<GeminiModelOption>()
+      for (i in 0 until arr.length()) {
+        val obj = arr.getJSONObject(i)
+        val rawName = obj.optString("name", "")
+        val id = normalizeModelId(rawName)
+        if (id.isBlank()) continue
+        if (!id.startsWith("gemini", ignoreCase = true)) continue
+        if (blockedTerms.any { id.contains(it, ignoreCase = true) }) continue
+
+        val methods = obj.optJSONArray("supportedGenerationMethods")
+        var supportsGenerate = false
+        if (methods != null) {
+          for (j in 0 until methods.length()) {
+            if (methods.optString(j) == "generateContent") {
+              supportsGenerate = true
+              break
+            }
+          }
+        }
+        if (!supportsGenerate) continue
+        val display = obj.optString("displayName", id).ifBlank { id }
+        list.add(GeminiModelOption(id = id, displayName = display))
+      }
+
+      val priorityOrder = listOf(
+        "gemini-2.5-flash",
+        "gemini-flash-latest",
+        "gemini-2.5-pro",
+        "gemini-pro-latest",
+        "gemini-2.0-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash-lite",
+        "gemini-1.5-flash",
+        "gemini-1.5-pro"
+      )
+      val sorted = list.sortedWith(
+        compareBy<GeminiModelOption>(
+          { opt ->
+            val idx = priorityOrder.indexOfFirst { it.equals(opt.id, ignoreCase = true) }
+            if (idx >= 0) idx else priorityOrder.size
+          },
+          { it.id }
+        )
+      )
+      if (sorted.isEmpty()) {
+        return@withContext emptyList<GeminiModelOption>() to "generateContent ထောက်ပံ့သည့် Gemini Model မတွေ့ပါ"
+      }
+      sorted to null
+    } catch (e: Exception) {
+      emptyList<GeminiModelOption>() to "အင်တာနက်ချိတ်ဆက်မှု မရပါ (${e.localizedMessage})"
     }
   }
 

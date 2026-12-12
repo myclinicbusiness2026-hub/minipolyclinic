@@ -96,6 +96,9 @@ fun ClinicAiAssistantScreen(
   val isLoading by viewModel.isAiLoading.collectAsState()
   val snippets by viewModel.aiKnowledgeSnippets.collectAsState()
   val medicines by viewModel.medicines.collectAsState()
+  val availableModels by viewModel.availableAiModels.collectAsState()
+  val keyTestStatus by viewModel.aiKeyTestStatus.collectAsState()
+  val isTestingKey by viewModel.isTestingAiKey.collectAsState()
 
   var selectedTab by remember { mutableStateOf(AiAssistantTab.CONSULT) }
   var questionInput by remember { mutableStateOf("") }
@@ -230,6 +233,10 @@ fun ClinicAiAssistantScreen(
       AiAssistantTab.SETTINGS -> AiSettingsAndGuideTab(
         context = context,
         aiConfig = aiConfig,
+        availableModels = availableModels,
+        keyTestStatus = keyTestStatus,
+        isTestingKey = isTestingKey,
+        onTestApiKey = { rawKey -> viewModel.testAndLoadAiModels(rawKey) },
         onSaveConfig = { updated ->
           viewModel.updateAiConfig(updated)
           Toast.makeText(context, "AI Settings သိမ်းဆည်းပြီးပါပြီ", Toast.LENGTH_SHORT).show()
@@ -1080,6 +1087,10 @@ private fun ClinicKnowledgeLibraryTab(
 private fun AiSettingsAndGuideTab(
   context: Context,
   aiConfig: ClinicAiConfig,
+  availableModels: List<GeminiModelOption>,
+  keyTestStatus: String?,
+  isTestingKey: Boolean,
+  onTestApiKey: (String) -> Unit,
   onSaveConfig: (ClinicAiConfig) -> Unit,
   modifier: Modifier = Modifier
 ) {
@@ -1089,6 +1100,18 @@ private fun AiSettingsAndGuideTab(
   var enableOnlineSearch by remember(aiConfig.enableGoogleSearch) { mutableStateOf(aiConfig.enableGoogleSearch) }
   var customNotebookUrl by remember(aiConfig.customNotebookUrl) { mutableStateOf(aiConfig.customNotebookUrl) }
   var responseLang by remember(aiConfig.responseLanguage) { mutableStateOf(aiConfig.responseLanguage) }
+
+  val modelChoices = remember(availableModels) {
+    if (availableModels.isNotEmpty()) {
+      availableModels.take(8)
+    } else {
+      listOf(
+        GeminiModelOption("gemini-2.5-flash", "Gemini 2.5 Flash (Free/Fast)"),
+        GeminiModelOption("gemini-2.5-pro", "Gemini 2.5 Pro (Deep)"),
+        GeminiModelOption("gemini-2.0-flash", "Gemini 2.0 Flash")
+      )
+    }
+  }
 
   LazyColumn(
     modifier = modifier.fillMaxWidth(),
@@ -1120,22 +1143,70 @@ private fun AiSettingsAndGuideTab(
             modifier = Modifier.fillMaxWidth()
           )
 
-          Text("AI Model:", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SlateDark)
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            OutlinedButton(
+              onClick = {
+                onSaveConfig(
+                  ClinicAiConfig(
+                    apiKey = apiKeyText.trim(),
+                    modelName = modelName,
+                    enableGoogleSearch = enableOnlineSearch,
+                    customNotebookUrl = customNotebookUrl.trim(),
+                    responseLanguage = responseLang
+                  )
+                )
+                onTestApiKey(apiKeyText.trim())
+              },
+              enabled = apiKeyText.trim().isNotBlank() && !isTestingKey,
+              shape = RoundedCornerShape(6.dp),
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              if (isTestingKey) {
+                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Checking API Key & Active Models...", fontSize = 10.sp)
+              } else {
+                Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(modifier = Modifier.width(5.dp))
+                Text("🔍 Test Key & Load Active Models", fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+              }
+            }
+          }
+
+          if (!keyTestStatus.isNullOrBlank()) {
+            val isOk = keyTestStatus.startsWith("✅")
+            Surface(
+              shape = RoundedCornerShape(6.dp),
+              color = if (isOk) Color(0xFFE8F5E9) else Color(0xFFFFEBEE),
+              border = BorderStroke(0.6.dp, if (isOk) MedicalGreen else Color(0xFFDC2626)),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Text(
+                text = keyTestStatus,
+                fontSize = 9.5.sp,
+                color = if (isOk) MedicalGreenDark else Color(0xFFB71C1C),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+              )
+            }
+          }
+
+          Text("AI Model (Active: $modelName):", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SlateDark)
           Row(
             modifier = Modifier
               .fillMaxWidth()
               .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
           ) {
-            listOf(
-              "gemini-2.5-flash" to "Gemini 2.5 Flash (Free/Fast)",
-              "gemini-2.5-pro" to "Gemini 2.5 Pro (Deep)",
-              "gemini-2.0-flash" to "Gemini 2.0 Flash"
-            ).forEach { (id, label) ->
+            modelChoices.forEach { opt ->
               FilterChip(
-                selected = modelName == id,
-                onClick = { modelName = id },
-                label = { Text(label, fontSize = 9.5.sp) }
+                selected = modelName == opt.id,
+                onClick = { modelName = opt.id },
+                label = { Text(opt.displayName, fontSize = 9.5.sp) }
               )
             }
           }

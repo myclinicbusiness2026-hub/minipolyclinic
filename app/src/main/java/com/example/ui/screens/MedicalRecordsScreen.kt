@@ -102,8 +102,19 @@ fun MedicalRecordsScreen(
   }
   val thisMonthPrefix = remember { SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(Date()) }
 
-  // Filtered Patients List
-  val filteredPatients = remember(patients, consultations, searchQuery, selectedDateFilter, customDateFilter, selectedStatusFilter) {
+  val latestConsultDateByPatientId = remember(consultations) {
+    val maxTsByPid = HashMap<String, String>(consultations.size * 2)
+    consultations.forEach { c ->
+      val prev = maxTsByPid[c.patientId]
+      if (prev == null || c.timestamp > prev) {
+        maxTsByPid[c.patientId] = c.timestamp
+      }
+    }
+    maxTsByPid.mapValues { it.value.take(10) }
+  }
+
+  // Filtered Patients List (O(P + C) instead of O(P * C))
+  val filteredPatients = remember(patients, latestConsultDateByPatientId, searchQuery, selectedDateFilter, customDateFilter, selectedStatusFilter) {
     patients.filter { patient ->
       // Query match: Name, HN, Phone, Address, Chief complaint
       val matchesQuery = searchQuery.isBlank() ||
@@ -113,9 +124,8 @@ fun MedicalRecordsScreen(
           patient.chiefComplaint.contains(searchQuery, ignoreCase = true) ||
           patient.address.contains(searchQuery, ignoreCase = true)
 
-      // Date match: based on registrationDate or past consultation dates
-      val patientConsultations = consultations.filter { it.patientId == patient.id }
-      val latestConsultDate = patientConsultations.maxByOrNull { it.timestamp }?.timestamp?.take(10) ?: patient.registrationDate
+      // Date match: based on registrationDate or latest consultation date
+      val latestConsultDate = latestConsultDateByPatientId[patient.id] ?: patient.registrationDate
 
       val matchesDate = when (selectedDateFilter) {
         "ALL" -> true

@@ -33,7 +33,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.model.ClinicSettings
 import com.example.model.QueueStatus
+import com.example.model.UserAccount
 import com.example.model.UserRole
 import com.example.model.UserRolePermissions
 import com.example.ui.components.A4ClinicalDocDialog
@@ -132,14 +134,9 @@ fun MiniPolyclinicMainApp(
   onConsumedNotificationTab: () -> Unit = {}
 ) {
   val activeTab by clinicViewModel.activeTab.collectAsState()
-  val patients by clinicViewModel.patients.collectAsState()
-  val medicines by clinicViewModel.medicines.collectAsState()
   val currentUser by clinicViewModel.currentUser.collectAsState()
   val isLoggedIn by clinicViewModel.isLoggedIn.collectAsState()
-  val syncLogs by clinicViewModel.syncLogs.collectAsState()
   val isSyncing by clinicViewModel.isSyncing.collectAsState()
-  val previewThermalSlip by clinicViewModel.previewThermalSlip.collectAsState()
-  val previewA4Doc by clinicViewModel.previewA4ClinicalDoc.collectAsState()
   val clinicSettings by clinicViewModel.clinicSettings.collectAsState()
 
   val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -177,32 +174,28 @@ fun MiniPolyclinicMainApp(
     return
   }
 
-  val waitingCount = patients.count { it.status == QueueStatus.WAITING }
-  val pharmacyCount = patients.count { it.status == QueueStatus.AT_PHARMACY }
-  val lowStockCount = medicines.count { it.isLowStock }
-  val treatmentCards by clinicViewModel.treatmentCards.collectAsState()
-  val dueInjectionsCount = treatmentCards.filter { !it.isDiscontinued && !it.isFullyCompleted }
-    .flatMap { it.sessions }
-    .count { it.status == TreatmentStatus.PENDING }
+  val userPermissions = remember(currentUser) {
+    currentUser?.effectivePermissions ?: UserRolePermissions.defaultFor(UserRole.DOCTOR)
+  }
 
-  val userPermissions = currentUser?.effectivePermissions ?: UserRolePermissions.defaultFor(UserRole.DOCTOR)
-
-  val canAccessTab: (Int, UserRolePermissions) -> Boolean = { tab, p ->
-    when (tab) {
-      0 -> p.canAccessDoctorEmr || p.canAccessBilling || !p.labAccess.canView
-      1 -> p.canAccessPatientQueue
-      2 -> p.canAccessDoctorEmr
-      3 -> p.canAccessPharmacy
-      4 -> p.canAccessBilling
-      5 -> p.canAccessProcedures
-      6 -> p.canAccessInventoryMaster
-      7 -> p.canAccessFinancialLedger
-      8 -> p.canAccessMedicalRecords
-      9 -> p.canAccessTreatment
-      10 -> p.canAccessLab
-      11 -> p.canAccessMedicalRecords || p.canManageUsers || p.canAccessFinancialLedger
-      12 -> p.canAccessDoctorEmr || p.canManageUsers
-      else -> false
+  val canAccessTab: (Int, UserRolePermissions) -> Boolean = remember {
+    { tab, p ->
+      when (tab) {
+        0 -> p.canAccessDoctorEmr || p.canAccessBilling || !p.labAccess.canView
+        1 -> p.canAccessPatientQueue
+        2 -> p.canAccessDoctorEmr
+        3 -> p.canAccessPharmacy
+        4 -> p.canAccessBilling
+        5 -> p.canAccessProcedures
+        6 -> p.canAccessInventoryMaster
+        7 -> p.canAccessFinancialLedger
+        8 -> p.canAccessMedicalRecords
+        9 -> p.canAccessTreatment
+        10 -> p.canAccessLab
+        11 -> p.canAccessMedicalRecords || p.canManageUsers || p.canAccessFinancialLedger
+        12 -> p.canAccessDoctorEmr || p.canManageUsers
+        else -> false
+      }
     }
   }
 
@@ -360,95 +353,18 @@ fun MiniPolyclinicMainApp(
 
           Spacer(modifier = Modifier.height(4.dp))
 
-          // 3. Navigation Items Grouped by Categories (RBAC Protected)
-          val groupedItems = navDrawerItems.groupBy { it.category }
-          groupedItems.forEach { (category, items) ->
-            val permittedItems = items.filter { it.isPermitted(userPermissions) }
-            if (permittedItems.isNotEmpty()) {
-              Text(
-                category,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                color = SlateMuted,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-              )
-
-              permittedItems.forEach { item ->
-                val isSelected = activeTab == item.index
-                val badgeCount = when (item.index) {
-                  1 -> waitingCount
-                  3 -> pharmacyCount
-                  6 -> lowStockCount
-                  9 -> dueInjectionsCount
-                  else -> 0
-                }
-
-                NavigationDrawerItem(
-                  label = {
-                    Row(
-                      modifier = Modifier.fillMaxWidth(),
-                      horizontalArrangement = Arrangement.SpaceBetween,
-                      verticalAlignment = Alignment.CenterVertically
-                    ) {
-                      Column {
-                        Text(
-                          item.label,
-                          fontSize = 11.sp,
-                          fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        )
-                        Text(
-                          item.myanmarLabel,
-                          fontSize = 8.5.sp,
-                          color = if (isSelected) MedicalGreenDark else SlateMuted
-                        )
-                      }
-                      if (badgeCount > 0) {
-                        Surface(
-                          shape = RoundedCornerShape(10.dp),
-                          color = when (item.index) {
-                            6 -> if (badgeCount > 0) StatusCritical else StatusSuccess
-                            else -> MedicalGreen
-                          }
-                        ) {
-                          Text(
-                            "$badgeCount",
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PureWhite,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                          )
-                        }
-                      }
-                    }
-                  },
-                  icon = {
-                    Icon(
-                      item.icon,
-                      contentDescription = item.label,
-                      modifier = Modifier.size(20.dp)
-                    )
-                  },
-                  selected = isSelected,
-                  onClick = {
-                    safeNavigateToTab(item.index)
-                    coroutineScope.launch { drawerState.close() }
-                  },
-                  shape = RoundedCornerShape(8.dp),
-                  colors = NavigationDrawerItemDefaults.colors(
-                    selectedContainerColor = SoftGreenContainer,
-                    selectedIconColor = MedicalGreenDark,
-                    selectedTextColor = MedicalGreenDark,
-                    unselectedContainerColor = Color.Transparent,
-                    unselectedIconColor = SlateMedium,
-                    unselectedTextColor = DarkGrayText
-                  ),
-                  modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                )
+          // 3. Navigation Items Grouped by Categories (RBAC Protected & Scoped Badge Collection)
+          DrawerCategoryNavigationSection(
+            clinicViewModel = clinicViewModel,
+            activeTab = activeTab,
+            userPermissions = userPermissions,
+            onSelectTab = { targetTab ->
+              coroutineScope.launch {
+                drawerState.close()
+                safeNavigateToTab(targetTab)
               }
-
-              Spacer(modifier = Modifier.height(4.dp))
             }
-          }
+          )
 
           Spacer(modifier = Modifier.height(6.dp))
           HorizontalDivider(color = BorderGrey, thickness = 0.8.dp)
@@ -908,20 +824,22 @@ fun MiniPolyclinicMainApp(
           12 -> {
             if (userPermissions.canAccessDoctorEmr || userPermissions.canManageUsers) {
               val selId by clinicViewModel.selectedPatientId.collectAsState()
-              val selPat = patients.find { it.id == selId }
-              val patCtx = selPat?.let { p ->
-                ClinicAiConsultationContext(
-                  ageText = "${p.age} yrs",
-                  gender = p.gender.name,
-                  weightKg = p.vitals.weightKg,
-                  bloodPressure = p.vitals.bloodPressure,
-                  pulseRate = p.vitals.pulseRate.toString(),
-                  tempFahrenheit = p.vitals.formattedTemperatureF,
-                  spo2Percent = p.vitals.oxygenSaturation.toString(),
-                  rbsMgDl = p.vitals.rbs?.toInt()?.toString().orEmpty(),
-                  allergies = p.effectiveAllergies,
-                  chiefComplaintAndHistory = p.chiefComplaint
-                )
+              val tabPatients by clinicViewModel.patients.collectAsState()
+              val patCtx = remember(selId, tabPatients) {
+                tabPatients.find { it.id == selId }?.let { p ->
+                  ClinicAiConsultationContext(
+                    ageText = "${p.age} yrs",
+                    gender = p.gender.name,
+                    weightKg = p.vitals.weightKg,
+                    bloodPressure = p.vitals.bloodPressure,
+                    pulseRate = p.vitals.pulseRate.toString(),
+                    tempFahrenheit = p.vitals.formattedTemperatureF,
+                    spo2Percent = p.vitals.oxygenSaturation.toString(),
+                    rbsMgDl = p.vitals.rbs?.toInt()?.toString().orEmpty(),
+                    allergies = p.effectiveAllergies,
+                    chiefComplaintAndHistory = p.chiefComplaint
+                  )
+                }
               }
               ClinicAiAssistantScreen(
                 viewModel = clinicViewModel,
@@ -936,53 +854,12 @@ fun MiniPolyclinicMainApp(
     }
   }
 
-  // Dual-Printing Modals & Offline Status Dialog
-  previewThermalSlip?.let { invoice ->
-    val patient = patients.find { it.id == invoice.patientId }
-    PosThermalSlipDialog(
-      invoice = invoice,
-      patientHn = patient?.hn ?: "HN-2026-0081",
-      cashierName = currentUser?.fullName ?: "Cashier",
-      clinicSettings = clinicSettings,
-      onDismiss = { clinicViewModel.closeThermalPreview() },
-      onPrintSuccess = { clinicViewModel.closeThermalPreview() }
-    )
-  }
-
-  LaunchedEffect(previewA4Doc) {
-    val consultation = previewA4Doc
-    if (consultation != null) {
-      val patient = patients.find { it.id == consultation.patientId }
-      val store = com.example.service.printing.A4PrinterSettingsStore(context)
-      val a4Settings = com.example.ui.components.A4PrintSettings.fromClinicSettings(clinicSettings)
-
-      val descriptors = mutableListOf<com.example.ui.components.A4PageDescriptor>()
-      val emrPages = com.example.service.printing.A4PdfNativeCanvasRenderer.computeEmrPages(consultation, patient, a4Settings)
-      if (emrPages == 1) {
-        descriptors.add(com.example.ui.components.A4PageDescriptor.UnifiedSinglePage())
-      } else {
-        descriptors.add(com.example.ui.components.A4PageDescriptor.ClinicalConsultationPage(0, true, "Clinical Notes & Examination"))
-        descriptors.add(com.example.ui.components.A4PageDescriptor.OfficialPrescriptionPage("Prescriptions & Doctor's Orders"))
-      }
-      if (consultation.medicalLeave != null) {
-        descriptors.add(com.example.ui.components.A4PageDescriptor.MedicalLeaveCertificatePage("Medical Leave Certificate"))
-      }
-      if (consultation.referralRecord != null) {
-        descriptors.add(com.example.ui.components.A4PageDescriptor.ReferralLetterPage("Official Clinical Referral Letter"))
-      }
-
-      com.example.ui.components.triggerRealAndroidPrint(
-        context = context,
-        consultation = consultation,
-        patient = patient,
-        printSettings = a4Settings,
-        pageDescriptors = descriptors,
-        marginMm = store.getMarginMm(),
-        isGrayscale = store.isGrayscale()
-      )
-      clinicViewModel.closeA4DocPreview()
-    }
-  }
+  // Dual-Printing Modals & App Update Overlay isolated so their emissions never recompose Scaffold/Tabs
+  ClinicPrintAndUpdateHost(
+    clinicViewModel = clinicViewModel,
+    clinicSettings = clinicSettings,
+    currentUser = currentUser
+  )
 
   if (showClinicSettingsDialog) {
     ClinicSettingsDialog(
@@ -1100,9 +977,176 @@ fun MiniPolyclinicMainApp(
       }
     )
   }
+}
 
+@Composable
+private fun DrawerCategoryNavigationSection(
+  clinicViewModel: ClinicViewModel,
+  activeTab: Int,
+  userPermissions: UserRolePermissions,
+  onSelectTab: (Int) -> Unit
+) {
+  val patients by clinicViewModel.patients.collectAsState()
+  val medicines by clinicViewModel.medicines.collectAsState()
+  val treatmentCards by clinicViewModel.treatmentCards.collectAsState()
+
+  val waitingCount = remember(patients) { patients.count { it.status == QueueStatus.WAITING } }
+  val pharmacyCount = remember(patients) { patients.count { it.status == QueueStatus.AT_PHARMACY } }
+  val lowStockCount = remember(medicines) { medicines.count { it.isLowStock } }
+  val dueInjectionsCount = remember(treatmentCards) {
+    treatmentCards.sumOf { card ->
+      if (!card.isDiscontinued && !card.isFullyCompleted) {
+        card.sessions.count { it.status == TreatmentStatus.PENDING }
+      } else {
+        0
+      }
+    }
+  }
+  val groupedItems = remember { navDrawerItems.groupBy { it.category } }
+
+  groupedItems.forEach { (category, items) ->
+    val permittedItems = remember(userPermissions, items) { items.filter { it.isPermitted(userPermissions) } }
+    if (permittedItems.isNotEmpty()) {
+      Text(
+        category,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.Bold,
+        color = SlateMuted,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+      )
+
+      permittedItems.forEach { item ->
+        val isSelected = activeTab == item.index
+        val badgeCount = when (item.index) {
+          1 -> waitingCount
+          3 -> pharmacyCount
+          6 -> lowStockCount
+          9 -> dueInjectionsCount
+          else -> 0
+        }
+
+        NavigationDrawerItem(
+          label = {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Column {
+                Text(
+                  item.label,
+                  fontSize = 11.sp,
+                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                )
+                Text(
+                  item.myanmarLabel,
+                  fontSize = 8.5.sp,
+                  color = if (isSelected) MedicalGreenDark else SlateMuted
+                )
+              }
+              if (badgeCount > 0) {
+                Surface(
+                  shape = RoundedCornerShape(10.dp),
+                  color = if (item.index == 6) StatusCritical else MedicalGreen
+                ) {
+                  Text(
+                    "$badgeCount",
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PureWhite,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                  )
+                }
+              }
+            }
+          },
+          icon = {
+            Icon(
+              item.icon,
+              contentDescription = item.label,
+              modifier = Modifier.size(20.dp)
+            )
+          },
+          selected = isSelected,
+          onClick = { onSelectTab(item.index) },
+          shape = RoundedCornerShape(8.dp),
+          colors = NavigationDrawerItemDefaults.colors(
+            selectedContainerColor = SoftGreenContainer,
+            selectedIconColor = MedicalGreenDark,
+            selectedTextColor = MedicalGreenDark,
+            unselectedContainerColor = Color.Transparent,
+            unselectedIconColor = SlateMedium,
+            unselectedTextColor = DarkGrayText
+          ),
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+        )
+      }
+
+      Spacer(modifier = Modifier.height(4.dp))
+    }
+  }
+}
+
+@Composable
+private fun ClinicPrintAndUpdateHost(
+  clinicViewModel: ClinicViewModel,
+  clinicSettings: ClinicSettings,
+  currentUser: UserAccount?
+) {
+  val context = LocalContext.current
+  val previewThermalSlip by clinicViewModel.previewThermalSlip.collectAsState()
+  val previewA4Doc by clinicViewModel.previewA4ClinicalDoc.collectAsState()
   val updateState by clinicViewModel.updateState.collectAsState()
   val isUpdateDialogVisible by clinicViewModel.isUpdateDialogVisible.collectAsState()
+
+  previewThermalSlip?.let { invoice ->
+    val patient = remember(invoice.id) {
+      clinicViewModel.patients.value.find { it.id == invoice.patientId }
+    }
+    PosThermalSlipDialog(
+      invoice = invoice,
+      patientHn = patient?.hn ?: "HN-2026-0081",
+      cashierName = currentUser?.fullName ?: "Cashier",
+      clinicSettings = clinicSettings,
+      onDismiss = { clinicViewModel.closeThermalPreview() },
+      onPrintSuccess = { clinicViewModel.closeThermalPreview() }
+    )
+  }
+
+  LaunchedEffect(previewA4Doc) {
+    val consultation = previewA4Doc
+    if (consultation != null) {
+      val patient = clinicViewModel.patients.value.find { it.id == consultation.patientId }
+      val store = com.example.service.printing.A4PrinterSettingsStore(context)
+      val a4Settings = com.example.ui.components.A4PrintSettings.fromClinicSettings(clinicSettings)
+
+      val descriptors = mutableListOf<com.example.ui.components.A4PageDescriptor>()
+      val emrPages = com.example.service.printing.A4PdfNativeCanvasRenderer.computeEmrPages(consultation, patient, a4Settings)
+      if (emrPages == 1) {
+        descriptors.add(com.example.ui.components.A4PageDescriptor.UnifiedSinglePage())
+      } else {
+        descriptors.add(com.example.ui.components.A4PageDescriptor.ClinicalConsultationPage(0, true, "Clinical Notes & Examination"))
+        descriptors.add(com.example.ui.components.A4PageDescriptor.OfficialPrescriptionPage("Prescriptions & Doctor's Orders"))
+      }
+      if (consultation.medicalLeave != null) {
+        descriptors.add(com.example.ui.components.A4PageDescriptor.MedicalLeaveCertificatePage("Medical Leave Certificate"))
+      }
+      if (consultation.referralRecord != null) {
+        descriptors.add(com.example.ui.components.A4PageDescriptor.ReferralLetterPage("Official Clinical Referral Letter"))
+      }
+
+      com.example.ui.components.triggerRealAndroidPrint(
+        context = context,
+        consultation = consultation,
+        patient = patient,
+        printSettings = a4Settings,
+        pageDescriptors = descriptors,
+        marginMm = store.getMarginMm(),
+        isGrayscale = store.isGrayscale()
+      )
+      clinicViewModel.closeA4DocPreview()
+    }
+  }
 
   if (isUpdateDialogVisible && updateState !is com.example.service.update.UpdateState.Idle) {
     com.example.ui.components.AppUpdateDialog(

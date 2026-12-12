@@ -68,21 +68,20 @@ fun DashboardScreen(
   var showExportDialog by remember { mutableStateOf(false) }
   var trendViewMode by remember { mutableStateOf(0) } // 0: နေ့စဉ် (Daily Trend), 1: လစဉ် (Monthly Trend)
 
-  val waitingCount = patients.count { it.status == QueueStatus.WAITING }
-  val inConsultCount = patients.count { it.status == QueueStatus.IN_CONSULTATION }
-  val pharmacyCount = patients.count { it.status == QueueStatus.AT_PHARMACY }
-  val lowStockCount = medicines.count { it.isLowStock }
-  val todayRevenue = invoices.filter { it.isPaid }.sumOf { it.grandTotal }
+  val waitingCount = remember(patients) { patients.count { it.status == QueueStatus.WAITING } }
+  val inConsultCount = remember(patients) { patients.count { it.status == QueueStatus.IN_CONSULTATION } }
+  val pharmacyCount = remember(patients) { patients.count { it.status == QueueStatus.AT_PHARMACY } }
+  val lowStockCount = remember(medicines) { medicines.count { it.isLowStock } }
+  val todayRevenue = remember(invoices) { invoices.filter { it.isPaid }.sumOf { it.grandTotal } }
   val todayDateStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
-  val todayExpenses = expenses.filter { it.date == todayDateStr }.sumOf { it.amount }
+  val todayExpenses = remember(expenses, todayDateStr) { expenses.filter { it.date == todayDateStr }.sumOf { it.amount } }
   val todayNetBalance = todayRevenue - todayExpenses
 
-  val currencyFmt = NumberFormat.getNumberInstance(Locale.US)
+  val currencyFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
   val isMobilePortrait = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
 
   // ---------------- 1. DATA PREPARATION FOR DAILY & MONTHLY TRENDS ----------------
-  val dailyStats = remember(consultations, invoices, patients) {
-    val cal = Calendar.getInstance()
+  val dailyStats = remember(consultations, invoices, patients, treatmentCards, labOrders) {
     val sdfKey = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
     val sdfDisplay = SimpleDateFormat("EEE", Locale.US)
     val dayNamesMm = mapOf(
@@ -95,6 +94,13 @@ fun DashboardScreen(
       "Sun" to "တနင်္ဂနွေ"
     )
 
+    val patientHnById = HashMap<String, String>(patients.size * 2).apply {
+      patients.forEach { put(it.id, it.hn.trim().lowercase()) }
+    }
+    val consByDate = consultations.groupBy { it.timestamp.take(10) }
+    val invByDate = invoices.groupBy { it.dateString }
+    val labsByDate = labOrders.groupBy { it.orderDate }
+
     val list = mutableListOf<DailyPatientStat>()
     // Past 7 days (from 6 days ago up to today)
     for (i in 6 downTo 0) {
@@ -103,33 +109,40 @@ fun DashboardScreen(
       val dayEng = sdfDisplay.format(dayCal.time)
       val dayMm = dayNamesMm[dayEng] ?: dayEng
 
-      // Count actual patient encounters on this date across categories:
-      val dayCons = consultations.filter { it.timestamp.startsWith(dateKey) }
+      // Count actual patient encounters on this date across categories (O(1) lookups):
+      val dayCons = consByDate[dateKey].orEmpty()
       val consCount = dayCons.size
-      val dayConsIds = dayCons.map { it.patientId }.filter { it.isNotBlank() }.toSet()
-      val dayConsHns = (dayCons.map { it.patientHn } + dayCons.mapNotNull { c -> patients.find { it.id == c.patientId }?.hn })
-        .map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
-      val dayConsNames = dayCons.map { it.patientName.substringBefore("(").trim().lowercase() }.filter { it.isNotBlank() }.toSet()
+      val dayConsIds = HashSet<String>(dayCons.size * 2)
+      val dayConsHns = HashSet<String>(dayCons.size * 2)
+      val dayConsNames = HashSet<String>(dayCons.size * 2)
+      dayCons.forEach { c ->
+        if (c.patientId.isNotBlank()) dayConsIds.add(c.patientId)
+        val cHn = c.patientHn.trim().lowercase().ifBlank { patientHnById[c.patientId].orEmpty() }
+        if (cHn.isNotBlank()) dayConsHns.add(cHn)
+        val cName = c.patientName.substringBefore("(").trim().lowercase()
+        if (cName.isNotBlank()) dayConsNames.add(cName)
+      }
       fun isDayConsPatient(pid: String, phn: String, pname: String): Boolean {
         if (pid.isNotBlank() && pid in dayConsIds) return true
-        val resolvedHn = phn.ifBlank { patients.find { it.id == pid }?.hn ?: "" }.trim().lowercase()
+        val resolvedHn = phn.trim().lowercase().ifBlank { patientHnById[pid].orEmpty() }
         if (resolvedHn.isNotBlank() && resolvedHn in dayConsHns) return true
         val cleanName = pname.substringBefore("(").trim().lowercase()
         return cleanName.isNotBlank() && cleanName in dayConsNames
       }
       val treatmentOnlyCount = treatmentCards
+        .asSequence()
         .filter { card ->
           card.sessions.any { it.administeredAt?.startsWith(dateKey) == true } &&
-          !isDayConsPatient(card.patientId, "", card.patientName)
+            !isDayConsPatient(card.patientId, "", card.patientName)
         }
         .map { it.patientId.ifBlank { it.patientName } }
         .distinct()
-        .size
-      val pharmacyWalkInCount = invoices.count {
-        it.dateString == dateKey && it.consultationId.isNullOrBlank() && !it.invoiceNumber.startsWith("LAB-") && !it.id.startsWith("INV-TC-") &&
+        .count()
+      val pharmacyWalkInCount = invByDate[dateKey].orEmpty().count {
+        it.consultationId.isNullOrBlank() && !it.invoiceNumber.startsWith("LAB-") && !it.id.startsWith("INV-TC-") &&
           !isDayConsPatient(it.patientId, "", it.patientName)
       }
-      val labOnlyCount = labOrders.count { it.orderDate == dateKey && !isDayConsPatient(it.patientId, it.patientHn, it.patientName) }
+      val labOnlyCount = labsByDate[dateKey].orEmpty().count { !isDayConsPatient(it.patientId, it.patientHn, it.patientName) }
 
       // Distinct total encounters: Consultation + Treatment Only + Pharmacy OTC + Direct Lab
       val totalCount = consCount + treatmentOnlyCount + pharmacyWalkInCount + labOnlyCount
@@ -150,7 +163,7 @@ fun DashboardScreen(
     list
   }
 
-  val monthlyStats = remember(consultations, invoices, patients) {
+  val monthlyStats = remember(consultations, invoices, labOrders) {
     val sdfMonthKey = SimpleDateFormat("yyyy-MM", Locale.getDefault())
     val monthNamesMm = listOf(
       "မေ" to "May",
@@ -160,17 +173,27 @@ fun DashboardScreen(
       "စက်တင်ဘာ" to "Sep",
       "အောက်တိုဘာ" to "Oct"
     )
-    val cal = Calendar.getInstance()
-    val list = mutableListOf<MonthlyPatientStat>()
+    val consByMonth = consultations.groupBy { it.timestamp.take(7) }
+    val invByMonth = invoices.groupBy { it.dateString.take(7) }
+    val labsByMonth = labOrders.groupBy { it.orderDate.take(7) }
 
+    val list = mutableListOf<MonthlyPatientStat>()
     for (i in 5 downTo 0) {
       val mCal = Calendar.getInstance().apply { add(Calendar.MONTH, -i) }
       val mKey = sdfMonthKey.format(mCal.time)
       val (mmName, enName) = monthNamesMm.getOrElse(5 - i) { "လ" to "M" }
 
-      val consCount = consultations.count { it.timestamp.startsWith(mKey) }
-      val pharmacyWalkInCount = invoices.count { it.dateString.startsWith(mKey) && it.consultationId.isNullOrBlank() && !it.invoiceNumber.startsWith("LAB-") }
-      val labOnlyCount = labOrders.count { it.orderDate.startsWith(mKey) && !consultations.any { c -> (c.patientId == it.patientId || c.patientName.equals(it.patientName, ignoreCase = true)) && c.timestamp.startsWith(mKey) } }
+      val mCons = consByMonth[mKey].orEmpty()
+      val consCount = mCons.size
+      val consIds = mCons.mapNotNull { it.patientId.takeIf(String::isNotBlank) }.toHashSet()
+      val consNames = mCons.mapNotNull { it.patientName.takeIf(String::isNotBlank)?.lowercase() }.toHashSet()
+
+      val pharmacyWalkInCount = invByMonth[mKey].orEmpty().count {
+        it.consultationId.isNullOrBlank() && !it.invoiceNumber.startsWith("LAB-")
+      }
+      val labOnlyCount = labsByMonth[mKey].orEmpty().count { ord ->
+        ord.patientId !in consIds && ord.patientName.lowercase() !in consNames
+      }
       val total = consCount + pharmacyWalkInCount + labOnlyCount
 
       list.add(
@@ -202,15 +225,26 @@ fun DashboardScreen(
     }
 
     // Sum from invoice pharmacy items
+    val parenRegex = Regex("""\s*\(.*\)""")
     invoices.forEach { inv ->
-      inv.items.filter { it.category.equals("Pharmacy", ignoreCase = true) }.forEach { item ->
-        val cleanName = item.description.replace(Regex("""\s*\(.*\)"""), "").trim()
-        usageMap[cleanName] = (usageMap[cleanName] ?: 0) + item.quantity
+      inv.items.forEach { item ->
+        if (item.category.equals("Pharmacy", ignoreCase = true)) {
+          val cleanName = item.description.replace(parenRegex, "").trim()
+          usageMap[cleanName] = (usageMap[cleanName] ?: 0) + item.quantity
+        }
       }
     }
 
+    // Precompute dispensed count per medicine ONCE in O(M * U_small) instead of O(M log M * U) inside comparator
+    val usageEntries = usageMap.entries.toList()
+    val medUsageCountMap = HashMap<String, Int>(medicines.size * 2)
+    medicines.forEach { med ->
+      val keyPrefix = med.name.take(10)
+      medUsageCountMap[med.id] = usageEntries.firstOrNull { it.key.contains(keyPrefix, ignoreCase = true) }?.value ?: 0
+    }
+
     // Top Medicines sorted descending (strictly from recorded usage)
-    val topList = usageMap.entries
+    val topList = usageEntries
       .sortedByDescending { it.value }
       .take(6)
       .map { entry ->
@@ -226,16 +260,13 @@ fun DashboardScreen(
 
     // Least Medicines: Medicines in inventory sorted by lowest recorded dispensed count
     val leastList = medicines
-      .sortedWith(compareBy<Medicine> { med ->
-        usageMap.entries.firstOrNull { it.key.contains(med.name.take(10), ignoreCase = true) }?.value ?: 0
-      }.thenBy { it.earliestExpiry })
+      .sortedWith(compareBy<Medicine> { medUsageCountMap[it.id] ?: 0 }.thenBy { it.earliestExpiry })
       .take(5)
       .map { med ->
-        val count = usageMap.entries.firstOrNull { it.key.contains(med.name.take(10), ignoreCase = true) }?.value ?: 0
         LeastUsedMedicineItem(
           name = med.name,
           category = med.category,
-          dispensedCount = count,
+          dispensedCount = medUsageCountMap[med.id] ?: 0,
           currentStock = med.totalStock.toInt(),
           unitType = med.unitType,
           earliestExpiry = med.earliestExpiry
