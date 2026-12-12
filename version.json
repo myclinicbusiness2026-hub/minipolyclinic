@@ -1,12 +1,12 @@
 {
-  "versionCode": 108,
-  "versionName": "1.5.84",
+  "versionCode": 109,
+  "versionName": "1.5.85",
   "minSupportedVersion": 1,
-  "releaseNotes": "• Gemini API 404 Auto-Discovery & Live Key Test: Automatically detects active generateContent models on your API key and retries if any model returns HTTP 404 or 400 (Google Search fallback), saves the working model automatically, and adds 'Test Key & Load Active Models' in AI Settings.\n• Major Navigation & UI Speedup: Offloaded heavy JSON persistence onto a dedicated sequential background IO executor, isolated root Compose state collections so queue/stock edits no longer recompose the whole shell, smoothed drawer-close before screen transitions, eliminated O(N²) loops in Dashboard/Medical Records/Billing, switched Doctor Consultation drafts to snapshotFlow + dirty check, and built an optimized non-debuggable Release APK (with identical debug keystore signature for seamless in-app update).",
-  "releaseNotesMm": "• Gemini API 404 Auto-Discovery နှင့် Live Key Test: API Key ထည့်ရာတွင် Error 404 မတက်စေရန် Key ပေါ်တွင် Active ဖြစ်နေသော Model များကို အလိုအလျောက် စစ်ဆေးပြောင်းလဲပေးခြင်း၊ AI Settings ထဲတွင် 'Test Key & Load Active Models' ခလုတ် ထည့်သွင်းပေးခြင်း။\n• App အဝင်/အထွက်နှင့် Screen ကူးပြောင်းမှု မြန်ဆန်ချောမွေ့စေရန် ပြင်ဆင်ခြင်း: JSON Storage ရေးသွင်းမှုများကို Background Thread သို့ ရွှေ့ပြောင်းခြင်း၊ Drawer ပိတ်ပြီးမှ Tab ပြောင်းစေခြင်း၊ Dashboard/Medical Records/Cashier Billing တို့ရှိ O(N²) ရှာဖွေမှုများကို မြန်ဆန်စေရန် ပြင်ဆင်ခြင်းနှင့် မလိုအပ်သော Debug Overhead များဖယ်ရှားထားသည့် Optimized Release Build အဖြစ် ထုတ်ပေးခြင်း။",
+  "releaseNotes": "• Gemini API Multi-Model 404 Failover & Live generateContent Verification: Fixed issue where ListModels listed 27 models while hardcoded older models returned 404 on generateContent. Now sorts newest active models dynamically (3.x / -latest / 2.5), probes generateContent live during 'Test Key & Load Active Models', automatically cycles through up to 8 untried active models (plus /v1 fallback) on 404, displays all discovered models in AI Settings, and auto-saves on chip selection.",
+  "releaseNotesMm": "• Gemini API Multi-Model 404 Failover နှင့် Live Verification: ListModels တွင် Model ၂၇ ခုတွေ့သော်လည်း Consult လုပ်ချိန် 404 ပြနေသည့် ပြဿနာကို ပြင်ဆင်ပြီး Active Model အသစ်များ (3.x / -latest / 2.5) ကို ဦးစားပေးစီခြင်း၊ Settings 'Test Key' နှိပ်ချိန်တွင် generateContent ဖြေဆိုနိုင်မှုကို တိုက်ရိုက်စမ်းသပ်ပေးခြင်း၊ Consult တွင် 404 တက်ပါက ကျန် Model များ (နှင့် /v1) ကို အလိုအလျောက် ဆက်တိုက်စမ်း၍ Auto-save ပေးခြင်းတို့ ထည့်သွင်းထားပါသည်။",
   "downloadUrl": "https://raw.githubusercontent.com/myclinicbusiness2026-hub/minipolyclinic/main/ShweKhitClinic-debug.apk",
   "publishedAt": "2026-12-12",
-  "apkSizeBytes": 15507216,
+  "apkSizeBytes": 15507199,
   "commitSha": "HEAD",
-  "updatedAt": "2026-12-12T13:45:00.000Z"
+  "updatedAt": "2026-12-12T15:35:00.000Z"
 }

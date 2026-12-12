@@ -480,14 +480,20 @@ object ClinicAiService {
         rawBody = retryNoSearch.second
       }
 
-      // If model name returns HTTP 404 (not enabled/deprecated/typo), query ListModels on this API key & auto-retry.
+      // If model name returns HTTP 404 (not enabled/deprecated/alias unavailable),
+      // query ListModels on this API key & try multiple distinct active models until one succeeds.
       var modelFetchDiag: String? = null
+      val triedModels = linkedSetOf(activeModel)
       if (statusCode == 404) {
         val (availableModels, fetchErr) = fetchAvailableModels(cleanKey)
         modelFetchDiag = fetchErr
-        val candidate = pickBestModel(availableModels, requestedModel)
-        if (candidate != null) {
+        val orderedCandidates = buildCandidateSequence(availableModels, requestedModel)
+          .filterNot { it.id in triedModels }
+          .take(8)
+
+        for (candidate in orderedCandidates) {
           activeModel = candidate.id
+          triedModels.add(activeModel)
           usedSearch = config.enableGoogleSearch
           val retryModel = executeGenerateContentRequest(
             cleanKey = cleanKey,
@@ -513,20 +519,44 @@ object ClinicAiService {
             statusCode = retryFallbackNoSearch.first
             rawBody = retryFallbackNoSearch.second
           }
+
+          if (statusCode in 200..299 || statusCode == 401 || statusCode == 403 || statusCode == 429) {
+            break
+          }
+        }
+
+        // Last-resort fallback: try stable /v1 endpoint without tools if all /v1beta attempts returned 404
+        if (statusCode == 404) {
+          val v1Model = orderedCandidates.firstOrNull()?.id ?: requestedModel
+          usedSearch = false
+          val v1Res = executeGenerateContentRequest(
+            cleanKey = cleanKey,
+            modelId = v1Model,
+            fullPrompt = fullPrompt,
+            attachment = attachment,
+            base64Data = base64Data,
+            useGoogleSearch = false,
+            apiVersion = "v1"
+          )
+          if (v1Res.first in 200..299) {
+            activeModel = v1Model
+            statusCode = v1Res.first
+            rawBody = v1Res.second
+          }
         }
       }
 
       if (statusCode !in 200..299) {
         val friendlyError = when (statusCode) {
-          400 -> "Request/Attachment format မမှန်ပါ (သို့) ဤ Model တွင် File format မထောက်ပံ့ပါ။\n(${rawBody.take(280)})"
+          400 -> "Request/Attachment format မမှန်ပါ (သို့) ဤ Model ($activeModel) တွင် File format မထောက်ပံ့ပါ။\n(${rawBody.take(280)})"
           401, 403 -> "API Key မမှန်ပါ သို့မဟုတ် ခွင့်ပြုချက်မရှိပါ။ Settings Tab တွင် Key ကို ပြန်စစ်ပေးပါ။"
           404 -> buildString {
-            append("Model '$activeModel' ကို သင့် API Key တွင် ရှာမတွေ့ပါ (404)။\n")
-            append("Settings Tab ထဲရှိ '🔍 Test Key & Load Active Models' ခလုတ်ကို နှိပ်ပြီး Key နှင့် ရရှိနိုင်သော Model များကို စစ်ဆေးရွေးချယ်ပေးပါ။")
+            append("Model '${triedModels.joinToString(", ")}' တို့တွင် 404 ပြန်နေပါသည်။\n")
+            append("Settings Tab ရှိ '🔍 Test Key & Load Active Models' ကို နှိပ်၍ စမ်းသပ်ရွေးချယ်ပေးပါ။")
             if (!modelFetchDiag.isNullOrBlank()) {
               append("\n[Models check: $modelFetchDiag]")
-            } else {
-              append("\n(${rawBody.take(240)})")
+            } else if (rawBody.isNotBlank()) {
+              append("\n(${rawBody.take(260)})")
             }
           }
           429 -> "⏱️ ယခုတစ်မိနစ်/တစ်နေ့ Free API Limit ပြည့်သွားပါပြီ။ ၁ မိနစ်စောင့်ပြီး ပြန်မေးပါ — သို့မဟုတ် 'Open Gemini Pro' ခလုတ်ဖြင့် Gemini App ထဲ တန်းပို့မေးနိုင်ပါသည်။"
@@ -603,10 +633,12 @@ object ClinicAiService {
     fullPrompt: String,
     attachment: ClinicAiAttachment?,
     base64Data: String?,
-    useGoogleSearch: Boolean
+    useGoogleSearch: Boolean,
+    apiVersion: String = "v1beta",
+    maxOutputTokens: Int? = null
   ): Pair<Int, String> {
     val cleanModel = normalizeModelId(modelId).ifBlank { "gemini-2.5-flash" }
-    val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent"
+    val endpoint = "https://generativelanguage.googleapis.com/$apiVersion/models/$cleanModel:generateContent"
     val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
       requestMethod = "POST"
       connectTimeout = 20000
@@ -649,6 +681,9 @@ object ClinicAiService {
         "generationConfig",
         JSONObject().apply {
           put("temperature", 0.2)
+          if (maxOutputTokens != null) {
+            put("maxOutputTokens", maxOutputTokens)
+          }
         }
       )
     }
@@ -666,22 +701,79 @@ object ClinicAiService {
     return statusCode to rawBody
   }
 
-  private fun pickBestModel(available: List<GeminiModelOption>, requestedModel: String): GeminiModelOption? {
-    if (available.isEmpty()) return null
+  private fun modelRankScore(rawId: String): Int {
+    val id = normalizeModelId(rawId).lowercase(Locale.US)
+    if (id == "gemini-flash-latest") return 400
+    if (id == "gemini-pro-latest") return 385
+    if (id == "gemini-flash-lite-latest") return 375
+
+    val verMatch = Regex("""gemini-(\d+)(?:\.(\d+))?""").find(id)
+    val major = verMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
+    val minor = verMatch?.groupValues?.getOrNull(2)?.toIntOrNull() ?: 0
+    var score = major * 100 + minor * 10
+
+    if (id.contains("flash")) score += 25
+    else if (id.contains("pro")) score += 18
+
+    if (id.contains("lite")) score -= 8
+    if (id.contains("exp") || id.contains("preview") || id.contains("thinking")) score -= 12
+    if (Regex("""-\d{2,4}""").containsMatchIn(id)) score -= 6 // prefer clean aliases over dated snapshots
+    return score
+  }
+
+  private fun buildCandidateSequence(available: List<GeminiModelOption>, requestedModel: String): List<GeminiModelOption> {
+    if (available.isEmpty()) return emptyList()
     val wantPro = requestedModel.contains("pro", ignoreCase = true)
-    val preferredIds = if (wantPro) {
-      listOf("gemini-2.5-pro", "gemini-pro-latest", "gemini-1.5-pro", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest")
-    } else {
-      listOf("gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-2.5-pro")
+    return available.sortedWith(
+      compareByDescending<GeminiModelOption> { opt ->
+        val base = modelRankScore(opt.id)
+        val affinity = when {
+          wantPro && opt.id.contains("pro", ignoreCase = true) -> 40
+          !wantPro && opt.id.contains("flash", ignoreCase = true) -> 40
+          else -> 0
+        }
+        base + affinity
+      }.thenBy { it.id }
+    )
+  }
+
+  suspend fun verifyWorkingModel(
+    apiKey: String,
+    available: List<GeminiModelOption>,
+    preferredModelId: String
+  ): Pair<GeminiModelOption?, String?> = withContext(Dispatchers.IO) {
+    val cleanKey = apiKey.trim()
+    if (cleanKey.isBlank() || available.isEmpty()) return@withContext null to "API Key နှင့် Models စာရင်း မရှိပါ"
+    val cleanPreferred = normalizeModelId(preferredModelId)
+    val ranked = buildCandidateSequence(available, cleanPreferred)
+    val preferredOpt = available.firstOrNull { it.id.equals(cleanPreferred, ignoreCase = true) }
+    val probeQueue = (listOfNotNull(preferredOpt) + ranked.filterNot { it.id.equals(cleanPreferred, ignoreCase = true) })
+      .take(10)
+
+    var lastErr: String? = null
+    for (opt in probeQueue) {
+      try {
+        val (code, body) = executeGenerateContentRequest(
+          cleanKey = cleanKey,
+          modelId = opt.id,
+          fullPrompt = "OK",
+          attachment = null,
+          base64Data = null,
+          useGoogleSearch = false,
+          maxOutputTokens = 2
+        )
+        if (code in 200..299) {
+          return@withContext opt to null
+        }
+        lastErr = "HTTP $code (${opt.id}): ${body.take(160)}"
+        if (code == 401 || code == 403 || code == 429) {
+          return@withContext null to lastErr
+        }
+      } catch (e: Exception) {
+        lastErr = "${opt.id}: ${e.localizedMessage}"
+      }
     }
-    for (pref in preferredIds) {
-      val match = available.firstOrNull { it.id.equals(pref, ignoreCase = true) }
-      if (match != null) return match
-    }
-    val typeMatch = available.firstOrNull {
-      if (wantPro) it.id.contains("pro", ignoreCase = true) else it.id.contains("flash", ignoreCase = true)
-    }
-    return typeMatch ?: available.first()
+    null to (lastErr ?: "စမ်းသပ်သည့် Model များအားလုံး မအောင်မြင်ပါ")
   }
 
   suspend fun fetchAvailableModels(apiKey: String): Pair<List<GeminiModelOption>, String?> = withContext(Dispatchers.IO) {
@@ -742,25 +834,8 @@ object ClinicAiService {
         list.add(GeminiModelOption(id = id, displayName = display))
       }
 
-      val priorityOrder = listOf(
-        "gemini-2.5-flash",
-        "gemini-flash-latest",
-        "gemini-2.5-pro",
-        "gemini-pro-latest",
-        "gemini-2.0-flash",
-        "gemini-2.5-flash-lite",
-        "gemini-2.0-flash-lite",
-        "gemini-1.5-flash",
-        "gemini-1.5-pro"
-      )
       val sorted = list.sortedWith(
-        compareBy<GeminiModelOption>(
-          { opt ->
-            val idx = priorityOrder.indexOfFirst { it.equals(opt.id, ignoreCase = true) }
-            if (idx >= 0) idx else priorityOrder.size
-          },
-          { it.id }
-        )
+        compareByDescending<GeminiModelOption> { modelRankScore(it.id) }.thenBy { it.id }
       )
       if (sorted.isEmpty()) {
         return@withContext emptyList<GeminiModelOption>() to "generateContent ထောက်ပံ့သည့် Gemini Model မတွေ့ပါ"

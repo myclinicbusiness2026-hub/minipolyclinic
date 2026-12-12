@@ -6487,11 +6487,21 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     viewModelScope.launch {
       val (models, errorMsg) = ClinicAiService.fetchAvailableModels(apiKey)
       if (errorMsg == null && models.isNotEmpty()) {
-        _availableAiModels.value = models
-        _aiKeyTestStatus.value = "✅ API Key မှန်ကန်ပါသည် — Active Models ${models.size} ခု တွေ့ရှိပါသည် (Recommend: ${models.first().id})"
         val currentId = _aiConfig.value.modelName
-        if (models.none { it.id.equals(currentId, ignoreCase = true) }) {
-          updateAiConfig(_aiConfig.value.copy(modelName = models.first().id))
+        val (verifiedModel, probeErr) = ClinicAiService.verifyWorkingModel(apiKey, models, currentId)
+        if (verifiedModel != null) {
+          val reordered = listOf(verifiedModel) + models.filterNot { it.id.equals(verifiedModel.id, ignoreCase = true) }
+          _availableAiModels.value = reordered
+          updateAiConfig(
+            _aiConfig.value.copy(
+              apiKey = apiKey.trim(),
+              modelName = verifiedModel.id
+            )
+          )
+          _aiKeyTestStatus.value = "✅ API Key မှန်ကန်ပြီး AI ဖြေဆိုနိုင်ပါသည် — Active Models ${models.size} ခု တွေ့ရှိ (Verified: ${verifiedModel.id})"
+        } else {
+          _availableAiModels.value = models
+          _aiKeyTestStatus.value = "⚠️ Models ${models.size} ခု တွေ့သော်လည်း generateContent စမ်းသပ်မှု မအောင်မြင်ပါ:\n${probeErr ?: "Unknown error"}"
         }
       } else {
         _aiKeyTestStatus.value = "⚠️ ${errorMsg ?: "Models စစ်ဆေးမရပါ"}"

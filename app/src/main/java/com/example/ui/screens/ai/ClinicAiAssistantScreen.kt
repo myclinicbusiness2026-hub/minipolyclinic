@@ -1103,12 +1103,12 @@ private fun AiSettingsAndGuideTab(
 
   val modelChoices = remember(availableModels) {
     if (availableModels.isNotEmpty()) {
-      availableModels.take(8)
+      availableModels
     } else {
       listOf(
         GeminiModelOption("gemini-2.5-flash", "Gemini 2.5 Flash (Free/Fast)"),
-        GeminiModelOption("gemini-2.5-pro", "Gemini 2.5 Pro (Deep)"),
-        GeminiModelOption("gemini-2.0-flash", "Gemini 2.0 Flash")
+        GeminiModelOption("gemini-flash-latest", "Gemini Flash Latest"),
+        GeminiModelOption("gemini-2.5-pro", "Gemini 2.5 Pro (Deep)")
       )
     }
   }
@@ -1205,8 +1205,19 @@ private fun AiSettingsAndGuideTab(
             modelChoices.forEach { opt ->
               FilterChip(
                 selected = modelName == opt.id,
-                onClick = { modelName = opt.id },
-                label = { Text(opt.displayName, fontSize = 9.5.sp) }
+                onClick = {
+                  modelName = opt.id
+                  onSaveConfig(
+                    ClinicAiConfig(
+                      apiKey = apiKeyText.trim(),
+                      modelName = opt.id,
+                      enableGoogleSearch = enableOnlineSearch,
+                      customNotebookUrl = customNotebookUrl.trim(),
+                      responseLanguage = responseLang
+                    )
+                  )
+                },
+                label = { Text("${opt.displayName} (${opt.id})", fontSize = 9.5.sp) }
               )
             }
           }
