@@ -797,6 +797,8 @@ class LocalWifiSyncManager(
             }
           }
 
+          val isRemoteNewer = rm.updatedAt > existing.updatedAt
+          val isLocalNewer = existing.updatedAt > rm.updatedAt
           val batchMap = existing.batches.associateBy { getBatchKey(it) }.toMutableMap()
           rm.batches.forEach { rb ->
             val key = getBatchKey(rb)
@@ -805,12 +807,17 @@ class LocalWifiSyncManager(
               batchMap[key] = rb
             } else {
               val effectiveCost = when {
+                isRemoteNewer && rb.costPricePerUnit > 0.0 -> rb.costPricePerUnit
+                isLocalNewer && exBatch.costPricePerUnit > 0.0 -> exBatch.costPricePerUnit
                 rb.costPricePerUnit > 0.0 && exBatch.costPricePerUnit > 0.0 -> if (rb.lastUpdated > exBatch.lastUpdated) rb.costPricePerUnit else exBatch.costPricePerUnit
                 rb.costPricePerUnit > 0.0 -> rb.costPricePerUnit
                 exBatch.costPricePerUnit > 0.0 -> exBatch.costPricePerUnit
                 else -> 0.0
               }
               val effectiveSell = when {
+                // Medicine catalog updatedAt reflects intentional price edits; preserve it over routine stock sale lastUpdated
+                isRemoteNewer -> rb.sellingPricePerUnit ?: exBatch.sellingPricePerUnit
+                isLocalNewer -> exBatch.sellingPricePerUnit ?: rb.sellingPricePerUnit
                 (rb.sellingPricePerUnit ?: 0.0) > 0.0 && (exBatch.sellingPricePerUnit ?: 0.0) > 0.0 ->
                   if (rb.lastUpdated > exBatch.lastUpdated) rb.sellingPricePerUnit else exBatch.sellingPricePerUnit
                 (rb.sellingPricePerUnit ?: 0.0) > 0.0 -> rb.sellingPricePerUnit
@@ -830,15 +837,17 @@ class LocalWifiSyncManager(
               batchMap[key] = winner
             }
           }
-          val isRemoteNewer = rm.updatedAt > existing.updatedAt
           medMap[existing.id] = existing.copy(
             name = if (isRemoteNewer && rm.name.isNotBlank()) rm.name else existing.name,
             genericName = if (isRemoteNewer && rm.genericName.isNotBlank()) rm.genericName else existing.genericName,
             category = if (isRemoteNewer && rm.category.isNotBlank()) rm.category else existing.category,
             dosageForm = if (isRemoteNewer && rm.dosageForm.isNotBlank()) rm.dosageForm else existing.dosageForm,
             unitType = if (isRemoteNewer && rm.unitType.isNotBlank()) rm.unitType else existing.unitType,
+            medicineType = if (isRemoteNewer && rm.medicineType.isNotBlank()) rm.medicineType else existing.medicineType,
+            standardDosage = if (isRemoteNewer && rm.standardDosage.isNotBlank()) rm.standardDosage else existing.standardDosage,
             profitMarginPercent = if (isRemoteNewer && rm.profitMarginPercent > 0) rm.profitMarginPercent else existing.profitMarginPercent,
             minStockThreshold = if (isRemoteNewer && rm.minStockThreshold > 0) rm.minStockThreshold else existing.minStockThreshold,
+            customSellingPrice = if (isRemoteNewer) rm.customSellingPrice else existing.customSellingPrice,
             batches = batchMap.values.toList(),
             updatedAt = maxOf(rm.updatedAt, existing.updatedAt)
           )

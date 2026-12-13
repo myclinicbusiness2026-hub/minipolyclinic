@@ -411,6 +411,11 @@ END $$;
           if (mid.isNotBlank() && !deletedMedicineIds.contains(mid)) {
             val existing = medMap[mid]
             if (existing != null && existing.has("batches") && o.has("batches")) {
+              val localMedUpd = o.optLong("updatedAt", 0L)
+              val remoteMedUpd = existing.optLong("updatedAt", 0L)
+              val isRemoteCatalogNewer = remoteMedUpd > localMedUpd
+              val isLocalCatalogNewer = localMedUpd > remoteMedUpd
+
               fun getBatchKey(bo: JSONObject): String {
                 val bn = bo.optString("batchNumber", "").trim()
                 return if (bn.isNotBlank() && !bn.equals("DEFAULT", true) && !bn.equals("RESTORE", true)) {
@@ -423,22 +428,26 @@ END $$;
               val eb = existing.getJSONArray("batches")
               for (k in 0 until eb.length()) {
                 val bo = eb.getJSONObject(k)
-                bMap[getBatchKey(bo)] = bo
+                bMap[getBatchKey(bo)] = JSONObject(bo.toString())
               }
               val ob = o.getJSONArray("batches")
               for (k in 0 until ob.length()) {
-                val bo = ob.getJSONObject(k)
+                val bo = JSONObject(ob.getJSONObject(k).toString())
                 val key = getBatchKey(bo)
                 val exBo = bMap[key]
                 if (exBo == null || bo.optLong("lastUpdated", 0L) >= exBo.optLong("lastUpdated", 0L)) {
                   val exCost = exBo?.optDouble("costPricePerUnit", 0.0) ?: 0.0
                   val obCost = bo.optDouble("costPricePerUnit", 0.0)
-                  if (obCost <= 0.0 && exCost > 0.0) {
+                  if (isRemoteCatalogNewer && exCost > 0.0) {
+                    bo.put("costPricePerUnit", exCost)
+                  } else if (obCost <= 0.0 && exCost > 0.0) {
                     bo.put("costPricePerUnit", exCost)
                   }
                   val exSell = exBo?.optDouble("sellingPricePerUnit", 0.0) ?: 0.0
                   val obSell = bo.optDouble("sellingPricePerUnit", 0.0)
-                  if (obSell <= 0.0 && exSell > 0.0) {
+                  if (isRemoteCatalogNewer) {
+                    if (exSell > 0.0) bo.put("sellingPricePerUnit", exSell) else bo.remove("sellingPricePerUnit")
+                  } else if (obSell <= 0.0 && exSell > 0.0 && !isLocalCatalogNewer) {
                     bo.put("sellingPricePerUnit", exSell)
                   }
                   val exSup = exBo?.optString("supplierName", "") ?: ""
@@ -447,12 +456,25 @@ END $$;
                     bo.put("supplierName", exSup)
                   }
                   bMap[key] = bo
+                } else if (isLocalCatalogNewer && exBo != null) {
+                  val obSell = bo.optDouble("sellingPricePerUnit", 0.0)
+                  val exBoCopy = JSONObject(exBo.toString())
+                  if (obSell > 0.0) exBoCopy.put("sellingPricePerUnit", obSell) else exBoCopy.remove("sellingPricePerUnit")
+                  bMap[key] = exBoCopy
                 }
               }
               val mbArr = JSONArray()
               bMap.values.forEach { mbArr.put(it) }
-              val mergedM = JSONObject(o.toString()).apply { put("batches", mbArr) }
+              val winnerHeader = if (isRemoteCatalogNewer) existing else o
+              val mergedM = JSONObject(winnerHeader.toString()).apply {
+                put("batches", mbArr)
+                put("updatedAt", maxOf(localMedUpd, remoteMedUpd))
+              }
               medMap[mid] = mergedM
+            } else if (existing != null) {
+              val localMedUpd = o.optLong("updatedAt", 0L)
+              val remoteMedUpd = existing.optLong("updatedAt", 0L)
+              medMap[mid] = if (remoteMedUpd > localMedUpd) existing else o
             } else {
               medMap[mid] = o
             }

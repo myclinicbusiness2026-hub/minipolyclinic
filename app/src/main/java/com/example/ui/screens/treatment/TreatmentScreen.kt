@@ -99,13 +99,34 @@ fun TreatmentScreen(
     }
   }
 
+  val patientById = remember(patients) { patients.associateBy { it.id } }
   val patientIdSet = remember(patients) { patients.map { it.id }.toSet() }
   val validTreatmentCards = remember(treatmentCards, patientIdSet) {
     treatmentCards.filter { patientIdSet.contains(it.patientId) }
   }
 
-  val activeCardsCount = validTreatmentCards.count { !it.isDiscontinued && !it.isFullyCompleted }
+  fun treatmentPatientGroupKey(card: TreatmentCard): String {
+    val linkedPat = patientById[card.patientId]
+    val hn = card.patientHn.ifBlank { linkedPat?.hn.orEmpty() }.trim().lowercase(Locale.US)
+    if (hn.isNotBlank() && hn != "walk-in" && hn != "walkin") return "HN:$hn"
+    if (card.patientId.isNotBlank()) return "ID:${card.patientId}"
+    return "NAME:${card.patientName.trim().lowercase(Locale.US)}"
+  }
+
+  val activeCardsList = remember(validTreatmentCards) {
+    validTreatmentCards.filter { !it.isDiscontinued && !it.isFullyCompleted }
+  }
+  val activeCardsCount = activeCardsList.size
+  val activePatientsCount = remember(activeCardsList, patientById) {
+    activeCardsList.map { treatmentPatientGroupKey(it) }.distinct().size
+  }
   val completedCardsCount = validTreatmentCards.count { it.isFullyCompleted }
+  val completedPatientsCount = remember(validTreatmentCards, patientById) {
+    validTreatmentCards.filter { it.isFullyCompleted }.map { treatmentPatientGroupKey(it) }.distinct().size
+  }
+  val todayDuePatientsCount = remember(todayDueSessions, patientById) {
+    todayDueSessions.map { treatmentPatientGroupKey(it.first) }.distinct().size
+  }
 
   val screenWidthDp = LocalConfiguration.current.screenWidthDp
   val isMobilePortrait = screenWidthDp < 600
@@ -302,7 +323,12 @@ fun TreatmentScreen(
           Spacer(modifier = Modifier.width(8.dp))
           Column {
             Text("ယနေ့ထိုးရန် (Due)", fontSize = 9.5.sp, color = SlateMedium)
-            Text("${todayDueSessions.size} Sessions", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (todayDueSessions.isNotEmpty()) StatusWarning else SlateDark)
+            Text(
+              "$todayDuePatientsCount Patients (${todayDueSessions.size} Due)",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Bold,
+              color = if (todayDueSessions.isNotEmpty()) StatusWarning else SlateDark
+            )
           }
         }
       }
@@ -324,7 +350,7 @@ fun TreatmentScreen(
           Spacer(modifier = Modifier.width(8.dp))
           Column {
             Text("ကုသဆဲ (Active)", fontSize = 9.5.sp, color = SlateMedium)
-            Text("$activeCardsCount Patients", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SlateDark)
+            Text("$activePatientsCount Patients", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SlateDark)
           }
         }
       }
@@ -346,7 +372,7 @@ fun TreatmentScreen(
           Spacer(modifier = Modifier.width(8.dp))
           Column {
             Text("ပြီးစီးမှု (Completed)", fontSize = 9.5.sp, color = SlateMedium)
-            Text("$completedCardsCount Cards", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SlateDark)
+            Text("$completedPatientsCount Patients ($completedCardsCount Cards)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = SlateDark)
           }
         }
       }
@@ -364,7 +390,7 @@ fun TreatmentScreen(
       FilterChip(
         selected = selectedTab == 0,
         onClick = { selectedTab = 0 },
-        label = { Text("ယနေ့ထိုးရန် စာရင်း (${todayDueSessions.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+        label = { Text("ယနေ့ထိုးရန် စာရင်း ($todayDuePatientsCount ဦး / ${todayDueSessions.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
         leadingIcon = { Icon(Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(14.dp)) },
         colors = FilterChipDefaults.filterChipColors(
           selectedContainerColor = MedicalGreen,
@@ -375,7 +401,7 @@ fun TreatmentScreen(
       FilterChip(
         selected = selectedTab == 1,
         onClick = { selectedTab = 1 },
-        label = { Text("ကုသဆဲ ကတ်များ ($activeCardsCount)", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+        label = { Text("ကုသဆဲ လူနာများ ($activePatientsCount ဦး)", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
         leadingIcon = { Icon(Icons.Default.Assignment, contentDescription = null, modifier = Modifier.size(14.dp)) },
         colors = FilterChipDefaults.filterChipColors(
           selectedContainerColor = MedicalGreen,
@@ -451,17 +477,17 @@ fun TreatmentScreen(
             }
           }
         } else {
-          val groupedDueSessions = remember(filteredTodayDueSessions) {
-            filteredTodayDueSessions.groupBy { it.first.patientId }
+          val groupedDueSessions = remember(filteredTodayDueSessions, patientById) {
+            filteredTodayDueSessions.groupBy { treatmentPatientGroupKey(it.first) }
           }
           LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp)
           ) {
-            items(groupedDueSessions.keys.toList(), key = { it }) { patientId ->
-              val sessionPairs = groupedDueSessions[patientId] ?: emptyList()
+            items(groupedDueSessions.keys.toList(), key = { it }) { groupKey ->
+              val sessionPairs = groupedDueSessions[groupKey] ?: emptyList()
               val firstCard = sessionPairs.firstOrNull()?.first
-              val patient = patients.find { it.id == patientId }
+              val patient = firstCard?.let { patientById[it.patientId] }
               val patientName = firstCard?.patientName ?: patient?.name ?: "Patient"
               val patientHn = firstCard?.patientHn ?: patient?.hn ?: ""
 
@@ -620,17 +646,17 @@ fun TreatmentScreen(
             Text("ကုသမှုကတ်မှတ်တမ်း မရှိပါ", fontSize = 12.sp, color = SlateLight)
           }
         } else {
-          val groupedDisplayCards = remember(displayCards) {
-            displayCards.groupBy { it.patientId }
+          val groupedDisplayCards = remember(displayCards, patientById) {
+            displayCards.groupBy { treatmentPatientGroupKey(it) }
           }
           LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp)
           ) {
-            items(groupedDisplayCards.keys.toList(), key = { it }) { patientId ->
-              val patientCards = groupedDisplayCards[patientId] ?: emptyList()
+            items(groupedDisplayCards.keys.toList(), key = { it }) { groupKey ->
+              val patientCards = groupedDisplayCards[groupKey] ?: emptyList()
               val firstCard = patientCards.firstOrNull()
-              val patient = patients.find { it.id == patientId }
+              val patient = firstCard?.let { patientById[it.patientId] }
               val patientName = firstCard?.patientName ?: patient?.name ?: "Patient"
               val patientHn = firstCard?.patientHn ?: patient?.hn ?: ""
 

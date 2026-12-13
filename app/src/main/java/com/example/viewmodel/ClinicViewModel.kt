@@ -4381,7 +4381,13 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       if (med.id == updatedMedicine.id) {
         val updatedBatches = updatedMedicine.batches.map { b ->
           val orig = med.batches.find { it.batchNumber == b.batchNumber }
-          if (orig == null || orig.quantity != b.quantity || orig.costPricePerUnit != b.costPricePerUnit || orig.expiryDate != b.expiryDate) {
+          if (
+            orig == null ||
+            orig.quantity != b.quantity ||
+            orig.costPricePerUnit != b.costPricePerUnit ||
+            orig.sellingPricePerUnit != b.sellingPricePerUnit ||
+            orig.expiryDate != b.expiryDate
+          ) {
             b.copy(lastUpdated = now)
           } else b
         }
@@ -5226,14 +5232,24 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
                                    m.primarySupplier.contains("DKSH", ignoreCase = true)) "" else m.primarySupplier
                 currentMedMap[m.id] = m.copy(primarySupplier = cleanSup)
               } else {
+                val isIncomingNewer = m.updatedAt > existing.updatedAt
+                val isExistingNewer = existing.updatedAt > m.updatedAt
                 val batchMap = existing.batches.associateBy { it.batchNumber }.toMutableMap()
                 m.batches.forEach { b ->
                   val exB = batchMap[b.batchNumber]
-                  if (exB == null || b.lastUpdated > exB.lastUpdated) {
+                  if (exB == null) {
                     batchMap[b.batchNumber] = b
+                  } else {
+                    val effectiveSell = when {
+                      isIncomingNewer -> b.sellingPricePerUnit ?: exB.sellingPricePerUnit
+                      isExistingNewer -> exB.sellingPricePerUnit ?: b.sellingPricePerUnit
+                      b.lastUpdated > exB.lastUpdated -> b.sellingPricePerUnit ?: exB.sellingPricePerUnit
+                      else -> exB.sellingPricePerUnit ?: b.sellingPricePerUnit
+                    }
+                    val winner = if (b.lastUpdated > exB.lastUpdated) b else exB
+                    batchMap[b.batchNumber] = winner.copy(sellingPricePerUnit = effectiveSell)
                   }
                 }
-                val isIncomingNewer = m.updatedAt > existing.updatedAt
                 currentMedMap[m.id] = existing.copy(
                   name = if (isIncomingNewer && m.name.isNotBlank()) m.name else existing.name,
                   genericName = if (isIncomingNewer && m.genericName.isNotBlank()) m.genericName else existing.genericName,
@@ -5243,7 +5259,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
                   medicineType = if (isIncomingNewer && m.medicineType.isNotBlank()) m.medicineType else existing.medicineType,
                   minStockThreshold = if (isIncomingNewer && m.minStockThreshold > 0) m.minStockThreshold else existing.minStockThreshold,
                   profitMarginPercent = if (isIncomingNewer && m.profitMarginPercent > 0.0) m.profitMarginPercent else existing.profitMarginPercent,
-                  customSellingPrice = if (isIncomingNewer && m.customSellingPrice != null && m.customSellingPrice > 0.0) m.customSellingPrice else existing.customSellingPrice,
+                  customSellingPrice = if (isIncomingNewer) m.customSellingPrice else existing.customSellingPrice,
                   primarySupplier = when {
                     existing.primarySupplier.isNotBlank() && !existing.primarySupplier.contains("AA Medical", ignoreCase = true) -> existing.primarySupplier
                     m.primarySupplier.isNotBlank() && !m.primarySupplier.contains("AA Medical", ignoreCase = true) -> m.primarySupplier
