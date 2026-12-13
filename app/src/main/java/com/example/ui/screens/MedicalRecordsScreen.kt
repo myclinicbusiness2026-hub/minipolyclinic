@@ -65,6 +65,7 @@ fun MedicalRecordsScreen(
 ) {
   val patients by viewModel.patients.collectAsState()
   val consultations by viewModel.consultations.collectAsState()
+  val draftConsultations by viewModel.draftConsultations.collectAsState()
   val invoices by viewModel.invoices.collectAsState()
   val vaccineRecords by viewModel.vaccineRecords.collectAsState()
   val labOrders by viewModel.labOrders.collectAsState()
@@ -82,6 +83,7 @@ fun MedicalRecordsScreen(
   // Modals for attached actions
   var trendsPatient by remember { mutableStateOf<Patient?>(null) }
   var vaccinesPatient by remember { mutableStateOf<Patient?>(null) }
+  var aiModalPatient by remember { mutableStateOf<Patient?>(null) }
   var attachmentsConsultation by remember { mutableStateOf<ConsultationRecord?>(null) }
   var showFollowUpConfirmDialog by remember { mutableStateOf<Patient?>(null) }
   var editingConsultation by remember { mutableStateOf<ConsultationRecord?>(null) }
@@ -455,6 +457,7 @@ fun MedicalRecordsScreen(
                 onPrintThermal = { inv -> viewModel.showThermalPreview(inv) },
                 onOpenTrends = { trendsPatient = activePatient },
                 onOpenVaccines = { vaccinesPatient = activePatient },
+                onOpenAi = { aiModalPatient = activePatient },
                 onOpenAttachments = { consult -> attachmentsConsultation = consult },
                 onRequestFollowUpQueue = { showFollowUpConfirmDialog = activePatient },
                 onEditRecord = { consult -> editingConsultation = consult },
@@ -514,6 +517,7 @@ fun MedicalRecordsScreen(
                 onPrintThermal = { inv -> viewModel.showThermalPreview(inv) },
                 onOpenTrends = { trendsPatient = activePatient },
                 onOpenVaccines = { vaccinesPatient = activePatient },
+                onOpenAi = { aiModalPatient = activePatient },
                 onOpenAttachments = { consult -> attachmentsConsultation = consult },
                 onRequestFollowUpQueue = { showFollowUpConfirmDialog = activePatient },
                 onEditRecord = { consult -> editingConsultation = consult },
@@ -767,6 +771,27 @@ fun MedicalRecordsScreen(
     )
   }
 
+  aiModalPatient?.let { p ->
+    val aiContext = remember(p, consultations, draftConsultations, labOrders, treatmentCards) {
+      val draftRec = draftConsultations[p.id]
+      val pastList = consultations
+        .filter { it.patientId == p.id || (p.hn.isNotBlank() && !p.hn.equals("WALK-IN", true) && it.patientHn.equals(p.hn, true)) }
+        .sortedByDescending { it.timestamp }
+      com.example.service.ai.ClinicAiService.buildConsultationContext(
+        patient = p,
+        record = draftRec ?: pastList.firstOrNull(),
+        labOrders = labOrders,
+        pastConsultations = pastList,
+        treatmentCards = treatmentCards
+      )
+    }
+    com.example.ui.screens.ai.ClinicAiAssistantModal(
+      viewModel = viewModel,
+      livePatientContext = aiContext,
+      onDismiss = { aiModalPatient = null }
+    )
+  }
+
   editingPatient?.let { p ->
     EditPatientDialog(
       patient = p,
@@ -934,6 +959,7 @@ private fun PatientDetailedEmrPane(
   onPrintThermal: (Invoice) -> Unit,
   onOpenTrends: () -> Unit,
   onOpenVaccines: () -> Unit,
+  onOpenAi: () -> Unit = {},
   onOpenAttachments: (ConsultationRecord) -> Unit,
   onRequestFollowUpQueue: () -> Unit,
   onEditRecord: (ConsultationRecord) -> Unit,
@@ -1017,30 +1043,42 @@ private fun PatientDetailedEmrPane(
 
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
           ) {
             OutlinedButton(
               onClick = { onEditPatient(patient) },
               shape = RoundedCornerShape(6.dp),
-              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-              modifier = Modifier.height(32.dp).weight(1f)
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+              modifier = Modifier.height(32.dp).weight(0.85f)
             ) {
               Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(13.dp), tint = SlateDark)
-              Spacer(modifier = Modifier.width(4.dp))
-              Text("Edit Info", fontSize = 11.sp, color = SlateDark, fontWeight = FontWeight.Bold)
+              Spacer(modifier = Modifier.width(3.dp))
+              Text("Edit", fontSize = 10.5.sp, color = SlateDark, fontWeight = FontWeight.Bold)
+            }
+
+            Button(
+              onClick = onOpenAi,
+              colors = ButtonDefaults.buttonColors(containerColor = SkyBluePrimary),
+              shape = RoundedCornerShape(6.dp),
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+              modifier = Modifier.height(32.dp).weight(0.95f)
+            ) {
+              Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(13.dp))
+              Spacer(modifier = Modifier.width(3.dp))
+              Text("Gemini", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
             }
 
             Button(
               onClick = onRequestFollowUpQueue,
               colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7E22CE)),
               shape = RoundedCornerShape(6.dp),
-              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-              modifier = Modifier.height(32.dp).weight(1.3f)
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+              modifier = Modifier.height(32.dp).weight(1.2f)
             ) {
               Icon(Icons.Default.EventRepeat, contentDescription = null, modifier = Modifier.size(13.dp))
-              Spacer(modifier = Modifier.width(4.dp))
-              Text("Register Follow-Up", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+              Spacer(modifier = Modifier.width(3.dp))
+              Text("Follow-Up", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
             }
           }
         } else {
@@ -1113,6 +1151,18 @@ private fun PatientDetailedEmrPane(
                 Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(13.dp), tint = SlateDark)
                 Spacer(modifier = Modifier.width(3.dp))
                 Text("Edit Info", fontSize = 10.sp, color = SlateDark, fontWeight = FontWeight.Bold)
+              }
+
+              Button(
+                onClick = onOpenAi,
+                colors = ButtonDefaults.buttonColors(containerColor = SkyBluePrimary),
+                shape = RoundedCornerShape(6.dp),
+                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
+                modifier = Modifier.height(30.dp)
+              ) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(13.dp))
+                Spacer(modifier = Modifier.width(3.dp))
+                Text("Gemini AI", fontSize = 10.sp, fontWeight = FontWeight.Bold)
               }
 
               // Explicit Action: Register Follow-up

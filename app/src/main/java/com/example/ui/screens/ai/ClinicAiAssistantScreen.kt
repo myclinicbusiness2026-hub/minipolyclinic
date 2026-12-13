@@ -39,7 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.model.Gender
 import com.example.model.Medicine
+import com.example.model.Patient
+import com.example.model.QueueStatus
 import com.example.service.ai.*
 import com.example.ui.components.ClinicOutlinedTextField
 import com.example.ui.theme.*
@@ -111,15 +114,122 @@ fun ClinicAiAssistantScreen(
 
   var pickedPatientId by remember(selectedPatientId) { mutableStateOf(selectedPatientId) }
 
-  val standalonePatient = remember(livePatientContext, patients, pickedPatientId) {
-    if (livePatientContext != null) null
-    else {
-      patients.find { it.id == pickedPatientId }
-        ?: patients.firstOrNull { it.status == com.example.model.QueueStatus.IN_CONSULTATION }
-        ?: patients.firstOrNull { it.status == com.example.model.QueueStatus.WAITING }
-        ?: patients.firstOrNull()
+  // Build complete searchable list across ALL patients in Queue + Live Unsaved Drafts + EMR Archive + Lab Orders
+  val allSearchableCases = remember(
+    livePatientContext,
+    patients,
+    consultations,
+    drafts,
+    labOrders
+  ) {
+    if (livePatientContext != null) {
+      emptyList()
+    } else {
+      val consByPid = consultations.groupBy { it.patientId }
+      val consByHn = consultations.filter { it.patientHn.isNotBlank() && !it.patientHn.equals("WALK-IN", true) }
+        .groupBy { it.patientHn.trim().lowercase(Locale.US) }
+      val labsByPid = labOrders.groupBy { it.patientId }
+      val labsByHn = labOrders.filter { it.patientHn.isNotBlank() && !it.patientHn.equals("WALK-IN", true) }
+        .groupBy { it.patientHn.trim().lowercase(Locale.US) }
+
+      val mergedPatientsMap = LinkedHashMap<String, Patient>(patients.size + drafts.size + 16)
+      patients.forEach { p -> mergedPatientsMap[p.id] = p }
+
+      // Include any patient with an unsaved draft or saved EMR/Lab even if missing from active queue list
+      drafts.values.forEach { d ->
+        if (d.patientId.isNotBlank() && !mergedPatientsMap.containsKey(d.patientId)) {
+          mergedPatientsMap[d.patientId] = Patient(
+            id = d.patientId,
+            hn = d.patientHn,
+            name = d.patientName.ifBlank { "Live Consultation Case" },
+            age = 0,
+            status = QueueStatus.IN_CONSULTATION,
+            vitals = d.vitals,
+            chiefComplaint = d.subjective.take(120)
+          )
+        }
+      }
+      consultations.forEach { c ->
+        if (c.patientId.isNotBlank() && !mergedPatientsMap.containsKey(c.patientId)) {
+          mergedPatientsMap[c.patientId] = Patient(
+            id = c.patientId,
+            hn = c.patientHn,
+            name = c.patientName.ifBlank { "EMR Record" },
+            age = 0,
+            status = QueueStatus.COMPLETED,
+            vitals = c.vitals,
+            chiefComplaint = c.subjective.take(120)
+          )
+        }
+      }
+      labOrders.forEach { ord ->
+        if (ord.patientId.isNotBlank() && !mergedPatientsMap.containsKey(ord.patientId)) {
+          mergedPatientsMap[ord.patientId] = Patient(
+            id = ord.patientId,
+            hn = ord.patientHn,
+            name = ord.patientName.ifBlank { "Lab Patient" },
+            age = ord.patientAge,
+            gender = ord.patientGender,
+            phone = ord.patientPhone,
+            address = ord.patientAddress,
+            status = QueueStatus.COMPLETED
+          )
+        }
+      }
+
+      mergedPatientsMap.values.map { p ->
+        val hnKey = p.hn.trim().lowercase(Locale.US)
+        val draftRec = drafts[p.id]
+        val matchingCons = (consByPid[p.id].orEmpty() + if (hnKey.isNotBlank() && hnKey != "walk-in") consByHn[hnKey].orEmpty() else emptyList())
+          .distinctBy { it.id }
+          .sortedByDescending { it.timestamp }
+        val matchingLabs = (labsByPid[p.id].orEmpty() + if (hnKey.isNotBlank() && hnKey != "walk-in") labsByHn[hnKey].orEmpty() else emptyList())
+          .distinctBy { it.id }
+        val latestRec = draftRec ?: matchingCons.firstOrNull()
+        val diagSummary = latestRec?.diagnosisList?.joinToString(", ")
+          .orEmpty()
+          .ifBlank { latestRec?.assessment.orEmpty() }
+        val complaintPreview = draftRec?.subjective?.ifBlank { null }
+          ?: p.chiefComplaint.ifBlank { latestRec?.subjective.orEmpty() }
+        val latestTs = maxOf(
+          draftRec?.timestamp.orEmpty(),
+          matchingCons.firstOrNull()?.timestamp.orEmpty(),
+          p.registrationTime
+        )
+        val tier = when {
+          draftRec != null || p.status == QueueStatus.IN_CONSULTATION -> 0
+          p.status == QueueStatus.WAITING || p.status == QueueStatus.AT_PHARMACY || p.status == QueueStatus.AT_BILLING -> 1
+          else -> 2
+        }
+        AiSearchablePatientCase(
+          patient = p,
+          hasLiveDraft = draftRec != null,
+          savedEmrCount = matchingCons.size,
+          labCount = matchingLabs.size,
+          subtitlePreview = listOfNotNull(
+            complaintPreview.takeIf { it.isNotBlank() }?.take(70),
+            diagSummary.takeIf { it.isNotBlank() }?.let { "Dx: ${it.take(60)}" }
+          ).joinToString(" • "),
+          latestTimestamp = latestTs,
+          sortTier = tier,
+          searchBlob = "${p.name} ${p.hn} ${p.phone} $complaintPreview $diagSummary ${p.notes}".lowercase(Locale.US)
+        )
+      }.sortedWith(
+        compareBy<AiSearchablePatientCase> { it.sortTier }
+          .thenByDescending { it.latestTimestamp }
+          .thenBy { it.patient.name.lowercase(Locale.US) }
+      )
     }
   }
+
+  val selectedSearchableCase = remember(livePatientContext, allSearchableCases, pickedPatientId) {
+    if (livePatientContext != null) null
+    else {
+      allSearchableCases.find { it.patient.id == pickedPatientId }
+        ?: allSearchableCases.firstOrNull()
+    }
+  }
+  val standalonePatient = selectedSearchableCase?.patient
 
   val resolvedPatientContext = remember(
     livePatientContext,
@@ -256,8 +366,8 @@ fun ClinicAiAssistantScreen(
         snippets = snippets,
         medicines = medicines,
         livePatientContext = resolvedPatientContext,
-        selectablePatients = if (livePatientContext == null) patients.take(30) else emptyList(),
-        selectedStandalonePatient = standalonePatient,
+        searchableCases = allSearchableCases,
+        selectedSearchableCase = selectedSearchableCase,
         onSelectStandalonePatient = { p -> pickedPatientId = p.id },
         questionInput = questionInput,
         onQuestionInputChange = { questionInput = it },
@@ -300,6 +410,17 @@ fun ClinicAiAssistantScreen(
   }
 }
 
+private data class AiSearchablePatientCase(
+  val patient: Patient,
+  val hasLiveDraft: Boolean,
+  val savedEmrCount: Int,
+  val labCount: Int,
+  val subtitlePreview: String,
+  val latestTimestamp: String,
+  val sortTier: Int,
+  val searchBlob: String
+)
+
 @Composable
 private fun AiConsultTabContent(
   context: Context,
@@ -310,9 +431,9 @@ private fun AiConsultTabContent(
   snippets: List<ClinicKnowledgeSnippet>,
   medicines: List<Medicine>,
   livePatientContext: ClinicAiConsultationContext?,
-  selectablePatients: List<com.example.model.Patient> = emptyList(),
-  selectedStandalonePatient: com.example.model.Patient? = null,
-  onSelectStandalonePatient: (com.example.model.Patient) -> Unit = {},
+  searchableCases: List<AiSearchablePatientCase> = emptyList(),
+  selectedSearchableCase: AiSearchablePatientCase? = null,
+  onSelectStandalonePatient: (Patient) -> Unit = {},
   questionInput: String,
   onQuestionInputChange: (String) -> Unit,
   onInsertIntoNotes: ((String) -> Unit)?,
@@ -325,7 +446,7 @@ private fun AiConsultTabContent(
   var includeClinicStock by remember { mutableStateOf(true) }
   var includeLocalLibrary by remember { mutableStateOf(true) }
   var showCasePreview by remember { mutableStateOf(false) }
-  var showPatientDropdown by remember { mutableStateOf(false) }
+  var showPatientSearchDialog by remember { mutableStateOf(false) }
   var selectedAttachment by remember { mutableStateOf<ClinicAiAttachment?>(null) }
 
   val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -397,61 +518,57 @@ private fun AiConsultTabContent(
           modifier = Modifier.fillMaxWidth()
         ) {
           Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            // Standalone Patient Picker (when opened from Navigation Drawer)
-            if (selectablePatients.isNotEmpty()) {
-              Box {
-                Surface(
-                  shape = RoundedCornerShape(6.dp),
-                  color = Color(0xFFF0FDF4),
-                  border = BorderStroke(0.8.dp, MedicalGreen.copy(alpha = 0.4f)),
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { showPatientDropdown = true }
+            // Standalone Searchable Patient Picker across ALL Queue + Live Unsaved Drafts + EMR + Lab Orders
+            if (searchableCases.isNotEmpty()) {
+              val selCase = selectedSearchableCase
+              val selPat = selCase?.patient
+              Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = Color(0xFFF0FDF4),
+                border = BorderStroke(0.8.dp, MedicalGreen.copy(alpha = 0.45f)),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clip(RoundedCornerShape(6.dp))
+                  .clickable { showPatientSearchDialog = true }
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                  Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                  ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                  Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                       Text(
-                        "👤 Selected Case: ${selectedStandalonePatient?.let { "${it.name} (${it.hn}) • ${it.age}y ${it.gender.name}" } ?: "No Patient Selected"}",
+                        "👤 ${selPat?.let { "${it.name} (${it.hn}) • ${it.age}y ${it.gender.name}" } ?: "လူနာရွေးချယ်ရန် နှိပ်ပါ"}",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = MedicalGreenDark,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                       )
-                      Text(
-                        "Gemini သို့ပို့ရာတွင် Name/HN မပါဘဲ Age/Sex/Vitals/History/Exam/Labs သာ ပါဝင်ပါမည်",
-                        fontSize = 8.5.sp,
-                        color = SlateMedium
-                      )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                      Text("ပြောင်းမည်", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MedicalGreen)
-                      Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(18.dp))
-                    }
-                  }
-                }
-                DropdownMenu(
-                  expanded = showPatientDropdown,
-                  onDismissRequest = { showPatientDropdown = false }
-                ) {
-                  selectablePatients.forEach { pat ->
-                    DropdownMenuItem(
-                      text = {
-                        Column {
-                          Text("${pat.name} (${pat.hn})", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                          Text("${pat.age}y ${pat.gender.name} • ${pat.status.myanmarName}", fontSize = 9.sp, color = SlateMuted)
+                      if (selCase?.hasLiveDraft == true) {
+                        Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFDCFCE7)) {
+                          Text(
+                            "LIVE DRAFT",
+                            fontSize = 7.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF15803D),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                          )
                         }
-                      },
-                      onClick = {
-                        showPatientDropdown = false
-                        onSelectStandalonePatient(pat)
                       }
+                    }
+                    Text(
+                      "စုစုပေါင်းလူနာ ${searchableCases.size} ဦး (Queue + Live + EMR + Lab) မှ နာမည်ရိုက်ရှာရန် နှိပ်ပါ",
+                      fontSize = 8.5.sp,
+                      color = SlateMedium
                     )
+                  }
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Search, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Text("ရှာ/ပြောင်း", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreen)
                   }
                 }
               }
@@ -987,6 +1104,223 @@ private fun AiConsultTabContent(
               modifier = Modifier.height(40.dp)
             ) {
               Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send via API", modifier = Modifier.size(16.dp))
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (showPatientSearchDialog && searchableCases.isNotEmpty()) {
+    PatientCaseSearchDialog(
+      cases = searchableCases,
+      selectedPatientId = selectedSearchableCase?.patient?.id,
+      onSelectCase = { chosen ->
+        showPatientSearchDialog = false
+        onSelectStandalonePatient(chosen.patient)
+      },
+      onDismiss = { showPatientSearchDialog = false }
+    )
+  }
+}
+
+@Composable
+private fun PatientCaseSearchDialog(
+  cases: List<AiSearchablePatientCase>,
+  selectedPatientId: String?,
+  onSelectCase: (AiSearchablePatientCase) -> Unit,
+  onDismiss: () -> Unit
+) {
+  var searchText by remember { mutableStateOf("") }
+  var filterScope by remember { mutableStateOf(0) } // 0: All, 1: Live/Queue, 2: EMR Saved, 3: Has Labs
+
+  val filtered = remember(cases, searchText, filterScope) {
+    val q = searchText.trim().lowercase(Locale.US)
+    cases.filter { c ->
+      val scopeOk = when (filterScope) {
+        1 -> c.hasLiveDraft || c.patient.status != QueueStatus.COMPLETED
+        2 -> c.savedEmrCount > 0
+        3 -> c.labCount > 0
+        else -> true
+      }
+      scopeOk && (q.isBlank() || c.searchBlob.contains(q))
+    }
+  }
+
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false)
+  ) {
+    Surface(
+      shape = RoundedCornerShape(12.dp),
+      color = PureWhite,
+      border = BorderStroke(1.dp, MedicalGreen.copy(alpha = 0.4f)),
+      modifier = Modifier
+        .fillMaxWidth(0.95f)
+        .fillMaxHeight(0.84f)
+    ) {
+      Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              "🔍 လူနာရှာဖွေရန် (${cases.size} ဦးလုံးပါဝင်)",
+              fontSize = 13.sp,
+              fontWeight = FontWeight.Bold,
+              color = MedicalGreenDark
+            )
+            Text(
+              "Live Consultation (Save မလုပ်ရသေးသော Drafts), Queue နှင့် EMR Archive အားလုံးမှ ရှာနိုင်သည်",
+              fontSize = 9.sp,
+              color = SlateMuted
+            )
+          }
+          IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+            Icon(Icons.Default.Close, contentDescription = "Close", tint = SlateMedium)
+          }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        ClinicOutlinedTextField(
+          value = searchText,
+          onValueChange = { searchText = it },
+          placeholder = { Text("နာမည် / HN / ဖုန်း / ရောဂါ ရိုက်ရှာပါ...", fontSize = 11.sp, color = SlateMuted) },
+          leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(16.dp)) },
+          trailingIcon = {
+            if (searchText.isNotBlank()) {
+              IconButton(onClick = { searchText = "" }, modifier = Modifier.size(22.dp)) {
+                Icon(Icons.Default.Clear, contentDescription = "Clear", tint = SlateMuted, modifier = Modifier.size(14.dp))
+              }
+            }
+          },
+          singleLine = true,
+          colors = clinicSearchBarColors(),
+          shape = RoundedCornerShape(8.dp),
+          modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+          listOf(
+            0 to "အားလုံး (${cases.size})",
+            1 to "🟢 Live & Queue (${cases.count { it.hasLiveDraft || it.patient.status != QueueStatus.COMPLETED }})",
+            2 to "📁 EMR Saved (${cases.count { it.savedEmrCount > 0 }})",
+            3 to "🔬 Has Labs (${cases.count { it.labCount > 0 }})"
+          ).forEach { (idx, label) ->
+            FilterChip(
+              selected = filterScope == idx,
+              onClick = { filterScope = idx },
+              label = { Text(label, fontSize = 9.sp) },
+              modifier = Modifier.height(28.dp)
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        HorizontalDivider(color = BorderGrey)
+
+        if (filtered.isEmpty()) {
+          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("ရှာဖွေမှုနှင့် ကိုက်ညီသော လူနာမတွေ့ပါ", fontSize = 11.sp, color = SlateMuted)
+          }
+        } else {
+          LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+          ) {
+            items(filtered, key = { it.patient.id }) { item ->
+              val p = item.patient
+              val isSel = p.id == selectedPatientId
+              Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (isSel) SoftGreenContainer else Color(0xFFF8FAFC),
+                border = BorderStroke(
+                  width = if (isSel) 1.4.dp else 0.7.dp,
+                  color = if (isSel) MedicalGreen else BorderGrey
+                ),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clip(RoundedCornerShape(8.dp))
+                  .clickable { onSelectCase(item) }
+              ) {
+                Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Text(
+                      "${p.name} (${p.hn.ifBlank { "No HN" }})",
+                      fontSize = 11.5.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = if (isSel) MedicalGreenDark else DarkGrayText,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      modifier = Modifier.weight(1f)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                      if (item.hasLiveDraft) {
+                        Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFDCFCE7)) {
+                          Text(
+                            "🟢 Unsaved Draft",
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF15803D),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                          )
+                        }
+                      }
+                      if (item.savedEmrCount > 0) {
+                        Surface(shape = RoundedCornerShape(4.dp), color = SkyBlueLight) {
+                          Text(
+                            "EMR(${item.savedEmrCount})",
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SkyBlueDark,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                          )
+                        }
+                      }
+                      if (item.labCount > 0) {
+                        Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFFEF3C7)) {
+                          Text(
+                            "Lab(${item.labCount})",
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF92400E),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                          )
+                        }
+                      }
+                    }
+                  }
+                  Text(
+                    "${p.age}y ${p.gender.name} • ${p.status.myanmarName}${if (p.phone.isNotBlank()) " • ${p.phone}" else ""}",
+                    fontSize = 9.5.sp,
+                    color = SlateMedium
+                  )
+                  if (item.subtitlePreview.isNotBlank()) {
+                    Text(
+                      item.subtitlePreview,
+                      fontSize = 9.sp,
+                      color = SlateMuted,
+                      maxLines = 2,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                  }
+                }
+              }
             }
           }
         }

@@ -392,6 +392,16 @@ fun DoctorConsultationScreen(
       val effObj = objOverride ?: draftFlushHolder.latestObjective.ifBlank {
         if (objective.isNotBlank()) objective else canvasNotesState
       }
+      val parsedTempF = tempText.toDoubleOrNull()
+      val parsedTempC = if (parsedTempF != null && parsedTempF > 50.0) (parsedTempF - 32.0) * 5.0 / 9.0 else p.vitals.temperatureCelsius
+      val liveDraftVitals = VitalSigns(
+        bloodPressure = bpText.ifBlank { p.vitals.bloodPressure },
+        pulseRate = pulseText.toIntOrNull() ?: p.vitals.pulseRate,
+        temperatureCelsius = parsedTempC,
+        oxygenSaturation = spo2Text.toIntOrNull() ?: p.vitals.oxygenSaturation,
+        weightKg = weightText.toDoubleOrNull() ?: p.vitals.weightKg,
+        rbs = rbsText.toDoubleOrNull() ?: p.vitals.rbs
+      )
       viewModel.saveDraftClinicalNotes(
         patientId = p.id,
         patientName = p.name,
@@ -410,6 +420,7 @@ fun DoctorConsultationScreen(
         medicalLeave = medicalLeaveState,
         referralRecord = referralState,
         attachments = attachmentsState.toList(),
+        vitals = liveDraftVitals,
         doctorNameOverride = effectiveDoctor.first,
         doctorDegreeOverride = effectiveDoctor.second,
         doctorSamaOverride = effectiveDoctor.third,
@@ -446,6 +457,12 @@ fun DoctorConsultationScreen(
         patientInstructionsState,
         medicalLeaveState,
         referralState,
+        bpText,
+        pulseText,
+        tempText,
+        spo2Text,
+        weightText,
+        rbsText,
         prescribedDrugs.toList(),
         orderedTreatmentCards.toList(),
         selectedProcedures.toList(),

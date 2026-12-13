@@ -56,6 +56,8 @@ fun PatientQueueScreen(
   val patients by viewModel.patients.collectAsState()
   val vaccineRecords by viewModel.vaccineRecords.collectAsState()
   val consultations by viewModel.consultations.collectAsState()
+  val draftConsultations by viewModel.draftConsultations.collectAsState()
+  val labOrders by viewModel.labOrders.collectAsState()
   val treatmentCards by viewModel.treatmentCards.collectAsState()
   val invoices by viewModel.invoices.collectAsState()
   val context = LocalContext.current
@@ -67,6 +69,7 @@ fun PatientQueueScreen(
   var showFollowUpAlertsDialog by remember { mutableStateOf(false) }
   var selectedTrendsPatient by remember { mutableStateOf<Patient?>(null) }
   var selectedVaccinesPatient by remember { mutableStateOf<Patient?>(null) }
+  var selectedAiPatient by remember { mutableStateOf<Patient?>(null) }
 
   val todayDateStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
   val dueFollowUpCount by viewModel.dueFollowUpCount.collectAsState()
@@ -505,6 +508,7 @@ fun PatientQueueScreen(
               },
               onOpenTrends = { selectedTrendsPatient = patient },
               onOpenVaccines = { selectedVaccinesPatient = patient },
+              onOpenAi = { selectedAiPatient = patient },
               onDeletePatient = { patientToDelete = it },
               onEditPatient = { patientToEdit = it },
               onTransferToDoctor = { p -> viewModel.transferPatientToDoctor(p.id) }
@@ -590,6 +594,27 @@ fun PatientQueueScreen(
           patient.vitals.rbs
         )
       }
+    )
+  }
+
+  selectedAiPatient?.let { p ->
+    val aiContext = remember(p, consultations, draftConsultations, labOrders, treatmentCards) {
+      val draftRec = draftConsultations[p.id]
+      val pastList = consultations
+        .filter { it.patientId == p.id || (p.hn.isNotBlank() && !p.hn.equals("WALK-IN", true) && it.patientHn.equals(p.hn, true)) }
+        .sortedByDescending { it.timestamp }
+      com.example.service.ai.ClinicAiService.buildConsultationContext(
+        patient = p,
+        record = draftRec ?: pastList.firstOrNull(),
+        labOrders = labOrders,
+        pastConsultations = pastList,
+        treatmentCards = treatmentCards
+      )
+    }
+    com.example.ui.screens.ai.ClinicAiAssistantModal(
+      viewModel = viewModel,
+      livePatientContext = aiContext,
+      onDismiss = { selectedAiPatient = null }
     )
   }
 
@@ -782,6 +807,7 @@ fun PatientQueueItemCard(
   onRegisterFollowUp: (Patient) -> Unit = {},
   onOpenTrends: () -> Unit = {},
   onOpenVaccines: () -> Unit = {},
+  onOpenAi: () -> Unit = {},
   onDeletePatient: (Patient) -> Unit = {},
   onEditPatient: (Patient) -> Unit = {},
   onTransferToDoctor: ((Patient) -> Unit)? = null
@@ -1090,6 +1116,17 @@ fun PatientQueueItemCard(
             Icon(Icons.Default.Vaccines, contentDescription = null, modifier = Modifier.size(11.dp), tint = SkyBluePrimary)
             Spacer(modifier = Modifier.width(2.dp))
             Text("Vaccines", fontSize = 9.sp, color = DarkGrayText, fontWeight = FontWeight.SemiBold)
+          }
+
+          OutlinedButton(
+            onClick = onOpenAi,
+            shape = RoundedCornerShape(4.dp),
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.height(26.dp)
+          ) {
+            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(11.dp), tint = SkyBlueDark)
+            Spacer(modifier = Modifier.width(2.dp))
+            Text("AI", fontSize = 9.sp, color = SkyBlueDark, fontWeight = FontWeight.Bold)
           }
         }
 
