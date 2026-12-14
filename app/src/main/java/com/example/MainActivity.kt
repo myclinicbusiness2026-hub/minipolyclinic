@@ -1101,20 +1101,7 @@ private fun ClinicPrintAndUpdateHost(
       val store = com.example.service.printing.A4PrinterSettingsStore(context)
       val a4Settings = com.example.ui.components.A4PrintSettings.fromClinicSettings(clinicSettings)
 
-      val descriptors = mutableListOf<com.example.ui.components.A4PageDescriptor>()
-      val emrPages = com.example.service.printing.A4PdfNativeCanvasRenderer.computeEmrPages(consultation, patient, a4Settings)
-      if (emrPages == 1) {
-        descriptors.add(com.example.ui.components.A4PageDescriptor.UnifiedSinglePage())
-      } else {
-        descriptors.add(com.example.ui.components.A4PageDescriptor.ClinicalConsultationPage(0, true, "Clinical Notes & Examination"))
-        descriptors.add(com.example.ui.components.A4PageDescriptor.OfficialPrescriptionPage("Prescriptions & Doctor's Orders"))
-      }
-      if (consultation.medicalLeave != null) {
-        descriptors.add(com.example.ui.components.A4PageDescriptor.MedicalLeaveCertificatePage("Medical Leave Certificate"))
-      }
-      if (consultation.referralRecord != null) {
-        descriptors.add(com.example.ui.components.A4PageDescriptor.ReferralLetterPage("Official Clinical Referral Letter"))
-      }
+      val descriptors = com.example.ui.components.buildA4PageDescriptorsForConsultation(consultation, patient, a4Settings)
 
       com.example.ui.components.triggerRealAndroidPrint(
         context = context,

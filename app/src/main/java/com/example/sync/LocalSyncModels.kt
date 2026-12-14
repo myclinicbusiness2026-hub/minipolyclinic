@@ -87,6 +87,7 @@ data class SyncDataPayload(
       po.put("queueNumber", p.queueNumber)
       po.put("name", p.name)
       po.put("age", p.age)
+      po.put("ageUnit", p.ageUnit)
       po.put("gender", p.gender.name)
       po.put("phone", p.phone)
       po.put("address", p.address)

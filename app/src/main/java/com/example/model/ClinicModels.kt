@@ -74,6 +74,7 @@ data class Patient(
   val queueNumber: Int = tokenNumber,
   val name: String,
   val age: Int,
+  val ageUnit: String = "Years",
   val gender: Gender = Gender.MALE,
   val phone: String = "",
   val address: String = "",
@@ -92,6 +93,21 @@ data class Patient(
   val bloodType: String = ""
 ) {
   val effectiveAllergies: List<String> get() = if (allergies.isNotEmpty()) allergies else knownAllergies
+  val formattedAgeShort: String get() = when {
+    ageUnit.equals("Months", ignoreCase = true) -> "${age}m"
+    ageUnit.equals("Days", ignoreCase = true) -> "${age}d"
+    else -> "${age}y"
+  }
+  val formattedAgeLong: String get() = when {
+    ageUnit.equals("Months", ignoreCase = true) -> if (age == 1) "1 Month" else "$age Months"
+    ageUnit.equals("Days", ignoreCase = true) -> if (age == 1) "1 Day" else "$age Days"
+    else -> if (age == 1) "1 Year" else "$age Years"
+  }
+  val formattedAgeMyanmar: String get() = when {
+    ageUnit.equals("Months", ignoreCase = true) -> "$age လ"
+    ageUnit.equals("Days", ignoreCase = true) -> "$age ရက်"
+    else -> "$age နှစ်"
+  }
   val registrationDate: String get() {
     val trimmed = registrationTime.trim()
     if (trimmed.isEmpty()) return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
@@ -164,8 +180,13 @@ data class Medicine(
       n.contains("cotton") || n.contains("glove") || n.contains("suture") || n.contains("blade") || n.contains("micropore") ||
       df.contains("consumable") || c.contains("consumable") || u.contains("piece") || u.contains("set") -> "Consumables"
 
-      n.contains("cream") || n.contains("ointment") || n.contains("gel") || n.contains("drop") || n.contains("spray") || n.contains("lotion") ||
-      df.contains("cream") || df.contains("ointment") || df.contains("drop") -> "Topical"
+      // Treat drops as Topical unless clearly an oral/antipyretic/vitamin formulation (e.g., Renova Para drop 80mg/ml)
+      n.contains("cream") || n.contains("ointment") || n.contains("gel") || n.contains("spray") || n.contains("lotion") ||
+      df.contains("cream") || df.contains("ointment") ||
+      ((n.contains("drop") || df.contains("drop")) &&
+        !n.contains("oral") && !df.contains("oral") && !n.contains("para") && !n.contains("paracetamol") &&
+        !n.contains("vitamin") && !n.contains("pediatric") && !n.contains("infant") && !n.contains("syrup") &&
+        !c.contains("antipyretic") && !c.contains("analgesic") && !c.contains("vitamin") && !c.contains("oral")) -> "Topical"
 
       else -> "Oral"
     }

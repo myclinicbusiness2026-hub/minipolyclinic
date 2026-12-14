@@ -245,7 +245,7 @@ fun PatientSelectorDialog(
                     )
                     Spacer(modifier = Modifier.height(1.dp))
                     Text(
-                      "${patient.hn} • ${patient.age}y / ${patient.gender.name.first()} • ${patient.phone}",
+                      "${patient.hn} • ${patient.formattedAgeShort} / ${patient.gender.name.first()} • ${patient.phone}",
                       fontSize = 10.5.sp,
                       color = SlateMuted,
                       maxLines = 1,

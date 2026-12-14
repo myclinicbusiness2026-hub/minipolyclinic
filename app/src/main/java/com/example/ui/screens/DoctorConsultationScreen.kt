@@ -352,8 +352,9 @@ fun DoctorConsultationScreen(
         if (src.suggestedInvestigations.isNotEmpty() && selectedInvestigations.isEmpty()) {
           selectedInvestigations.addAll(src.suggestedInvestigations)
         }
-        if (src.attachments.isNotEmpty() && attachmentsState.isEmpty()) {
-          attachmentsState.addAll(src.attachments)
+        val mergedAtt = ((recalledRecord?.attachments ?: emptyList()) + (draft?.attachments ?: emptyList()) + src.attachments).distinctBy { it.id }
+        if (mergedAtt.isNotEmpty() && attachmentsState.isEmpty()) {
+          attachmentsState.addAll(mergedAtt)
         }
         if (src.draftTreatmentCards.isNotEmpty() && orderedTreatmentCards.isEmpty()) {
           orderedTreatmentCards.addAll(src.draftTreatmentCards)
@@ -715,7 +716,7 @@ fun DoctorConsultationScreen(
                     Spacer(modifier = Modifier.width(4.dp))
 
                     Text(
-                      "• ${activePatient.hn} • ${activePatient.age}y/${activePatient.gender.name.first()}",
+                      "• ${activePatient.hn} • ${activePatient.formattedAgeShort}/${activePatient.gender.name.first()}",
                       fontSize = 11.sp,
                       color = SlateMuted,
                       maxLines = 1
@@ -1209,8 +1210,9 @@ fun DoctorConsultationScreen(
         }
       }
 
-      val handlePreviewA4Doc = {
-        if (activePatient != null) {
+      val buildCurrentConsultationSnapshot: () -> ConsultationRecord? = {
+        val patient = activePatient
+        if (patient == null) null else {
           val resolvedPages = if (drawingPagesState.isNotEmpty()) {
             drawingPagesState.toList()
           } else if (anatomyStrokes.isNotEmpty()) {
@@ -1221,17 +1223,17 @@ fun DoctorConsultationScreen(
 
           val dueDate = calculateFollowUpDueDate(followUpAppointmentText)
           if (!dueDate.isNullOrBlank()) {
-            viewModel.setPatientFollowUpDueDate(activePatient.id, dueDate, followUpAppointmentText)
+            viewModel.setPatientFollowUpDueDate(patient.id, dueDate, followUpAppointmentText)
           }
 
-          val patientVaccines = viewModel.getVaccinesForPatient(activePatient.id)
+          val patientVaccines = viewModel.getVaccinesForPatient(patient.id)
           val upcomingVaccine = patientVaccines.lastOrNull { !it.nextDueDate.isNullOrBlank() }
           val nextVaccineScheduleText = upcomingVaccine?.let {
             com.example.util.BurmeseDateUtils.formatNextVaccineSchedule(it.vaccineName, it.doseNumber, it.nextDueDate)
           } ?: ""
 
           val currentNotes = if (objective.isNotBlank()) objective else canvasNotesState
-          val pV = activePatient.vitals
+          val pV = patient.vitals
           val bpV = bpText
           val pulseV = pulseText.toIntOrNull() ?: pV.pulseRate
           val rawTempV = tempText.toDoubleOrNull() ?: pV.temperatureFahrenheit
@@ -1252,11 +1254,11 @@ fun DoctorConsultationScreen(
             "${effectiveDoctor.first} ${effectiveDoctor.second}".trim()
           } else effectiveDoctor.first
 
-          val previewRecord = ConsultationRecord(
-            patientId = activePatient.id,
-            patientHn = activePatient.hn,
-            patientName = activePatient.name,
-            patientAddress = activePatient.address,
+          ConsultationRecord(
+            patientId = patient.id,
+            patientHn = patient.hn,
+            patientName = patient.name,
+            patientAddress = patient.address,
             doctorName = docFullName,
             doctorDegree = effectiveDoctor.second,
             doctorSama = effectiveDoctor.third,
@@ -1282,7 +1284,24 @@ fun DoctorConsultationScreen(
             vitals = currentVitals,
             timestamp = BurmeseDateUtils.getNowFormatted()
           )
-          viewModel.showA4DocPreview(previewRecord)
+        }
+      }
+
+      val handlePreviewA4Doc: () -> Unit = {
+        buildCurrentConsultationSnapshot()?.let { snapshot ->
+          viewModel.showA4DocPreview(snapshot)
+        }
+      }
+
+      val handleShareA4Pdf = {
+        val snapshot = buildCurrentConsultationSnapshot()
+        if (snapshot != null && activePatient != null) {
+          com.example.ui.components.shareConsultationAsA4Pdf(
+            context = context,
+            consultation = snapshot,
+            patient = activePatient,
+            clinicSettings = clinicSettings
+          )
         }
       }
 
@@ -1443,6 +1462,7 @@ fun DoctorConsultationScreen(
                 onPatientInstructionsChange = { patientInstructionsState = it },
                 onOpenInstructions = { showInstructionsModal = true },
                 onPreviewA4Doc = handlePreviewA4Doc,
+                onShareA4Pdf = handleShareA4Pdf,
                 onSendToPharmacy = handleSendToPharmacy,
                 currencyFmt = currencyFmt,
                 patient = activePatient,
@@ -1571,6 +1591,7 @@ fun DoctorConsultationScreen(
               onPatientInstructionsChange = { patientInstructionsState = it },
               onOpenInstructions = { showInstructionsModal = true },
               onPreviewA4Doc = handlePreviewA4Doc,
+              onShareA4Pdf = handleShareA4Pdf,
               onSendToPharmacy = handleSendToPharmacy,
               currencyFmt = currencyFmt,
               patient = activePatient,
@@ -1720,7 +1741,7 @@ fun DoctorConsultationScreen(
                           Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(p.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DarkGrayText)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("• ${p.hn} • ${p.age}y/${p.gender.name.first()}", fontSize = 10.5.sp, color = SlateMuted)
+                            Text("• ${p.hn} • ${p.formattedAgeShort}/${p.gender.name.first()}", fontSize = 10.5.sp, color = SlateMuted)
                           }
                           Text(p.chiefComplaint, fontSize = 10.sp, color = SlateMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -1972,20 +1993,24 @@ fun DoctorConsultationScreen(
       attachments = attachmentsState.toList(),
       onDismiss = { showAttachmentsModal = false },
       isReadOnly = isReadOnly,
-      onAddAttachment = { att -> 
+      onAddAttachment = { att ->
         if (!isReadOnly) {
-          attachmentsState.add(att)
-          viewModel.saveDraftClinicalNotes(
+          if (attachmentsState.none { it.id == att.id }) {
+            attachmentsState.add(att)
+          }
+          viewModel.syncConsultationAttachments(
             patientId = activePatient.id,
+            recalledConsultationId = recalledConsId,
             attachments = attachmentsState.toList()
           )
         }
       },
-      onDeleteAttachment = { id -> 
+      onDeleteAttachment = { id ->
         if (!isReadOnly) {
           attachmentsState.removeAll { it.id == id }
-          viewModel.saveDraftClinicalNotes(
+          viewModel.syncConsultationAttachments(
             patientId = activePatient.id,
+            recalledConsultationId = recalledConsId,
             attachments = attachmentsState.toList()
           )
         }

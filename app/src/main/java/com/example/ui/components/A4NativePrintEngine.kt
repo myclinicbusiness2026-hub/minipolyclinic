@@ -15,9 +15,11 @@ import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import com.example.model.ClinicSettings
 import com.example.model.ConsultationRecord
 import com.example.model.Patient
 import com.example.service.printing.A4PdfNativeCanvasRenderer
+import com.example.service.printing.A4PrinterSettingsStore
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -251,4 +253,79 @@ fun exportAndShareA4Pdf(
     Toast.makeText(context, "Export error: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
     onComplete(null, null)
   }
+}
+
+/**
+ * Computes the complete A4 page descriptor sequence (single/waterfall EMR, drawing sheets,
+ * medical leave certificate, and referral letter) for both printing and PDF sharing.
+ */
+fun buildA4PageDescriptorsForConsultation(
+  consultation: ConsultationRecord,
+  patient: Patient?,
+  printSettings: A4PrintSettings
+): List<A4PageDescriptor> {
+  val descriptors = mutableListOf<A4PageDescriptor>()
+  val validDrawingPages = consultation.drawingPages.filter { it.strokes.isNotEmpty() }
+  if (validDrawingPages.isNotEmpty()) {
+    validDrawingPages.forEachIndexed { idx, _ ->
+      val title = if (validDrawingPages.size > 1) {
+        "Clinical Examination & Notes (Sheet ${idx + 1})"
+      } else {
+        "Clinical Examination & Notes"
+      }
+      descriptors.add(A4PageDescriptor.CanvasDrawingPage(pageIndex = idx, title = title))
+    }
+    val hasRxContent = consultation.prescriptions.isNotEmpty() ||
+      consultation.selectedProcedures.isNotEmpty() ||
+      consultation.suggestedInvestigations.isNotEmpty() ||
+      consultation.treatmentOrderDetails.isNotEmpty() ||
+      consultation.patientInstructions.isNotBlank() ||
+      consultation.assessment.isNotBlank() ||
+      consultation.diagnosisList.isNotEmpty()
+    if (hasRxContent) {
+      descriptors.add(A4PageDescriptor.OfficialPrescriptionPage("Prescriptions & Doctor's Orders"))
+    }
+  } else {
+    val emrPages = A4PdfNativeCanvasRenderer.computeEmrPages(consultation, patient, printSettings)
+    if (emrPages == 1) {
+      descriptors.add(A4PageDescriptor.UnifiedSinglePage())
+    } else {
+      descriptors.add(A4PageDescriptor.ClinicalConsultationPage(0, true, "Clinical Notes & Examination"))
+      descriptors.add(A4PageDescriptor.OfficialPrescriptionPage("Prescriptions & Doctor's Orders"))
+    }
+  }
+  if (consultation.medicalLeave != null) {
+    descriptors.add(A4PageDescriptor.MedicalLeaveCertificatePage("Medical Leave Certificate"))
+  }
+  if (consultation.referralRecord != null) {
+    descriptors.add(A4PageDescriptor.ReferralLetterPage("Official Clinical Referral Letter"))
+  }
+  if (descriptors.isEmpty()) {
+    descriptors.add(A4PageDescriptor.UnifiedSinglePage())
+  }
+  return descriptors
+}
+
+/**
+ * Generates an A4 multi-page PDF file for a consultation and opens Android's Share sheet.
+ */
+fun shareConsultationAsA4Pdf(
+  context: Context,
+  consultation: ConsultationRecord,
+  patient: Patient?,
+  clinicSettings: ClinicSettings,
+  onComplete: (File?, Uri?) -> Unit = { _, _ -> }
+) {
+  val store = A4PrinterSettingsStore(context)
+  val a4Settings = A4PrintSettings.fromClinicSettings(clinicSettings)
+  val descriptors = buildA4PageDescriptorsForConsultation(consultation, patient, a4Settings)
+  exportAndShareA4Pdf(
+    context = context,
+    consultation = consultation,
+    patient = patient,
+    printSettings = a4Settings,
+    pageDescriptors = descriptors,
+    marginMm = store.getMarginMm(),
+    onComplete = onComplete
+  )
 }

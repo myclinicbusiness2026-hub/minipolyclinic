@@ -520,7 +520,7 @@ object A4PdfNativeCanvasRenderer {
     // Compact patient reminder sub-bar on Page 2
     val hn = patient?.hn ?: "HN-2026-0101"
     val name = patient?.name ?: consultation.patientName
-    val age = patient?.age ?: 45
+    val ageDisplay = patient?.formattedAgeShort ?: "45y"
     val pGender = patient?.gender?.name
     val gender = if (pGender == "FEMALE") "F" else "M"
     val date = consultation.timestamp.ifBlank { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date()) }.take(16)
@@ -528,7 +528,7 @@ object A4PdfNativeCanvasRenderer {
     paint.color = Color.rgb(0x47, 0x55, 0x69)
     paint.textSize = 8.5f
     paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-    canvas.drawText("Patient: $name  |  HN: $hn  |  Age/Sex: " + age + "y/" + gender + "  |  Date: " + date, 22f, currentY + 11f, paint)
+    canvas.drawText("Patient: $name  |  HN: $hn  |  Age/Sex: " + ageDisplay + "/" + gender + "  |  Date: " + date, 22f, currentY + 11f, paint)
     paint.color = Color.rgb(0xE2, 0xE8, 0xF0)
     paint.strokeWidth = 0.6f
     canvas.drawLine(22f, currentY + 16f, width - 22f, currentY + 16f, paint)
@@ -1158,7 +1158,7 @@ object A4PdfNativeCanvasRenderer {
 
     val hn = patient?.hn ?: "HN-2026-0101"
     val name = patient?.name ?: consultation.patientName
-    val age = patient?.age ?: 45
+    val ageDisplay = patient?.formattedAgeShort ?: "45y"
     val pGender = patient?.gender?.name
     val gender = if (pGender == "FEMALE") "F" else "M"
     val phone = patient?.phone?.takeIf { it.isNotBlank() } ?: ""
@@ -1189,7 +1189,7 @@ object A4PdfNativeCanvasRenderer {
     canvas.drawText("Age/Sex: ", 260f, textY1, paint)
     paint.typeface = Typeface.DEFAULT
     paint.color = Color.BLACK
-    canvas.drawText("${age}y/$gender", 308f, textY1, paint)
+    canvas.drawText("$ageDisplay/$gender", 308f, textY1, paint)
 
     paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     paint.color = Color.rgb(0x61, 0x61, 0x61)

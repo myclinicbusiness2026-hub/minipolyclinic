@@ -539,7 +539,7 @@ private fun AiConsultTabContent(
                   Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                       Text(
-                        "👤 ${selPat?.let { "${it.name} (${it.hn}) • ${it.age}y ${it.gender.name}" } ?: "လူနာရွေးချယ်ရန် နှိပ်ပါ"}",
+                        "👤 ${selPat?.let { "${it.name} (${it.hn}) • ${it.formattedAgeShort} ${it.gender.name}" } ?: "လူနာရွေးချယ်ရန် နှိပ်ပါ"}",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = MedicalGreenDark,
@@ -1306,7 +1306,7 @@ private fun PatientCaseSearchDialog(
                     }
                   }
                   Text(
-                    "${p.age}y ${p.gender.name} • ${p.status.myanmarName}${if (p.phone.isNotBlank()) " • ${p.phone}" else ""}",
+                    "${p.formattedAgeShort} ${p.gender.name} • ${p.status.myanmarName}${if (p.phone.isNotBlank()) " • ${p.phone}" else ""}",
                     fontSize = 9.5.sp,
                     color = SlateMedium
                   )

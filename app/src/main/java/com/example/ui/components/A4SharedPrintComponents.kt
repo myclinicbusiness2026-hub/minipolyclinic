@@ -147,7 +147,7 @@ fun A4PatientDemographicsAndVitalsTable(
     ) {
       TableCell(title = "HN", value = patient?.hn ?: "HN-2026-0081", weight = 0.9f)
       TableCell(title = "Name", value = consultation.patientName, weight = 1.3f, isBold = true)
-      TableCell(title = "Age/Sex", value = "${patient?.age ?: 34}y/${if (patient?.gender?.name == "FEMALE") "F" else "M"}", weight = 0.8f)
+      TableCell(title = "Age/Sex", value = "${patient?.formattedAgeShort ?: "34y"}/${if (patient?.gender?.name == "FEMALE") "F" else "M"}", weight = 0.8f)
       TableCell(title = "Date", value = consultation.timestamp.split(" ").take(2).joinToString(" "), weight = 0.9f)
       TableCell(title = "Phone", value = patient?.phone ?: "09-421001122", weight = 1.0f)
       if (patient?.allergies.isNullOrEmpty()) {
@@ -363,7 +363,7 @@ fun ColumnScope.A4MedicalLeaveCertificatePageContent(
       Spacer(modifier = Modifier.height(4.dp))
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text("Patient Name: ${ml?.patientName ?: consultation.patientName}", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
-        Text("Age / Sex: ${ml?.patientAge ?: patient?.age ?: 30} Yrs / ${ml?.patientGender ?: patient?.gender?.name ?: "Male"}", fontSize = 9.sp, color = DarkGrayText)
+        Text("Age / Sex: ${patient?.formattedAgeLong ?: "${ml?.patientAge ?: 30} Yrs"} / ${ml?.patientGender ?: patient?.gender?.name ?: "Male"}", fontSize = 9.sp, color = DarkGrayText)
         Text("Hospital / Clinic HN: ${ml?.patientHn ?: patient?.hn ?: "HN-2026-0081"}", fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = DarkGrayText)
       }
     }
@@ -588,7 +588,7 @@ fun ColumnScope.A4ReferralLetterPageContent(
       verticalAlignment = Alignment.CenterVertically
     ) {
       Text("Patient: ${ref?.patientName ?: consultation.patientName}", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
-      Text("Age/Sex: ${ref?.patientAge ?: patient?.age ?: 30} Yrs / ${ref?.patientGender ?: patient?.gender?.name ?: "Male"}", fontSize = 8.5.sp, color = DarkGrayText)
+      Text("Age/Sex: ${patient?.formattedAgeLong ?: "${ref?.patientAge ?: 30} Yrs"} / ${ref?.patientGender ?: patient?.gender?.name ?: "Male"}", fontSize = 8.5.sp, color = DarkGrayText)
       Text("HN: ${ref?.patientHn ?: patient?.hn ?: "HN-2026-0081"}", fontSize = 8.5.sp, fontFamily = FontFamily.Monospace, color = SlateDark)
       if (patient?.phone?.isNotBlank() == true) {
         Text("Phone: ${patient.phone}", fontSize = 8.sp, color = SlateDark)

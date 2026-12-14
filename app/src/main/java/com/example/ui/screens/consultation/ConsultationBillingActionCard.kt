@@ -47,6 +47,7 @@ fun ConsultationBillingActionCard(
   onPatientInstructionsChange: (String) -> Unit,
   onOpenInstructions: () -> Unit,
   onPreviewA4Pdf: () -> Unit,
+  onShareA4Pdf: () -> Unit = {},
   onSendToPharmacy: () -> Unit,
   modifier: Modifier = Modifier,
   isReadOnly: Boolean = false,
@@ -497,15 +498,36 @@ fun ConsultationBillingActionCard(
           onClick = onPreviewA4Pdf,
           modifier = Modifier
             .weight(1f)
-            .height(38.dp),
+            .height(36.dp),
           shape = RoundedCornerShape(6.dp),
           contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
         ) {
-          Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(14.dp))
-          Spacer(modifier = Modifier.width(3.dp))
-          Text("Preview A4", fontSize = 10.5.sp, maxLines = 1)
+          Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(14.dp))
+          Spacer(modifier = Modifier.width(4.dp))
+          Text("A4 Print", fontSize = 10.5.sp, maxLines = 1)
         }
 
+        OutlinedButton(
+          onClick = onShareA4Pdf,
+          modifier = Modifier
+            .weight(1f)
+            .height(36.dp),
+          shape = RoundedCornerShape(6.dp),
+          border = BorderStroke(1.dp, SkyBluePrimary.copy(alpha = 0.6f)),
+          contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+        ) {
+          Icon(Icons.Default.Share, contentDescription = null, tint = SkyBluePrimary, modifier = Modifier.size(14.dp))
+          Spacer(modifier = Modifier.width(4.dp))
+          Text("Share PDF", fontSize = 10.5.sp, color = SkyBluePrimary, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+      }
+
+      Spacer(modifier = Modifier.height(6.dp))
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+      ) {
         if (isRecallEditMode && onCancelRecall != null && !isReadOnly) {
           OutlinedButton(
             onClick = onCancelRecall,

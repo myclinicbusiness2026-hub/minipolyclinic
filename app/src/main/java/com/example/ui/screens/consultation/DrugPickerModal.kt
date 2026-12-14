@@ -104,17 +104,29 @@ fun DrugPickerModal(
            ut.contains("vial") || ut.contains("can") || ut.contains("puff")
   }
 
-  // Helper to detect Topical / External-application formulations (Cream, Ointment, Gel, Lotion, Drops, Spray, Inhaler)
+  // Helper to detect Topical / External-application formulations (Cream, Ointment, Gel, Lotion, Eye/Ear/Nasal Drops, Spray, Inhaler)
   fun isTopicalMedicine(med: Medicine?, drugName: String = ""): Boolean {
-    if (med?.effectiveMedicineType.equals("Topical", ignoreCase = true)) return true
+    val explicitType = med?.effectiveMedicineType
+    if (explicitType.equals("Topical", ignoreCase = true)) return true
+    if (explicitType.equals("Oral", ignoreCase = true) ||
+      explicitType.equals("Injection", ignoreCase = true) ||
+      explicitType.equals("Consumables", ignoreCase = true)
+    ) return false
     val name = (med?.name ?: drugName).lowercase()
     val df = (med?.dosageForm ?: "").lowercase()
     val ut = (med?.unitType ?: "").lowercase()
-    val keywords = listOf(
-      "cream", "ointment", "oint", "gel", "lotion", "drop", "spray", "inhaler",
+    val strongTopicalKeywords = listOf(
+      "cream", "ointment", "oint", "gel", "lotion", "spray", "inhaler",
       "paste", "balm", "topical", "shampoo", "liniment", "gargle", "mouthwash", "puff", "tube"
     )
-    return keywords.any { kw -> name.contains(kw) || df.contains(kw) || ut.contains(kw) }
+    if (strongTopicalKeywords.any { kw -> name.contains(kw) || df.contains(kw) || ut.contains(kw) }) return true
+    val isDrop = name.contains("drop") || df.contains("drop") || ut.contains("drop")
+    if (isDrop) {
+      val looksOralDrop = name.contains("oral") || df.contains("oral") || name.contains("para") ||
+        name.contains("vitamin") || name.contains("pediatric") || name.contains("infant") || name.contains("iron")
+      if (!looksOralDrop) return true
+    }
+    return false
   }
 
   fun parseDoseToken(rawToken: String): Double {

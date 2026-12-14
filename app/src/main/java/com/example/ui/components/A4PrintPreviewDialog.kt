@@ -218,7 +218,30 @@ fun A4PrintPreviewDialog(
 
           Spacer(modifier = Modifier.width(8.dp))
 
-          // Prominent Primary Print Button right in the Top Header Bar
+          // Prominent Share PDF & Print Buttons right in the Top Header Bar
+          OutlinedButton(
+            onClick = {
+              exportAndShareA4Pdf(
+                context = context,
+                consultation = consultation,
+                patient = patient,
+                printSettings = printSettings,
+                pageDescriptors = pageList,
+                marginMm = marginMm,
+                onComplete = { _, _ -> }
+              )
+            },
+            shape = RoundedCornerShape(8.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.height(36.dp)
+          ) {
+            Icon(Icons.Default.Share, contentDescription = "Share PDF", modifier = Modifier.size(15.dp), tint = SkyBluePrimary)
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Share PDF", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = SkyBluePrimary)
+          }
+
+          Spacer(modifier = Modifier.width(6.dp))
+
           Button(
             onClick = executePrint,
             colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),

@@ -448,12 +448,21 @@ fun MedicalRecordsScreen(
               PatientDetailedEmrPane(
                 patient = activePatient,
                 consultations = patientConsultations,
+                draftConsultation = draftConsultations[activePatient.id],
                 invoices = patientInvoices,
                 labOrders = labOrders,
                 treatmentCards = patientTreatmentCards,
                 clinicSettings = clinicSettings,
                 isReadOnly = isReadOnly,
                 onPrintA4 = { consult -> viewModel.showA4DocPreview(consult) },
+                onShareA4Pdf = { consult ->
+                  com.example.ui.components.shareConsultationAsA4Pdf(
+                    context = context,
+                    consultation = consult,
+                    patient = activePatient,
+                    clinicSettings = clinicSettings
+                  )
+                },
                 onPrintThermal = { inv -> viewModel.showThermalPreview(inv) },
                 onOpenTrends = { trendsPatient = activePatient },
                 onOpenVaccines = { vaccinesPatient = activePatient },
@@ -508,12 +517,21 @@ fun MedicalRecordsScreen(
               PatientDetailedEmrPane(
                 patient = activePatient,
                 consultations = patientConsultations,
+                draftConsultation = draftConsultations[activePatient.id],
                 invoices = patientInvoices,
                 labOrders = labOrders,
                 treatmentCards = patientTreatmentCards,
                 clinicSettings = clinicSettings,
                 isReadOnly = isReadOnly,
                 onPrintA4 = { consult -> viewModel.showA4DocPreview(consult) },
+                onShareA4Pdf = { consult ->
+                  com.example.ui.components.shareConsultationAsA4Pdf(
+                    context = context,
+                    consultation = consult,
+                    patient = activePatient,
+                    clinicSettings = clinicSettings
+                  )
+                },
                 onPrintThermal = { inv -> viewModel.showThermalPreview(inv) },
                 onOpenTrends = { trendsPatient = activePatient },
                 onOpenVaccines = { vaccinesPatient = activePatient },
@@ -627,7 +645,7 @@ fun MedicalRecordsScreen(
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
-            "လူနာ: ${p.name} (${p.hn})\nအသက်: ${p.age} နှစ် / ${p.gender.label}\n\nအတည်ပြုပါက လူနာအား ယနေ့ Patient Queue (လူနာစာရင်း) သို့ Follow-up အဖြစ် သွင်းပေးမည်ဖြစ်ပြီး ဆရာဝန် consultation စတင်နိုင်မည်ဖြစ်သည်။",
+            "လူနာ: ${p.name} (${p.hn})\nအသက်: ${p.formattedAgeMyanmar} / ${p.gender.label}\n\nအတည်ပြုပါက လူနာအား ယနေ့ Patient Queue (လူနာစာရင်း) သို့ Follow-up အဖြစ် သွင်းပေးမည်ဖြစ်ပြီး ဆရာဝန် consultation စတင်နိုင်မည်ဖြစ်သည်။",
             fontSize = 11.sp,
             color = SlateDark,
             lineHeight = 16.sp
@@ -706,7 +724,12 @@ fun MedicalRecordsScreen(
   }
 
   attachmentsConsultation?.let { consult ->
-    val liveConsult = consultations.find { it.id == consult.id } ?: consult
+    val isDraftConsult = consult.id.startsWith("DRAFT-")
+    val liveConsult = if (isDraftConsult) {
+      draftConsultations[consult.patientId] ?: consult
+    } else {
+      consultations.find { it.id == consult.id } ?: consult
+    }
     val patient = patients.find { it.id == consult.patientId } ?: Patient(
       id = consult.patientId,
       hn = "HN-RECORD",
@@ -720,13 +743,23 @@ fun MedicalRecordsScreen(
       patient = patient,
       attachments = liveConsult.attachments,
       onDismiss = { attachmentsConsultation = null },
-      onAddAttachment = { att -> 
-        viewModel.addAttachmentToConsultation(consult.id, att)
-        attachmentsConsultation = liveConsult.copy(attachments = liveConsult.attachments + att)
+      onAddAttachment = { att ->
+        val updatedAtts = (liveConsult.attachments + att).distinctBy { it.id }
+        if (isDraftConsult) {
+          viewModel.syncConsultationAttachments(consult.patientId, null, updatedAtts)
+        } else {
+          viewModel.addAttachmentToConsultation(consult.id, att)
+        }
+        attachmentsConsultation = liveConsult.copy(attachments = updatedAtts)
       },
-      onDeleteAttachment = { attId -> 
-        viewModel.deleteAttachmentFromConsultation(consult.id, attId)
-        attachmentsConsultation = liveConsult.copy(attachments = liveConsult.attachments.filter { it.id != attId })
+      onDeleteAttachment = { attId ->
+        val updatedAtts = liveConsult.attachments.filter { it.id != attId }
+        if (isDraftConsult) {
+          viewModel.syncConsultationAttachments(consult.patientId, null, updatedAtts)
+        } else {
+          viewModel.deleteAttachmentFromConsultation(consult.id, attId)
+        }
+        attachmentsConsultation = liveConsult.copy(attachments = updatedAtts)
       },
       isReadOnly = isReadOnly
     )
@@ -882,7 +915,7 @@ private fun PatientRecordsListPane(
                     overflow = TextOverflow.Ellipsis
                   )
                   Text(
-                    "${patient.hn} • ${patient.age}y / ${patient.gender.label.first()}",
+                    "${patient.hn} • ${patient.formattedAgeShort} / ${patient.gender.label.first()}",
                     fontSize = 10.sp,
                     color = SlateMuted
                   )
@@ -950,12 +983,14 @@ private fun PatientRecordsListPane(
 private fun PatientDetailedEmrPane(
   patient: Patient,
   consultations: List<ConsultationRecord>,
+  draftConsultation: ConsultationRecord? = null,
   invoices: List<Invoice>,
   labOrders: List<LabOrder> = emptyList(),
   treatmentCards: List<TreatmentCard> = emptyList(),
   clinicSettings: ClinicSettings = ClinicSettings(),
   isReadOnly: Boolean = false,
   onPrintA4: (ConsultationRecord) -> Unit,
+  onShareA4Pdf: (ConsultationRecord) -> Unit = {},
   onPrintThermal: (Invoice) -> Unit,
   onOpenTrends: () -> Unit,
   onOpenVaccines: () -> Unit,
@@ -1029,7 +1064,7 @@ private fun PatientDetailedEmrPane(
               Spacer(modifier = Modifier.height(2.dp))
               val bloodInfo1 = if (patient.bloodType.isNotBlank()) " • 🩸 ${patient.bloodType}" else ""
               Text(
-                "${patient.age} Yrs • ${patient.gender.label}$bloodInfo1 • 📞 ${patient.phone}",
+                "${patient.formattedAgeLong} • ${patient.gender.label}$bloodInfo1 • 📞 ${patient.phone}",
                 fontSize = 11.sp,
                 color = SlateMedium
               )
@@ -1128,7 +1163,7 @@ private fun PatientDetailedEmrPane(
                 Spacer(modifier = Modifier.height(2.dp))
                 val bloodInfo2 = if (patient.bloodType.isNotBlank()) " • 🩸 Blood: ${patient.bloodType}" else ""
                 Text(
-                  "${patient.age} Years • ${patient.gender.label}$bloodInfo2 • 📞 ${patient.phone}",
+                  "${patient.formattedAgeLong} • ${patient.gender.label}$bloodInfo2 • 📞 ${patient.phone}",
                   fontSize = 11.sp,
                   color = SlateMedium
                 )
@@ -1262,6 +1297,85 @@ private fun PatientDetailedEmrPane(
       }
     }
 
+    // 2.5 Active In-Progress Consultation Attachments (synced live from DoctorConsultationScreen)
+    val savedAttachmentIds = consultations.flatMap { it.attachments }.map { it.id }.toSet()
+    val unsavedDraftAttachments = (draftConsultation?.attachments ?: emptyList()).filter { it.id !in savedAttachmentIds }
+    if (draftConsultation != null && unsavedDraftAttachments.isNotEmpty()) {
+      Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        color = Color(0xFFF0FDF4),
+        border = BorderStroke(1.dp, OceanGreenPrimary.copy(alpha = 0.5f))
+      ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Icon(Icons.Default.AttachFile, contentDescription = null, tint = OceanGreenDark, modifier = Modifier.size(14.dp))
+              Spacer(modifier = Modifier.width(4.dp))
+              Text(
+                "ကြည့်ရှုနေဆဲ Consultation မှ ဓါတ်မှန်/ဖိုင်များ (${draftConsultation.attachments.size})",
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                color = OceanGreenDark
+              )
+            }
+            OutlinedButton(
+              onClick = { onOpenAttachments(draftConsultation) },
+              shape = RoundedCornerShape(4.dp),
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+              modifier = Modifier.height(24.dp)
+            ) {
+              Text("View / Manage", fontSize = 9.5.sp, color = OceanGreenDark, fontWeight = FontWeight.Bold)
+            }
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            draftConsultation.attachments.forEach { att ->
+              val file = File(att.filePath)
+              val isImg = att.fileType.equals("IMAGE", true) || att.fileType.equals("PHOTO", true) || att.fileType.equals("CAMERA", true) || att.fileName.endsWith(".jpg", true) || att.fileName.endsWith(".png", true)
+              Surface(
+                modifier = Modifier.width(104.dp).clickable { onOpenAttachments(draftConsultation) },
+                shape = RoundedCornerShape(6.dp),
+                color = PureWhite,
+                border = BorderStroke(0.8.dp, BorderGrey)
+              ) {
+                Column(modifier = Modifier.padding(4.dp)) {
+                  if (isImg && file.exists()) {
+                    AsyncImage(
+                      model = file,
+                      contentDescription = att.title,
+                      modifier = Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(4.dp)),
+                      contentScale = ContentScale.Crop
+                    )
+                  } else {
+                    Box(
+                      modifier = Modifier.fillMaxWidth().height(60.dp).background(Color(0xFFE2E8F0), RoundedCornerShape(4.dp)),
+                      contentAlignment = Alignment.Center
+                    ) {
+                      Icon(
+                        if (att.fileType.equals("PDF", true) || att.fileName.endsWith(".pdf", true)) Icons.Default.PictureAsPdf else Icons.Default.InsertDriveFile,
+                        contentDescription = null,
+                        tint = if (att.fileType.equals("PDF", true)) StatusCritical else SkyBluePrimary,
+                        modifier = Modifier.size(22.dp)
+                      )
+                    }
+                  }
+                  Spacer(modifier = Modifier.height(2.dp))
+                  Text(att.title.ifBlank { att.fileName }, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = DarkGrayText)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
     // 3. Chronological Visit History (Timeline of Consultations)
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -1307,6 +1421,7 @@ private fun PatientDetailedEmrPane(
           invoice = correspondingInvoice,
           isReadOnly = isReadOnly,
           onPrintA4 = { onPrintA4(consult) },
+          onShareA4Pdf = { onShareA4Pdf(consult) },
           onPrintThermal = { inv -> onPrintThermal(inv) },
           onOpenAttachments = { onOpenAttachments(consult) },
           onEditRecord = { onEditRecord(consult) },
@@ -1999,6 +2114,7 @@ private fun ConsultationVisitTimelineCard(
   invoice: Invoice?,
   isReadOnly: Boolean = false,
   onPrintA4: () -> Unit,
+  onShareA4Pdf: () -> Unit = {},
   onPrintThermal: (Invoice) -> Unit,
   onOpenAttachments: () -> Unit,
   onEditRecord: () -> Unit,
@@ -2079,23 +2195,35 @@ private fun ConsultationVisitTimelineCard(
             onClick = onPrintA4,
             colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
             shape = RoundedCornerShape(4.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
             modifier = Modifier.height(28.dp).weight(1f)
           ) {
             Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(13.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("A4 Print", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.width(3.dp))
+            Text("A4 Print", fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+          }
+
+          OutlinedButton(
+            onClick = onShareA4Pdf,
+            shape = RoundedCornerShape(4.dp),
+            border = BorderStroke(1.dp, SkyBluePrimary.copy(alpha = 0.65f)),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.height(28.dp).weight(1f)
+          ) {
+            Icon(Icons.Default.Share, contentDescription = null, tint = SkyBluePrimary, modifier = Modifier.size(13.dp))
+            Spacer(modifier = Modifier.width(3.dp))
+            Text("Share PDF", fontSize = 9.5.sp, color = SkyBluePrimary, fontWeight = FontWeight.Bold)
           }
 
           OutlinedButton(
             onClick = onEditRecord,
             shape = RoundedCornerShape(4.dp),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-            modifier = Modifier.height(28.dp).weight(1f)
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.height(28.dp).weight(0.95f)
           ) {
             Icon(Icons.Default.Edit, contentDescription = null, tint = SkyBlueDark, modifier = Modifier.size(13.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("Edit Record", fontSize = 10.sp, color = SkyBlueDark, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.width(3.dp))
+            Text("Edit", fontSize = 9.5.sp, color = SkyBlueDark, fontWeight = FontWeight.Bold)
           }
 
           IconButton(
@@ -2147,12 +2275,24 @@ private fun ConsultationVisitTimelineCard(
               onClick = onPrintA4,
               colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
               shape = RoundedCornerShape(4.dp),
-              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+              contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp),
               modifier = Modifier.height(26.dp)
             ) {
               Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(12.dp))
-              Spacer(modifier = Modifier.width(3.dp))
-              Text("A4 Print", fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+              Spacer(modifier = Modifier.width(2.dp))
+              Text("A4", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+
+            OutlinedButton(
+              onClick = onShareA4Pdf,
+              shape = RoundedCornerShape(4.dp),
+              border = BorderStroke(1.dp, SkyBluePrimary.copy(alpha = 0.65f)),
+              contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp),
+              modifier = Modifier.height(26.dp)
+            ) {
+              Icon(Icons.Default.Share, contentDescription = null, tint = SkyBluePrimary, modifier = Modifier.size(12.dp))
+              Spacer(modifier = Modifier.width(2.dp))
+              Text("PDF", fontSize = 9.sp, color = SkyBluePrimary, fontWeight = FontWeight.Bold)
             }
 
             if (!isReadOnly) {

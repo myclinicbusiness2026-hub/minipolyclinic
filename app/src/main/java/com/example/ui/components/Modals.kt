@@ -44,9 +44,10 @@ import java.util.Locale
 @Composable
 fun RegisterPatientDialog(
   onDismiss: () -> Unit,
-  onRegister: (
+    onRegister: (
     name: String,
     age: Int,
+    ageUnit: String,
     gender: Gender,
     phone: String,
     address: String,
@@ -65,6 +66,7 @@ fun RegisterPatientDialog(
   var isDirectInjection by remember { mutableStateOf(false) }
   var name by remember { mutableStateOf("") }
   var ageText by remember { mutableStateOf("35") }
+  var ageUnit by remember { mutableStateOf("Years") }
   var selectedGender by remember { mutableStateOf(Gender.MALE) }
   var phone by remember { mutableStateOf("09-") }
   var address by remember { mutableStateOf("") }
@@ -233,9 +235,9 @@ fun RegisterPatientDialog(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           ClinicOutlinedTextField(
             value = ageText,
-            onValueChange = { ageText = it },
+            onValueChange = { ageText = it.filter { ch -> ch.isDigit() } },
             label = { Text("Age (အသက်)") },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(0.9f),
             singleLine = true
           )
           ClinicOutlinedTextField(
@@ -245,6 +247,24 @@ fun RegisterPatientDialog(
             modifier = Modifier.weight(1.5f),
             singleLine = true
           )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Age Unit Selector (Years / Months / Days - for adults, infants & neonates)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text("အသက်ယူနစ်:", fontSize = 11.sp, color = SlateMedium, fontWeight = FontWeight.Medium)
+          listOf("Years" to "နှစ် (Yrs)", "Months" to "လ (Mths)", "Days" to "ရက် (Days)").forEach { (unit, label) ->
+            FilterChip(
+              selected = ageUnit.equals(unit, ignoreCase = true),
+              onClick = { ageUnit = unit },
+              label = { Text(label, fontSize = 10.5.sp) }
+            )
+          }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -430,6 +450,7 @@ fun RegisterPatientDialog(
               onRegister(
                 name,
                 ageText.toIntOrNull() ?: 30,
+                ageUnit,
                 selectedGender,
                 phone,
                 address.trim(),
@@ -475,6 +496,7 @@ fun EditPatientDialog(
 ) {
   var name by remember(patient.id) { mutableStateOf(patient.name) }
   var ageText by remember(patient.id) { mutableStateOf(patient.age.toString()) }
+  var ageUnit by remember(patient.id) { mutableStateOf(patient.ageUnit.ifBlank { "Years" }) }
   var selectedGender by remember(patient.id) { mutableStateOf(patient.gender) }
   var phone by remember(patient.id) { mutableStateOf(patient.phone) }
   var address by remember(patient.id) { mutableStateOf(patient.address) }
@@ -546,15 +568,15 @@ fun EditPatientDialog(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           ClinicOutlinedTextField(
             value = ageText,
-            onValueChange = { ageText = it },
+            onValueChange = { ageText = it.filter { ch -> ch.isDigit() } },
             label = { Text("အသက် (Age)") },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(0.9f),
             singleLine = true
           )
           // Gender Selector
           Row(
             modifier = Modifier
-              .weight(1.3f)
+              .weight(1.4f)
               .align(Alignment.CenterVertically),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
           ) {
@@ -565,6 +587,23 @@ fun EditPatientDialog(
                 label = { Text(g.name, fontSize = 11.sp) }
               )
             }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text("အသက်ယူနစ်:", fontSize = 11.sp, color = SlateMedium, fontWeight = FontWeight.Medium)
+          listOf("Years" to "နှစ် (Yrs)", "Months" to "လ (Mths)", "Days" to "ရက် (Days)").forEach { (unit, label) ->
+            FilterChip(
+              selected = ageUnit.equals(unit, ignoreCase = true),
+              onClick = { ageUnit = unit },
+              label = { Text(label, fontSize = 10.5.sp) }
+            )
           }
         }
 
@@ -758,6 +797,7 @@ fun EditPatientDialog(
                 val updatedPatient = patient.copy(
                   name = name.trim(),
                   age = ageText.toIntOrNull() ?: patient.age,
+                  ageUnit = ageUnit,
                   gender = selectedGender,
                   phone = phone.trim(),
                   address = address.trim(),

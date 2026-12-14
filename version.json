@@ -1,12 +1,12 @@
 {
-  "versionCode": 112,
-  "versionName": "1.5.88",
+  "versionCode": 113,
+  "versionName": "1.5.89",
   "minSupportedVersion": 1,
-  "releaseNotes": "• Medicine Price Sync Fix (Wi-Fi Peer & Cloud): Fixed LocalWifiSyncManager dropping customSellingPrice during merges, added batch sellingPricePerUnit change detection to updateMedicine, protected newer catalog price edits (updatedAt) from being overwritten by routine stock deductions, and updated SupabaseSyncManager to merge medicine headers by updatedAt instead of overwriting remote edits.\n• Treatment & Injections Single-Patient Grouping: Fixed Active/Due/Completed patient counters and list grouping in TreatmentScreen so one patient receiving multiple injections or nebulizations (even across follow-up visit IDs) counts as 1 Patient and displays together under one card.",
-  "releaseNotesMm": "• ဆေးဈေးနှုန်း Sync မတက်သည့် Bug များ ပြင်ဆင်ခြင်း: Local Wi-Fi Sync တွင် customSellingPrice မကူးမိခြင်း၊ updateMedicine တွင် batch sellingPricePerUnit ပြောင်းလဲမှု timestamp မတိုးခြင်း၊ ဆေးရောင်း (Stock နှုတ်) သည့် timestamp ကြောင့် Tablet မှ ဈေးအသစ်ကို ဈေးအဟောင်းဖြင့် ပြန်မဖုံးမိစေရန် Catalog updatedAt ဖြင့် ကာကွယ်ခြင်းနှင့် Supabase Cloud Sync merge တွင် updatedAt ပိုသစ်သည့် ဈေးနှုန်းကို ယူစေခြင်းတို့ ပြင်ဆင်ထားပါသည်။\n• Treatment & Injections လူနာတစ်ဦးတည်း စုစည်းပြသခြင်း: လူနာတစ်ဦးတည်း ဆေး ၂ မျိုးထိုးခြင်း / Nebulizer ပေးခြင်းတို့တွင် '2 Patients' ဟု မပြတော့ဘဲ HN/ID အလိုက် စုစည်း၍ 1 Patient ဟုသာ မှန်ကန်စွာ ပြသပေးထားပါသည်။",
+  "releaseNotes": "• Consultation Attachments Direct EMR Sync: Attachments added or removed in Consultation immediately update both active drafts and recalled/today EMR records and appear live in Patient EMR.\n• Pinch-to-Zoom & Pan Photo/PDF Viewer: Interactive full-screen zoom (100%–600%), double-tap zoom toggle, drag-to-pan, and + / - / Reset controls for attached X-rays, scans, photos, and PDFs.\n• Direct A4 PDF File Share: Added Share PDF buttons in Consultation, EMR visit cards, and A4 Print Preview to export multi-page A4 reports as PDF via Android Share.\n• Pediatric Age Unit (Years / Months / Days): Added Years, Months, and Days selector chips during patient registration and editing, synced and rendered across Queue, Consultation, EMR, Lab, AI, and A4 PDF printouts.\n• Oral Drop vs Topical Fix: Fixed DrugPickerModal and Medicine classification so oral drops (e.g., Renova Para drop 80mg/ml) keep oral dosing when typed as Oral.",
+  "releaseNotesMm": "• Consultation မှ ဓါတ်မှန်/ဖိုင် ထည့်သွင်းမှုများ EMR သို့ တိုက်ရိုက် Sync ဝင်ခြင်း: Consultation ထဲမှ ထည့်/ဖျက်သော attached file များကို Draft နှင့် Saved/Today EMR မှတ်တမ်းနှစ်ခုလုံးသို့ ချက်ချင်းဝင်စေပြီး EMR တွင် တိုက်ရိုက်ကြည့်ရှုနိုင်ပါသည်။\n• Photo Zoom In / Zoom Out & Pan Viewer: တွဲထားသော ဓာတ်မှန်၊ ပုံနှင့် PDF များကို လက်ဖြင့်ချဲ့/ချုံ့ခြင်း (100%–600%)၊ Double-tap zoom နှင့် + / - / Reset ခလုတ်များဖြင့် အသေးစိတ်ကြည့်ရှုနိုင်ပါသည်။\n• A4 Report PDF File Share Button: Consultation နှင့် EMR စာမျက်နှာနှစ်ခုလုံး (နှင့် A4 Preview ထိပ်) တွင် A4 မှတ်တမ်းအား PDF file အနေဖြင့် တိုက်ရိုက် Share နိုင်သော ခလုတ် ထည့်သွင်းထားပါသည်။\n• ကလေးလူနာ အသက် (Years / Months / Days): လူနာအသစ်သွင်းခြင်းနှင့် ပြင်ဆင်ခြင်းတွင် နှစ် (Yrs)၊ လ (Mths)၊ ရက် (Days) ရွေးချယ်နိုင်ပြီး Queue, Consultation, EMR နှင့် A4 PDF များတွင် မှန်ကန်စွာ ဖော်ပြပေးပါသည်။\n• Oral Drop နှင့် Topical Drop မရောထွေးစေရန် ပြင်ဆင်ခြင်း: Renova Para drop 80mg/ml ကဲ့သို့ Oral ဆေးရည်/drop များကို Topical အုပ်စုသို့ မရောက်စေဘဲ Oral အတိုင်း မှန်ကန်စွာ ပေါ်စေရန် ပြင်ဆင်ထားပါသည်။",
   "downloadUrl": "https://raw.githubusercontent.com/myclinicbusiness2026-hub/minipolyclinic/main/ShweKhitClinic-debug.apk",
-  "publishedAt": "2026-12-13",
-  "apkSizeBytes": 15539974,
+  "publishedAt": "2026-12-14",
+  "apkSizeBytes": 15556355,
   "commitSha": "HEAD",
-  "updatedAt": "2026-12-13T12:25:00.000Z"
+  "updatedAt": "2026-12-14T12:59:17.000Z"
 }

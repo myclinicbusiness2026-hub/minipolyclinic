@@ -477,8 +477,8 @@ object ClinicAiService {
     }.orEmpty()
 
     return ClinicAiConsultationContext(
-      patientLabel = "OPD Case • ${patient.age}y ${patient.gender.name}",
-      ageText = "${patient.age} yrs",
+      patientLabel = "OPD Case • ${patient.formattedAgeShort} ${patient.gender.name}",
+      ageText = patient.formattedAgeLong,
       gender = patient.gender.name,
       weightKg = vitals.weightKg.takeIf { it > 0.0 },
       bloodType = patient.bloodType,

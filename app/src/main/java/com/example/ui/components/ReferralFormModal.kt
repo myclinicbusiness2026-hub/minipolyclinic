@@ -148,7 +148,7 @@ fun ReferralFormModal(
                 color = DarkGrayText
               )
               Text(
-                "HN: ${patient?.hn ?: "HN-NEW"} • ${patient?.age ?: 0} yrs / ${patient?.gender?.label ?: "Unknown"}",
+                "HN: ${patient?.hn ?: "HN-NEW"} • ${patient?.formattedAgeLong ?: "0 Yrs"} / ${patient?.gender?.label ?: "Unknown"}",
                 fontSize = 10.sp,
                 color = SlateMedium
               )

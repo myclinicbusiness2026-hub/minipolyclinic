@@ -105,7 +105,7 @@ fun VaccinationTrackerDialog(
                   }
                 }
                 Text(
-                  "${patient.name} (${patient.age}y / ${patient.gender.name}) • ကာကွယ်ဆေးထိုး မှတ်တမ်း",
+                  "${patient.name} (${patient.formattedAgeShort} / ${patient.gender.name}) • ကာကွယ်ဆေးထိုး မှတ်တမ်း",
                   color = Color(0xFFCBD5E1),
                   fontSize = 10.sp
                 )

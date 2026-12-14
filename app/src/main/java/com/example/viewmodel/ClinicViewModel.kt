@@ -894,7 +894,8 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     vitals: VitalSigns,
     allergies: List<String>,
     chronics: List<String>,
-    notes: String
+    notes: String,
+    ageUnit: String = "Years"
   ) {
     val currentList = _patients.value
     val nextToken = (currentList.maxOfOrNull { it.tokenNumber } ?: 0) + 1
@@ -903,6 +904,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       tokenNumber = nextToken,
       name = name,
       age = age,
+      ageUnit = ageUnit,
       gender = gender,
       phone = phone,
       address = address,
@@ -986,8 +988,9 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     vitals: VitalSigns,
     allergies: List<String>,
     chronics: List<String>,
-    notes: String
-  ) = addPatient(name, age, gender, phone, address, vitals, allergies, chronics, notes)
+    notes: String,
+    ageUnit: String = "Years"
+  ) = addPatient(name, age, gender, phone, address, vitals, allergies, chronics, notes, ageUnit)
 
   fun registerPatient(
     name: String,
@@ -1003,7 +1006,8 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     temp: Double = 98.4,
     spo2: Int = 98,
     weight: Double = 60.0,
-    rbs: Double? = null
+    rbs: Double? = null,
+    ageUnit: String = "Years"
   ) {
     val currentList = _patients.value
     val nextToken = (currentList.maxOfOrNull { it.tokenNumber } ?: 0) + 1
@@ -1020,6 +1024,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       tokenNumber = nextToken,
       name = name,
       age = age,
+      ageUnit = ageUnit,
       gender = gender,
       phone = phone,
       address = address,
@@ -1051,7 +1056,8 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     spo2: Int = 98,
     weight: Double = 60.0,
     rbs: Double? = null,
-    recurringDays: Int = 1
+    recurringDays: Int = 1,
+    ageUnit: String = "Years"
   ) {
     val currentList = _patients.value
     val nextToken = (currentList.maxOfOrNull { it.tokenNumber } ?: 0) + 1
@@ -1068,6 +1074,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       tokenNumber = nextToken,
       name = name,
       age = age,
+      ageUnit = ageUnit,
       gender = gender,
       phone = phone,
       address = address,
@@ -1247,7 +1254,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     ClinicDataPersistence.savePatients(getApplication(), updated)
     val operator = _currentUser.value?.fullName?.ifBlank { null } ?: _currentUser.value?.username ?: "Staff"
     val role = _currentUser.value?.role?.name ?: "Staff"
-    if (oldPatient != null && (oldPatient.name != updatedPatient.name || oldPatient.phone != updatedPatient.phone || oldPatient.address != updatedPatient.address || oldPatient.age != updatedPatient.age)) {
+    if (oldPatient != null && (oldPatient.name != updatedPatient.name || oldPatient.phone != updatedPatient.phone || oldPatient.address != updatedPatient.address || oldPatient.age != updatedPatient.age || oldPatient.ageUnit != updatedPatient.ageUnit)) {
       logAudit(
         operatorName = operator,
         operatorRole = role,
@@ -1387,7 +1394,8 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       vitals = orig.vitals,
       allergies = orig.knownAllergies,
       chronics = orig.chronicDiseases,
-      notes = "Follow-up visit (Previous Ref: ${orig.id.take(6)})"
+      notes = "Follow-up visit (Previous Ref: ${orig.id.take(6)})",
+      ageUnit = orig.ageUnit
     )
   }
 
@@ -1418,6 +1426,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       hn = orig?.hn ?: existingHn,
       name = orig?.name ?: "Follow-up Patient",
       age = orig?.age ?: 30,
+      ageUnit = orig?.ageUnit ?: "Years",
       gender = orig?.gender ?: Gender.MALE,
       phone = orig?.phone ?: "",
       address = orig?.address ?: "",
@@ -2664,11 +2673,23 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
   fun addAttachmentToConsultation(consultationId: String, attachment: MedicalAttachment) {
     val updated = _consultations.value.map { c ->
       if (c.id == consultationId) {
-        c.copy(attachments = c.attachments + attachment)
+        c.copy(attachments = (c.attachments + attachment).distinctBy { it.id })
       } else c
     }
     _consultations.value = updated
     ClinicDataPersistence.saveConsultations(getApplication(), updated)
+    val affected = updated.find { it.id == consultationId }
+    if (affected != null) {
+      val draftMap = draftConsultations.value.toMutableMap()
+      val existingDraft = draftMap[affected.patientId]
+      if (existingDraft != null) {
+        draftMap[affected.patientId] = existingDraft.copy(
+          attachments = (existingDraft.attachments + attachment).distinctBy { it.id }
+        )
+        draftConsultations.value = draftMap
+        ClinicDataPersistence.saveDraftConsultations(getApplication(), draftMap)
+      }
+    }
     viewModelScope.launch(Dispatchers.IO) {
       syncManager.syncWithAllPeers()
       syncWithSupabaseCloud()
@@ -2676,6 +2697,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun deleteAttachmentFromConsultation(consultationId: String, attachmentId: String) {
+    val affected = _consultations.value.find { it.id == consultationId }
     val updated = _consultations.value.map { c ->
       if (c.id == consultationId) {
         c.copy(attachments = c.attachments.filter { it.id != attachmentId })
@@ -2683,9 +2705,63 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     }
     _consultations.value = updated
     ClinicDataPersistence.saveConsultations(getApplication(), updated)
+    if (affected != null) {
+      val draftMap = draftConsultations.value.toMutableMap()
+      val existingDraft = draftMap[affected.patientId]
+      if (existingDraft != null) {
+        draftMap[affected.patientId] = existingDraft.copy(
+          attachments = existingDraft.attachments.filter { it.id != attachmentId }
+        )
+        draftConsultations.value = draftMap
+        ClinicDataPersistence.saveDraftConsultations(getApplication(), draftMap)
+      }
+    }
     viewModelScope.launch(Dispatchers.IO) {
       syncManager.syncWithAllPeers()
       syncWithSupabaseCloud()
+    }
+  }
+
+  /**
+   * Immediately synchronizes attachment changes (add/delete) made inside DoctorConsultationScreen
+   * (or draft EMR view) to BOTH draftConsultations AND any matching/recalled/today ConsultationRecord
+   * so EMR reflects consultation attachments directly without waiting for completion.
+   */
+  fun syncConsultationAttachments(
+    patientId: String,
+    recalledConsultationId: String? = null,
+    attachments: List<MedicalAttachment>
+  ) {
+    val cleanAttachments = attachments.distinctBy { it.id }
+    val draftMap = draftConsultations.value.toMutableMap()
+    val existingDraft = draftMap[patientId]
+    if (existingDraft != null) {
+      draftMap[patientId] = existingDraft.copy(
+        attachments = cleanAttachments,
+        timestamp = BurmeseDateUtils.getNowFormatted()
+      )
+      draftConsultations.value = draftMap
+      ClinicDataPersistence.saveDraftConsultations(getApplication(), draftMap)
+    } else if (cleanAttachments.isNotEmpty()) {
+      saveDraftClinicalNotes(
+        patientId = patientId,
+        attachments = cleanAttachments
+      )
+    }
+
+    val todayKey = BurmeseDateUtils.getNowFormatted().take(10)
+    val targetId = recalledConsultationId?.takeIf { it.isNotBlank() }
+      ?: _consultations.value.firstOrNull { it.patientId == patientId && it.timestamp.take(10) == todayKey }?.id
+    if (targetId != null) {
+      val updatedConsultations = _consultations.value.map { c ->
+        if (c.id == targetId) c.copy(attachments = cleanAttachments) else c
+      }
+      _consultations.value = updatedConsultations
+      ClinicDataPersistence.saveConsultations(getApplication(), updatedConsultations)
+      viewModelScope.launch(Dispatchers.IO) {
+        syncManager.syncWithAllPeers()
+        syncWithSupabaseCloud()
+      }
     }
   }
 

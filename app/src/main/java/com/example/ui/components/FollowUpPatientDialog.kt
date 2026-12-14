@@ -202,7 +202,7 @@ fun FollowUpPatientDialog(
                       color = SlateDark
                     )
                     Text(
-                      "${p.hn} • ${p.age}y/${if (p.gender == Gender.MALE) "M" else "F"} • ${p.phone}",
+                      "${p.hn} • ${p.formattedAgeShort}/${if (p.gender == Gender.MALE) "M" else "F"} • ${p.phone}",
                       fontSize = 10.sp,
                       color = SlateMuted
                     )

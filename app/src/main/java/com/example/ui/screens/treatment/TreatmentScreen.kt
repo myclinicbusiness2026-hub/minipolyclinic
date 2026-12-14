@@ -1030,7 +1030,7 @@ fun TreatmentScreen(
                 ) {
                   Column {
                     Text(p.name, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = DarkGrayText)
-                    Text("${p.hn} • ${p.gender.name.take(1)}/${p.age}y • ${p.phone.ifBlank { "ဖုန်းမရှိ" }}", fontSize = 9.5.sp, color = SlateMedium)
+                    Text("${p.hn} • ${p.gender.name.take(1)}/${p.formattedAgeShort} • ${p.phone.ifBlank { "ဖုန်းမရှိ" }}", fontSize = 9.5.sp, color = SlateMedium)
                   }
                   if (pVaccines.isNotEmpty()) {
                     Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFDBEAFE)) {
@@ -1840,7 +1840,7 @@ fun CreateTreatmentCardModal(
               if (selectedPatient != null) {
                 Column {
                   Text("ရွေးချယ်ထားသော လူနာ: ${selectedPatient?.name}", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MedicalGreenDark)
-                  Text("HN: ${selectedPatient?.hn} • ${selectedPatient?.age} Yrs • 📞 ${selectedPatient?.phone}", fontSize = 9.5.sp, color = SlateMedium)
+                  Text("HN: ${selectedPatient?.hn} • ${selectedPatient?.formattedAgeLong ?: ""} • 📞 ${selectedPatient?.phone}", fontSize = 9.5.sp, color = SlateMedium)
                 }
                 Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MedicalGreen, modifier = Modifier.size(16.dp))
               } else {

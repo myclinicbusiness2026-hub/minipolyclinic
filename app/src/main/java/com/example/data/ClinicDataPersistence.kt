@@ -426,6 +426,7 @@ object ClinicDataPersistence {
           put("queueNumber", p.queueNumber)
           put("name", p.name)
           put("age", p.age)
+          put("ageUnit", p.ageUnit)
           put("gender", p.gender.name)
           put("phone", p.phone)
           put("address", p.address)
@@ -510,6 +511,7 @@ object ClinicDataPersistence {
             queueNumber = o.optInt("queueNumber", o.optInt("tokenNumber", i + 1)),
             name = o.optString("name", "Unnamed"),
             age = o.optInt("age", 30),
+            ageUnit = o.optString("ageUnit", "Years").ifBlank { "Years" },
             gender = gender,
             phone = o.optString("phone", ""),
             address = o.optString("address", ""),
@@ -2003,6 +2005,7 @@ object ClinicDataPersistence {
       po.put("tokenNumber", p.tokenNumber)
       po.put("name", p.name)
       po.put("age", p.age)
+      po.put("ageUnit", p.ageUnit)
       po.put("gender", p.gender.name)
       po.put("phone", p.phone)
       po.put("address", p.address)

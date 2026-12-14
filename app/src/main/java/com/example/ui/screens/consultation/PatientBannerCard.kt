@@ -81,7 +81,7 @@ fun PatientBannerCard(
           Column {
             Text(patient.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = DarkGrayText)
             Row(verticalAlignment = Alignment.CenterVertically) {
-              Text("${patient.gender.label} • ${patient.age} နှစ်", fontSize = 10.sp, color = SlateMedium)
+              Text("${patient.gender.label} • ${patient.formattedAgeMyanmar}", fontSize = 10.sp, color = SlateMedium)
               if (patient.phone.isNotBlank()) {
                 Text(" • ဖုန်း: ${patient.phone}", fontSize = 10.sp, color = SlateMedium)
               }

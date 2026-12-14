@@ -522,7 +522,7 @@ fun PatientQueueScreen(
   if (showRegisterDialog) {
     RegisterPatientDialog(
       onDismiss = { showRegisterDialog = false },
-      onRegister = { name, age, gender, phone, address, bloodType, allergies, chiefComplaint, bp, pulse, temp, spo2, weight, rbs, isDirectInjection ->
+      onRegister = { name, age, ageUnit, gender, phone, address, bloodType, allergies, chiefComplaint, bp, pulse, temp, spo2, weight, rbs, isDirectInjection ->
         if (isDirectInjection) {
           val (procName, fee) = when {
             chiefComplaint.contains("Dressing", ignoreCase = true) || chiefComplaint.contains("ဆေးထည့်", ignoreCase = true) -> Pair(chiefComplaint, 3000.0)
@@ -547,11 +547,12 @@ fun PatientQueueScreen(
             temp = temp,
             spo2 = spo2,
             weight = weight,
-            rbs = rbs
+            rbs = rbs,
+            ageUnit = ageUnit
           )
         } else {
           viewModel.registerPatient(
-            name, age, gender, phone, address, bloodType, allergies, chiefComplaint, bp, pulse, temp, spo2, weight, rbs
+            name, age, gender, phone, address, bloodType, allergies, chiefComplaint, bp, pulse, temp, spo2, weight, rbs, ageUnit
           )
         }
       }
@@ -887,7 +888,7 @@ fun PatientQueueItemCard(
               modifier = Modifier.fillMaxWidth()
             ) {
               Text(
-                "${patient.hn} • ${patient.age}y • ${patient.gender.name}",
+                "${patient.hn} • ${patient.formattedAgeShort} • ${patient.gender.name}",
                 fontSize = 11.sp,
                 color = SlateMuted
               )

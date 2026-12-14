@@ -735,7 +735,7 @@ fun FollowUpReminderCard(
               overflow = TextOverflow.Ellipsis
             )
             Text(
-              "${patient.hn} • ${patient.age}y • ${patient.gender.name} • ${patient.phone}",
+              "${patient.hn} • ${patient.formattedAgeShort} • ${patient.gender.name} • ${patient.phone}",
               fontSize = 10.sp,
               color = SlateMuted,
               maxLines = 1,

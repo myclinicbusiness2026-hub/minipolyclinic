@@ -104,7 +104,7 @@ fun ChronicDiseaseTrendsDialog(
                   }
                 }
                 Text(
-                  "${patient.name} (${patient.age}y / ${patient.gender.name}) • ${patient.chiefComplaint}",
+                  "${patient.name} (${patient.formattedAgeShort} / ${patient.gender.name}) • ${patient.chiefComplaint}",
                   color = Color(0xFFCBD5E1),
                   fontSize = 10.sp
                 )

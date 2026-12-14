@@ -2467,7 +2467,7 @@ fun MobileNewLabOrderDialog(
                 ) {
                   Column(modifier = Modifier.weight(1f)) {
                     Text(selectedPatient!!.name, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0369A1))
-                    Text("HN: ${selectedPatient!!.hn} • Age: ${selectedPatient!!.age} • ${selectedPatient!!.gender.name}", fontSize = 10.sp, color = Color(0xFF0284C7))
+                    Text("HN: ${selectedPatient!!.hn} • Age: ${selectedPatient!!.formattedAgeLong} • ${selectedPatient!!.gender.name}", fontSize = 10.sp, color = Color(0xFF0284C7))
                     val patContact = listOfNotNull(
                       selectedPatient!!.phone.takeIf { it.isNotBlank() }?.let { "📞 $it" },
                       selectedPatient!!.address.takeIf { it.isNotBlank() }?.let { "🏠 $it" }
@@ -2565,7 +2565,7 @@ fun MobileNewLabOrderDialog(
                           Text(patContact, fontSize = 9.sp, color = SlateMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                       }
-                      Text("Age ${pat.age} • ${pat.gender.name}", fontSize = 10.sp, color = SlateMuted)
+                      Text("Age ${pat.formattedAgeShort} • ${pat.gender.name}", fontSize = 10.sp, color = SlateMuted)
                     }
                   }
                 }

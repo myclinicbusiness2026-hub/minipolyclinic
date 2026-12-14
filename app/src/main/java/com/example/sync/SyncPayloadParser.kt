@@ -50,6 +50,7 @@ object SyncPayloadParser {
           queueNumber = o.optInt("queueNumber", o.optInt("tokenNumber", 1)),
           name = o.optString("name", "Unknown"),
           age = o.optInt("age", 25),
+          ageUnit = o.optString("ageUnit", "Years").ifBlank { "Years" },
           gender = try { Gender.valueOf(o.optString("gender", "MALE")) } catch (_: Exception) { Gender.MALE },
           phone = o.optString("phone", ""),
           address = o.optString("address", "Mandalay"),

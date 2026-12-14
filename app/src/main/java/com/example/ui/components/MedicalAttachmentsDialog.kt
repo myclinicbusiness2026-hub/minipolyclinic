@@ -12,6 +12,8 @@ import java.io.File
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,7 +25,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -417,52 +425,168 @@ fun MedicalAttachmentsDialog(
       }
     }
 
-    Dialog(onDismissRequest = { selectedPreviewAttachment = null }) {
+    var zoomScale by remember(att) { mutableStateOf(1f) }
+    var panOffset by remember(att) { mutableStateOf(Offset.Zero) }
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    var showDetailsFooter by remember(att) { mutableStateOf(false) }
+
+    fun clampOffset(raw: Offset, scale: Float, size: IntSize): Offset {
+      if (scale <= 1f || size.width == 0 || size.height == 0) return Offset.Zero
+      val maxX = (size.width * (scale - 1f)) / 2f
+      val maxY = (size.height * (scale - 1f)) / 2f
+      return Offset(
+        x = raw.x.coerceIn(-maxX, maxX),
+        y = raw.y.coerceIn(-maxY, maxY)
+      )
+    }
+
+    Dialog(
+      onDismissRequest = { selectedPreviewAttachment = null },
+      properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
       Surface(
         shape = RoundedCornerShape(10.dp),
         color = PureWhite,
         modifier = Modifier
-          .fillMaxWidth(0.95f)
-          .fillMaxHeight(0.88f)
-          .padding(8.dp)
+          .fillMaxWidth(0.97f)
+          .fillMaxHeight(0.93f)
       ) {
         Column(
           modifier = Modifier
             .fillMaxSize()
-            .padding(14.dp)
-            .verticalScroll(rememberScrollState())
+            .padding(12.dp)
         ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
           ) {
-            Column {
-              Text(att.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DarkGrayText)
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+              Text(att.title, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = DarkGrayText, maxLines = 1, overflow = TextOverflow.Ellipsis)
               Text("Type: ${att.fileType} • Date: ${att.date}", fontSize = 9.5.sp, color = SlateMedium)
             }
-            IconButton(onClick = { selectedPreviewAttachment = null }, modifier = Modifier.size(24.dp)) {
-              Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+
+            // Zoom Controls (- / % / + / Reset)
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+              OutlinedButton(
+                onClick = {
+                  val next = (zoomScale - 0.5f).coerceIn(1f, 6f)
+                  zoomScale = next
+                  panOffset = clampOffset(panOffset, next, viewportSize)
+                },
+                enabled = zoomScale > 1f,
+                shape = RoundedCornerShape(6.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                modifier = Modifier.height(28.dp)
+              ) {
+                Icon(Icons.Default.ZoomOut, contentDescription = "Zoom Out", modifier = Modifier.size(15.dp))
+              }
+
+              Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = Color(0xFFF1F5F9),
+                modifier = Modifier.clickable {
+                  zoomScale = 1f
+                  panOffset = Offset.Zero
+                }
+              ) {
+                Text(
+                  "${(zoomScale * 100).toInt()}%",
+                  fontSize = 10.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = DarkGrayText,
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                )
+              }
+
+              OutlinedButton(
+                onClick = {
+                  val next = (zoomScale + 0.5f).coerceIn(1f, 6f)
+                  zoomScale = next
+                  panOffset = clampOffset(panOffset, next, viewportSize)
+                },
+                enabled = zoomScale < 6f,
+                shape = RoundedCornerShape(6.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                modifier = Modifier.height(28.dp)
+              ) {
+                Icon(Icons.Default.ZoomIn, contentDescription = "Zoom In", modifier = Modifier.size(15.dp))
+              }
+
+              if (zoomScale > 1.05f) {
+                OutlinedButton(
+                  onClick = {
+                    zoomScale = 1f
+                    panOffset = Offset.Zero
+                  },
+                  shape = RoundedCornerShape(6.dp),
+                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                  modifier = Modifier.height(28.dp)
+                ) {
+                  Text("Reset", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+              }
+
+              IconButton(onClick = { selectedPreviewAttachment = null }, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+              }
             }
           }
 
-          Spacer(modifier = Modifier.height(10.dp))
+          Spacer(modifier = Modifier.height(8.dp))
 
-          // Visual Document / Photo Preview Frame
+          // Visual Interactive Pinch-Zoom & Pan Preview Frame
           Surface(
             shape = RoundedCornerShape(8.dp),
             color = Color(0xFF0F172A),
             border = BorderStroke(1.dp, Color(0xFF334155)),
             modifier = Modifier
               .fillMaxWidth()
-              .heightIn(min = 220.dp, max = 340.dp)
+              .weight(1f)
+              .clipToBounds()
+              .onSizeChanged { viewportSize = it }
           ) {
             Box(
               modifier = Modifier
-                .fillMaxWidth()
-                .padding(6.dp),
+                .fillMaxSize()
+                .pointerInput(att.id) {
+                  detectTapGestures(
+                    onDoubleTap = {
+                      if (zoomScale > 1.2f) {
+                        zoomScale = 1f
+                        panOffset = Offset.Zero
+                      } else {
+                        zoomScale = 2.5f
+                      }
+                    }
+                  )
+                }
+                .pointerInput(att.id) {
+                  detectTransformGestures { _, pan, zoom, _ ->
+                    val newScale = (zoomScale * zoom).coerceIn(1f, 6f)
+                    val newOffset = if (newScale > 1f) {
+                      clampOffset(panOffset + pan, newScale, viewportSize)
+                    } else {
+                      Offset.Zero
+                    }
+                    zoomScale = newScale
+                    panOffset = newOffset
+                  }
+                },
               contentAlignment = Alignment.Center
             ) {
+              val transformModifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                  scaleX = zoomScale
+                  scaleY = zoomScale
+                  translationX = panOffset.x
+                  translationY = panOffset.y
+                }
+
               if (isPdf) {
                 if (isPdfLoading) {
                   CircularProgressIndicator(color = PureWhite, modifier = Modifier.size(32.dp))
@@ -471,7 +595,7 @@ fun MedicalAttachmentsDialog(
                     bitmap = renderedPdfBitmap!!.asImageBitmap(),
                     contentDescription = "PDF Page Preview",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = transformModifier
                   )
                 } else {
                   Column(
@@ -486,7 +610,6 @@ fun MedicalAttachmentsDialog(
                   }
                 }
               } else {
-                // Photo / Camera / Image Attachment Preview using Coil
                 val imageModel = when {
                   att.filePath.isNotBlank() && File(att.filePath).exists() -> File(att.filePath)
                   att.imageUri.isNotBlank() -> Uri.parse(att.imageUri)
@@ -498,7 +621,7 @@ fun MedicalAttachmentsDialog(
                     model = imageModel,
                     contentDescription = att.title,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = transformModifier
                   )
                 } else {
                   Column(
@@ -513,62 +636,78 @@ fun MedicalAttachmentsDialog(
                   }
                 }
               }
-            }
-          }
 
-          Spacer(modifier = Modifier.height(10.dp))
-
-          // Attached File Path High-Visibility Display
-          Surface(
-            shape = RoundedCornerShape(6.dp),
-            color = Color(0xFFF1F5F9),
-            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
-            modifier = Modifier.fillMaxWidth()
-          ) {
-            Column(modifier = Modifier.padding(10.dp)) {
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                  when (att.fileType.uppercase()) {
-                    "PDF" -> Icons.Default.PictureAsPdf
-                    "CAMERA" -> Icons.Default.PhotoCamera
-                    else -> Icons.Default.Image
-                  },
-                  contentDescription = null,
-                  tint = OceanGreenPrimary,
-                  modifier = Modifier.size(14.dp)
+              // Subtle gesture hint pill in bottom-left of image canvas
+              Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = Color(0x99000000),
+                modifier = Modifier
+                  .align(Alignment.BottomStart)
+                  .padding(8.dp)
+              ) {
+                Text(
+                  "Pinch or + / - to Zoom • Double-tap to Toggle • Drag to Pan",
+                  color = Color(0xFFE2E8F0),
+                  fontSize = 9.sp,
+                  modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Attached File Path (ဖိုင်တည်နေရာ လမ်းကြောင်း):", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = DarkGrayText)
-              }
-              Spacer(modifier = Modifier.height(4.dp))
-              Text(
-                if (att.filePath.isNotBlank()) att.filePath else (if (att.imageUri.isNotBlank()) att.imageUri else "No file path available"),
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF0F172A)
-              )
-              if (att.fileName.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text("File Name: ${att.fileName}", fontSize = 9.sp, color = SlateMedium)
               }
             }
           }
 
-          Spacer(modifier = Modifier.height(10.dp))
+          Spacer(modifier = Modifier.height(8.dp))
 
-          Text("Clinical Interpretation & Notes:", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SlateDark)
-          Text(att.notes.ifBlank { "No special remarks noted." }, fontSize = 10.sp, color = SlateMedium)
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            OutlinedButton(
+              onClick = { showDetailsFooter = !showDetailsFooter },
+              shape = RoundedCornerShape(6.dp),
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+              modifier = Modifier.height(32.dp)
+            ) {
+              Icon(
+                if (showDetailsFooter) Icons.Default.ExpandLess else Icons.Default.Info,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp)
+              )
+              Spacer(modifier = Modifier.width(4.dp))
+              Text(if (showDetailsFooter) "Hide File Info" else "File Path & Notes", fontSize = 10.sp)
+            }
 
-          Spacer(modifier = Modifier.height(14.dp))
-
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Button(
               onClick = { selectedPreviewAttachment = null },
               shape = RoundedCornerShape(6.dp),
-              colors = ButtonDefaults.buttonColors(containerColor = OceanGreenPrimary)
+              colors = ButtonDefaults.buttonColors(containerColor = OceanGreenPrimary),
+              modifier = Modifier.height(32.dp),
+              contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
             ) {
               Text("Close Preview", fontSize = 10.5.sp)
+            }
+          }
+
+          if (showDetailsFooter) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+              shape = RoundedCornerShape(6.dp),
+              color = Color(0xFFF1F5F9),
+              border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Column(modifier = Modifier.padding(8.dp)) {
+                Text(
+                  "File Path: ${att.filePath.ifBlank { att.imageUri.ifBlank { "No file path" } }}",
+                  fontFamily = FontFamily.Monospace,
+                  fontSize = 9.5.sp,
+                  color = Color(0xFF0F172A)
+                )
+                if (att.notes.isNotBlank()) {
+                  Spacer(modifier = Modifier.height(3.dp))
+                  Text("Notes: ${att.notes}", fontSize = 10.sp, color = SlateDark)
+                }
+              }
             }
           }
         }
