@@ -209,10 +209,16 @@ fun TreatmentOrderCard(
                 val perVisitConsFee = card.consumables.sumOf { it.totalPrice }
                 val perVisitMedFee = if (card.isPatientSupplied) 0.0 else card.medicationFee
                 val perVisitTotal = perVisitMedFee + perVisitConsFee + card.sessionFee
-                val billingModeNote = if (card.isPrepaidFullCourse || !card.isPayPerVisit) {
-                  "အကြေရှင်း: ${currencyFmt.format(perVisitTotal * card.totalSessions)} Ks (${card.totalSessions} ကြိမ်)"
-                } else {
-                  "၁ ကြိမ်: ${currencyFmt.format(perVisitTotal)} Ks (ယနေ့ ၁ ကြိမ်သာ)"
+                val todayIsoCard = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+                val firstSchedDate = card.sessions.firstOrNull()?.scheduledDate?.takeIf { it.isNotBlank() } ?: todayIsoCard
+                val isFutureStartPayPerVisit = !card.isPrepaidFullCourse && card.isPayPerVisit && !card.hasSessionDueOnOrBefore(todayIsoCard)
+                val billingModeNote = when {
+                  card.isPrepaidFullCourse || !card.isPayPerVisit ->
+                    "အကြေရှင်း: ${currencyFmt.format(perVisitTotal * card.totalSessions)} Ks (${card.totalSessions} ကြိမ်)"
+                  isFutureStartPayPerVisit ->
+                    "နောက်ရက် ($firstSchedDate) မှ စမည်: ${currencyFmt.format(perVisitTotal)} Ks/ကြိမ် (ယနေ့ 0 Ks)"
+                  else ->
+                    "၁ ကြိမ်: ${currencyFmt.format(perVisitTotal)} Ks (ယနေ့ ၁ ကြိမ်သာ)"
                 }
                 Row(
                   modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

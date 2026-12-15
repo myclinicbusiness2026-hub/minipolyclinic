@@ -363,13 +363,32 @@ fun ConsultationPrescriptionAndBillingPane(
     // 3.5. Pre-Invoice Estimated Total Cost Preview (visible right under Rx before Send to Invoice)
     val consultFeePreview = consultationFeeText.toDoubleOrNull() ?: 0.0
     val serviceFeePreview = serviceFeeText.toDoubleOrNull() ?: 0.0
-    val rxSubtotalPreview = prescribedDrugs.filter { !it.isExternal && !it.isCst && !it.isStopped }.sumOf { it.unitPrice * it.quantity }
+    val rxSubtotalPreview = prescribedDrugs.filter { drug ->
+      if (drug.isExternal || drug.isCst || drug.isStopped) return@filter false
+      val cleanDrug = drug.fullDisplayName
+        .replace(Regex("(?i)^inj\\.?\\s*"), "")
+        .replace(Regex("(?i)^iv\\s*"), "")
+        .replace(Regex("(?i)^im\\s*"), "")
+        .replace(Regex("(?i)^sc\\s*"), "")
+        .trim()
+        .lowercase()
+      val isCoveredByTreatmentCard = orderedTreatmentCards.any { card ->
+        (card.medicationId.isNotBlank() && card.medicationId == drug.medicineId) ||
+          (cleanDrug.isNotBlank() && (card.medicationName.contains(cleanDrug, ignoreCase = true) || cleanDrug.contains(card.medicationName, ignoreCase = true)))
+      }
+      !isCoveredByTreatmentCard
+    }.sumOf { it.unitPrice * it.quantity }
     val procSubtotalPreview = selectedProcedures.sumOf { it.standardFee }
+    val todayIsoPreview = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) }
     val treatmentSubtotalPreview = orderedTreatmentCards.filter { !it.isPatientSupplied }.sumOf { tc ->
       val medCost = if (tc.isCocktail) tc.cocktailItems.sumOf { it.totalPrice } else tc.medicationFee
       val consCost = tc.consumables.sumOf { it.totalPrice }
       val unitVisitCost = medCost + tc.sessionFee + consCost
-      if (tc.isPrepaidFullCourse) unitVisitCost * tc.totalSessions.coerceAtLeast(1) else unitVisitCost
+      when {
+        tc.isPrepaidFullCourse || !tc.isPayPerVisit -> unitVisitCost * tc.totalSessions.coerceAtLeast(1)
+        tc.hasSessionDueOnOrBefore(todayIsoPreview) -> unitVisitCost
+        else -> 0.0
+      }
     }
     val estimatedGrandTotal = consultFeePreview + serviceFeePreview + rxSubtotalPreview + procSubtotalPreview + treatmentSubtotalPreview
 

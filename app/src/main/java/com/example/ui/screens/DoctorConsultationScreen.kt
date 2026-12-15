@@ -2014,6 +2014,21 @@ fun DoctorConsultationScreen(
             attachments = attachmentsState.toList()
           )
         }
+      },
+      onUpdateAttachment = { updatedAtt ->
+        if (!isReadOnly) {
+          val idx = attachmentsState.indexOfFirst { it.id == updatedAtt.id }
+          if (idx >= 0) {
+            attachmentsState[idx] = updatedAtt
+          } else {
+            attachmentsState.add(updatedAtt)
+          }
+          viewModel.syncConsultationAttachments(
+            patientId = activePatient.id,
+            recalledConsultationId = recalledConsId,
+            attachments = attachmentsState.toList()
+          )
+        }
       }
     )
   }

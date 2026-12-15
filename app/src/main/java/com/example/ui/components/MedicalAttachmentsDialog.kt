@@ -65,9 +65,14 @@ fun MedicalAttachmentsDialog(
   onDismiss: () -> Unit,
   onAddAttachment: (MedicalAttachment) -> Unit,
   onDeleteAttachment: (String) -> Unit,
+  onUpdateAttachment: (MedicalAttachment) -> Unit = { updated ->
+    onDeleteAttachment(updated.id)
+    onAddAttachment(updated)
+  },
   isReadOnly: Boolean = false
 ) {
   var showAddModal by remember { mutableStateOf(false) }
+  var editingAttachment by remember { mutableStateOf<MedicalAttachment?>(null) }
   var selectedPreviewAttachment by remember { mutableStateOf<MedicalAttachment?>(null) }
 
   Dialog(
@@ -283,11 +288,19 @@ fun MedicalAttachmentsDialog(
                     }
 
                     if (!isReadOnly) {
-                      IconButton(
-                        onClick = { onDeleteAttachment(att.id) },
-                        modifier = Modifier.size(26.dp)
-                      ) {
-                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = StatusCritical, modifier = Modifier.size(15.dp))
+                      Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                          onClick = { editingAttachment = att },
+                          modifier = Modifier.size(26.dp)
+                        ) {
+                          Icon(Icons.Default.Edit, contentDescription = "Edit", tint = SkyBluePrimary, modifier = Modifier.size(15.dp))
+                        }
+                        IconButton(
+                          onClick = { onDeleteAttachment(att.id) },
+                          modifier = Modifier.size(26.dp)
+                        ) {
+                          Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = StatusCritical, modifier = Modifier.size(15.dp))
+                        }
                       }
                     }
                   }
@@ -393,13 +406,28 @@ fun MedicalAttachmentsDialog(
     }
   }
 
-  // --- ADD MODAL ---
+  // --- ADD / EDIT MODAL ---
   if (showAddModal) {
-    AddMedicalAttachmentModal(
+    AddOrEditMedicalAttachmentModal(
+      initialAttachment = null,
       onDismiss = { showAddModal = false },
       onSave = { newAtt ->
         onAddAttachment(newAtt)
         showAddModal = false
+      }
+    )
+  }
+
+  editingAttachment?.let { targetAtt ->
+    AddOrEditMedicalAttachmentModal(
+      initialAttachment = targetAtt,
+      onDismiss = { editingAttachment = null },
+      onSave = { updatedAtt ->
+        onUpdateAttachment(updatedAtt)
+        if (selectedPreviewAttachment?.id == updatedAtt.id) {
+          selectedPreviewAttachment = updatedAtt
+        }
+        editingAttachment = null
       }
     )
   }
@@ -677,14 +705,28 @@ fun MedicalAttachmentsDialog(
               Text(if (showDetailsFooter) "Hide File Info" else "File Path & Notes", fontSize = 10.sp)
             }
 
-            Button(
-              onClick = { selectedPreviewAttachment = null },
-              shape = RoundedCornerShape(6.dp),
-              colors = ButtonDefaults.buttonColors(containerColor = OceanGreenPrimary),
-              modifier = Modifier.height(32.dp),
-              contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
-            ) {
-              Text("Close Preview", fontSize = 10.5.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+              if (!isReadOnly) {
+                OutlinedButton(
+                  onClick = { editingAttachment = att },
+                  shape = RoundedCornerShape(6.dp),
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                  modifier = Modifier.height(32.dp)
+                ) {
+                  Icon(Icons.Default.Edit, contentDescription = null, tint = SkyBluePrimary, modifier = Modifier.size(14.dp))
+                  Spacer(modifier = Modifier.width(4.dp))
+                  Text("Edit (ပြင်ဆင်မည်)", fontSize = 10.sp, color = SkyBluePrimary, fontWeight = FontWeight.Bold)
+                }
+              }
+              Button(
+                onClick = { selectedPreviewAttachment = null },
+                shape = RoundedCornerShape(6.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = OceanGreenPrimary),
+                modifier = Modifier.height(32.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
+              ) {
+                Text("Close Preview", fontSize = 10.5.sp)
+              }
             }
           }
 
@@ -716,21 +758,24 @@ fun MedicalAttachmentsDialog(
   }
 }
 
-// --- MODAL TO ATTACH AN IMAGE OR DOCUMENT (PHOTO, CAMERA, PDF) ---
+// --- MODAL TO ATTACH OR EDIT AN IMAGE OR DOCUMENT (PHOTO, CAMERA, PDF) ---
 @Composable
-private fun AddMedicalAttachmentModal(
+private fun AddOrEditMedicalAttachmentModal(
+  initialAttachment: MedicalAttachment? = null,
   onDismiss: () -> Unit,
   onSave: (MedicalAttachment) -> Unit
 ) {
+  val isEdit = initialAttachment != null
   val context = LocalContext.current
   val today = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date()) }
 
-  var title by remember { mutableStateOf("") }
-  var filePath by remember { mutableStateOf("") }
-  var fileName by remember { mutableStateOf("") }
-  var fileType by remember { mutableStateOf("PHOTO") } // "PHOTO", "CAMERA", "PDF"
-  var notes by remember { mutableStateOf("") }
-  var statusMessage by remember { mutableStateOf<String?>(null) }
+  var title by remember(initialAttachment) { mutableStateOf(initialAttachment?.title ?: "") }
+  var filePath by remember(initialAttachment) { mutableStateOf(initialAttachment?.filePath ?: initialAttachment?.imageUri ?: "") }
+  var fileName by remember(initialAttachment) { mutableStateOf(initialAttachment?.fileName ?: "") }
+  var fileType by remember(initialAttachment) { mutableStateOf(initialAttachment?.fileType?.ifBlank { "PHOTO" } ?: "PHOTO") } // "PHOTO", "CAMERA", "PDF"
+  var dateStr by remember(initialAttachment) { mutableStateOf(initialAttachment?.date?.ifBlank { today } ?: today) }
+  var notes by remember(initialAttachment) { mutableStateOf(initialAttachment?.notes ?: "") }
+  var statusMessage by remember(initialAttachment) { mutableStateOf<String?>(null) }
 
   var tempCameraFile by remember { mutableStateOf<File?>(null) }
   var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
@@ -828,9 +873,18 @@ private fun AddMedicalAttachmentModal(
         Row(verticalAlignment = Alignment.CenterVertically) {
           Icon(Icons.Default.AttachFile, contentDescription = null, tint = OceanGreenPrimary, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(6.dp))
-          Text("Attach Medical Image / PDF Document", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DarkGrayText)
+          Text(
+            if (isEdit) "Edit Medical Attachment" else "Attach Medical Image / PDF Document",
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            color = DarkGrayText
+          )
         }
-        Text("ဓါတ်ပုံ၊ ကင်မရာ သို့မဟုတ် PDF စာရွက်စာတမ်း ပူးတွဲပါ", fontSize = 9.5.sp, color = SlateMedium)
+        Text(
+          if (isEdit) "ခေါင်းစဉ်၊ မှတ်ချက်၊ နေ့စွဲ သို့မဟုတ် ဖိုင်ကို ပြန်လည်ပြင်ဆင်ပါ" else "ဓါတ်ပုံ၊ ကင်မရာ သို့မဟုတ် PDF စာရွက်စာတမ်း ပူးတွဲပါ",
+          fontSize = 9.5.sp,
+          color = SlateMedium
+        )
 
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -951,6 +1005,17 @@ private fun AddMedicalAttachmentModal(
           shape = RoundedCornerShape(6.dp)
         )
 
+        Spacer(modifier = Modifier.height(8.dp))
+
+        ClinicOutlinedTextField(
+          value = dateStr,
+          onValueChange = { dateStr = it },
+          label = { Text("Date (ရက်စွဲ - dd/MM/yyyy)", fontSize = 10.sp) },
+          modifier = Modifier.fillMaxWidth(),
+          singleLine = true,
+          shape = RoundedCornerShape(6.dp)
+        )
+
         Spacer(modifier = Modifier.height(14.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -962,23 +1027,39 @@ private fun AddMedicalAttachmentModal(
                 if (fileName.isNotBlank()) fileName else "Medical Attachment ($fileType)"
               }
               val finalPath = filePath.ifBlank { "/attachments/${System.currentTimeMillis()}_${fileType.lowercase()}" }
-              onSave(
-                MedicalAttachment(
+              val resultAtt = if (initialAttachment != null) {
+                initialAttachment.copy(
                   title = finalTitle,
                   category = fileType,
-                  date = today,
+                  date = dateStr.ifBlank { today },
                   imageUri = finalPath,
                   filePath = finalPath,
                   fileType = fileType,
                   fileName = fileName.ifBlank { finalTitle },
                   notes = notes
                 )
-              )
+              } else {
+                MedicalAttachment(
+                  title = finalTitle,
+                  category = fileType,
+                  date = dateStr.ifBlank { today },
+                  imageUri = finalPath,
+                  filePath = finalPath,
+                  fileType = fileType,
+                  fileName = fileName.ifBlank { finalTitle },
+                  notes = notes
+                )
+              }
+              onSave(resultAtt)
             },
             shape = RoundedCornerShape(6.dp),
             colors = ButtonDefaults.buttonColors(containerColor = OceanGreenPrimary)
           ) {
-            Text("Save Attachment (ပူးတွဲချက် သိမ်းရန်)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(
+              if (isEdit) "Save Changes (ပြင်ဆင်မှု သိမ်းရန်)" else "Save Attachment (ပူးတွဲချက် သိမ်းရန်)",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Bold
+            )
           }
         }
       }

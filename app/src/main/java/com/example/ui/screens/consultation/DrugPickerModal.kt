@@ -40,8 +40,8 @@ fun DrugPickerModal(
   // State for Clinic Stock Tab
   val currencyFmt = remember { java.text.NumberFormat.getNumberInstance(java.util.Locale.US) }
   var searchQuery by remember { mutableStateOf("") }
-  var selectedMedicine by remember { mutableStateOf<Medicine?>(medicines.firstOrNull()) }
-  var dosage by remember { mutableStateOf(medicines.firstOrNull()?.standardDosage ?: "500 mg") }
+  var selectedMedicine by remember { mutableStateOf<Medicine?>(null) }
+  var dosage by remember { mutableStateOf("500 mg") }
   var dosePerTime by remember { mutableStateOf("1") } // "1/2", "1", "1.5", "2", "5 ml", or custom
   var isCustomDose by remember { mutableStateOf(false) }
   var customDoseText by remember { mutableStateOf("") }
@@ -575,6 +575,23 @@ fun DrugPickerModal(
           }
 
           Spacer(modifier = Modifier.height(8.dp))
+
+          if (selectedMedicine == null && filteredMedicines.isNotEmpty()) {
+            Surface(
+              color = Color(0xFFF0F9FF),
+              shape = RoundedCornerShape(6.dp),
+              border = BorderStroke(1.dp, Color(0xFFBAE6FD)),
+              modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+            ) {
+              Text(
+                "ℹ️ အထက်ပါ Store စာရင်းမှ ထည့်လိုသည့် ဆေးကို နှိပ်၍ ရွေးချယ်ပါ (Tap a medicine above)",
+                fontSize = 10.sp,
+                color = Color(0xFF0369A1),
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+              )
+            }
+          }
 
           selectedMedicine?.let { med ->
             val isAllergyConflict = patient.allergies.any {
@@ -1300,13 +1317,19 @@ fun DrugPickerModal(
                   )
                 }
               },
+              enabled = selectedMedicine != null,
               modifier = Modifier
                 .weight(1.3f)
                 .height(36.dp),
               colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
               shape = RoundedCornerShape(6.dp)
             ) {
-              Text("Add to Prescription", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+              Text(
+                selectedMedicine?.let { "Add: ${it.name.take(18)}" } ?: "Select Medicine First",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+              )
             }
           }
         } else {

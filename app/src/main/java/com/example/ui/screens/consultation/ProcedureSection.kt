@@ -595,7 +595,7 @@ fun AddProcedureConsumableDialog(
     }
   }
 
-  var selectedMedicine by remember { mutableStateOf(filteredMedicines.firstOrNull()) }
+  var selectedMedicine by remember { mutableStateOf<Medicine?>(null) }
   var pharmacyQty by remember { mutableIntStateOf(1) }
 
   // Manual consumable states

@@ -203,6 +203,19 @@ data class TreatmentCard(
   val isFullyCompleted: Boolean get() = cardStatus == TreatmentStatus.COMPLETED || (sessions.isNotEmpty() && sessions.all { it.status == TreatmentStatus.COMPLETED })
   val isDiscontinued: Boolean get() = cardStatus == TreatmentStatus.DISCONTINUED || cardStatus == TreatmentStatus.CANCELLED
   val nextDueSession: TreatmentSession? get() = if (isDiscontinued) null else sessions.firstOrNull { it.status == TreatmentStatus.PENDING }
+
+  /**
+   * True when at least one scheduled session falls on or before [todayIso] (yyyy-MM-dd),
+   * so a Pay-per-Visit card should bill Dose 1 on today's consultation invoice.
+   * Returns false when all sessions are scheduled strictly in the future (e.g., starts tomorrow).
+   */
+  fun hasSessionDueOnOrBefore(todayIso: String): Boolean {
+    if (sessions.isEmpty()) return true
+    return sessions.any { s ->
+      val sched = s.scheduledDate.trim()
+      sched.isBlank() || sched <= todayIso
+    }
+  }
 }
 
 /**

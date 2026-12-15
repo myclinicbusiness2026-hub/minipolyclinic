@@ -2226,11 +2226,12 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       val ctx = getApplication<Application>()
       val taggedCards = treatmentOrders.map { card ->
         val isPrepaidCourse = card.isPrepaidFullCourse || !card.isPayPerVisit
+        val billFirstDoseToday = isPrepaidCourse || card.hasSessionDueOnOrBefore(todayKey)
         val updatedSessions = card.sessions.mapIndexed { idx, s ->
           if (isPrepaidCourse) {
             s.copy(invoiceId = invoice.id, isPrepaid = true)
           } else {
-            if (idx == 0) s.copy(invoiceId = invoice.id, isPrepaid = true) else s
+            if (idx == 0 && billFirstDoseToday) s.copy(invoiceId = invoice.id, isPrepaid = true) else s.copy(invoiceId = null, isPrepaid = false)
           }
         }
         card.copy(
@@ -2456,9 +2457,18 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       invoiceItems.add(buildProcedureInvoiceItem(proc))
     }
 
+    val todayIso = BurmeseDateUtils.getNowFormatted().take(10)
     treatmentOrders.forEach { card ->
       val sFee = card.sessionFee
-      val numDoses = if (card.totalSessions > 1 && (card.isPrepaidFullCourse || !card.isPayPerVisit)) card.totalSessions else 1
+      val isFullCourseCourse = card.isPrepaidFullCourse || !card.isPayPerVisit
+      val numDoses = when {
+        isFullCourseCourse -> card.totalSessions.coerceAtLeast(1)
+        card.hasSessionDueOnOrBefore(todayIso) -> 1
+        else -> 0
+      }
+      if (numDoses <= 0) {
+        return@forEach
+      }
       val isFullCourse = numDoses > 1
 
       val perDoseMedFee = when {
@@ -2722,6 +2732,40 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     }
   }
 
+  fun updateAttachmentInConsultation(consultationId: String, attachment: MedicalAttachment) {
+    val updated = _consultations.value.map { c ->
+      if (c.id == consultationId) {
+        val replaced = if (c.attachments.any { it.id == attachment.id }) {
+          c.attachments.map { if (it.id == attachment.id) attachment else it }
+        } else {
+          c.attachments + attachment
+        }
+        c.copy(attachments = replaced)
+      } else c
+    }
+    _consultations.value = updated
+    ClinicDataPersistence.saveConsultations(getApplication(), updated)
+    val affected = updated.find { it.id == consultationId }
+    if (affected != null) {
+      val draftMap = draftConsultations.value.toMutableMap()
+      val existingDraft = draftMap[affected.patientId]
+      if (existingDraft != null) {
+        val replacedDraft = if (existingDraft.attachments.any { it.id == attachment.id }) {
+          existingDraft.attachments.map { if (it.id == attachment.id) attachment else it }
+        } else {
+          existingDraft.attachments + attachment
+        }
+        draftMap[affected.patientId] = existingDraft.copy(attachments = replacedDraft)
+        draftConsultations.value = draftMap
+        ClinicDataPersistence.saveDraftConsultations(getApplication(), draftMap)
+      }
+    }
+    viewModelScope.launch(Dispatchers.IO) {
+      syncManager.syncWithAllPeers()
+      syncWithSupabaseCloud()
+    }
+  }
+
   /**
    * Immediately synchronizes attachment changes (add/delete) made inside DoctorConsultationScreen
    * (or draft EMR view) to BOTH draftConsultations AND any matching/recalled/today ConsultationRecord
@@ -2912,20 +2956,27 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       if (cleanBase.isNotBlank() && medBase.equals(cleanBase, ignoreCase = true)) return med
     }
 
-    // 3. Generic name match
+    // 3. Generic name match (ignore short placeholders/route tokens like '-', 'inj', 'iv', 'im')
+    val ignoredTokens = setOf("inj", "iv", "im", "sc", "tab", "cap", "syr", "n/a", "na", "nil", "none")
     for (med in medMap.values) {
       if (med.genericName.isNotBlank()) {
         val gen = med.genericName.trim()
-        if (gen.equals(cleanBase, ignoreCase = true) || gen.equals(strippedPrefix, ignoreCase = true) || tName.contains(gen, ignoreCase = true)) {
+        val genLower = gen.lowercase()
+        if (genLower.length >= 4 && genLower !in ignoredTokens &&
+          (gen.equals(cleanBase, ignoreCase = true) ||
+            gen.equals(strippedPrefix, ignoreCase = true) ||
+            Regex("(^|[^a-zA-Z0-9])${Regex.escape(gen)}([^a-zA-Z0-9]|$)", RegexOption.IGNORE_CASE).containsMatchIn(tName))
+        ) {
           return med
         }
       }
     }
 
-    // 4. Substring containment match
-    if (cleanBase.length >= 3) {
+    // 4. Substring containment match (require word boundary / >= 4 chars)
+    if (cleanBase.length >= 4 && cleanBase.lowercase() !in ignoredTokens) {
       medMap.values.find {
-        it.name.contains(cleanBase, ignoreCase = true) || cleanBase.contains(it.name, ignoreCase = true)
+        it.name.contains(cleanBase, ignoreCase = true) ||
+          (it.name.trim().length >= 4 && cleanBase.contains(it.name, ignoreCase = true))
       }?.let { return it }
     }
 
@@ -3027,8 +3078,9 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
       val billedDoses = if (card.isPrepaidFullCourse || !card.isPayPerVisit) {
         card.totalSessions.coerceAtLeast(1)
       } else {
-        1
+        card.sessions.count { it.invoiceId == inv.id }
       }
+      if (billedDoses <= 0) continue
 
       // Check if fractional or multi-amp dose (e.g. 0.5 Amp, ½ Amp, 1/2 amp, 1.5 Amps, 2 Amps)
       fun extractAmpuleMultiplier(doseText: String): Double {
@@ -3548,8 +3600,12 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (isCardReturned) {
           if (!card.isPatientSupplied) {
-            val billedDoses = if (card.isPrepaidFullCourse || !card.isPayPerVisit) card.totalSessions.coerceAtLeast(1) else 1
-            if (card.isCocktail && card.cocktailItems.isNotEmpty()) {
+            val billedDoses = if (card.isPrepaidFullCourse || !card.isPayPerVisit) {
+              card.totalSessions.coerceAtLeast(1)
+            } else {
+              card.sessions.count { it.invoiceId == invoiceId }
+            }
+            if (billedDoses > 0 && card.isCocktail && card.cocktailItems.isNotEmpty()) {
               for (cItem in card.cocktailItems) {
                 val cMed = findMatchingMedicine(cItem.medicineId, cItem.name, medMap)
                 if (cMed != null && !restockedMeds.contains(cMed.id)) {
@@ -4031,7 +4087,7 @@ class ClinicViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     val isAlreadyBilled = (session.invoiceId?.isNotBlank() == true && !session.invoiceId.startsWith("INV-TC-")) ||
-      (!card.consultationInvoiceId.isNullOrBlank() && (session.sessionNumber == 1 || isPrepaid))
+      (!card.consultationInvoiceId.isNullOrBlank() && isPrepaid)
 
     var invoice: Invoice? = null
     if (isAlreadyBilled) {

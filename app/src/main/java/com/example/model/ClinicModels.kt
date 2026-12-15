@@ -523,7 +523,7 @@ object ClinicFinancialCalculator {
       med.name.equals(trimmed, ignoreCase = true) ||
         med.name.equals(base, ignoreCase = true) ||
         (noRouteBase.isNotBlank() && med.name.equals(noRouteBase, ignoreCase = true)) ||
-        (base.length >= 3 && (base.contains(med.name, ignoreCase = true) || med.name.contains(base, ignoreCase = true)))
+        (base.length >= 4 && med.name.trim().length >= 4 && (base.contains(med.name, ignoreCase = true) || med.name.contains(base, ignoreCase = true)))
     }
   }
 

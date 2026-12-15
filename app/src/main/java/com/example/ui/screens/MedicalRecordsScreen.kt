@@ -761,6 +761,15 @@ fun MedicalRecordsScreen(
         }
         attachmentsConsultation = liveConsult.copy(attachments = updatedAtts)
       },
+      onUpdateAttachment = { updatedAtt ->
+        val updatedAtts = liveConsult.attachments.map { if (it.id == updatedAtt.id) updatedAtt else it }
+        if (isDraftConsult) {
+          viewModel.syncConsultationAttachments(consult.patientId, null, updatedAtts)
+        } else {
+          viewModel.updateAttachmentInConsultation(consult.id, updatedAtt)
+        }
+        attachmentsConsultation = liveConsult.copy(attachments = updatedAtts)
+      },
       isReadOnly = isReadOnly
     )
   }
